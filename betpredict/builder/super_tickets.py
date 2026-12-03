@@ -28,7 +28,7 @@ KIND = "acca_super"
 # 17.11: câteva bilete scurte de ~10 (se prind mai des) și restul lungi, toate din piețele recomandate (REC)
 # (varianta, cota țintă, câte bilete pe zi, (min, max) selecții). Selecțiile recomandate sunt mici (~1.30–1.55), deci
 # biletele lungi au nevoie de multe meciuri; Superbet primește până la 30 de evenimente pe bilet.
-TIERS = (("s10", 10.0, 2, (6, 9)), ("s100", 100.0, 1, (10, 14)), ("s500", 500.0, 1, (14, 18)), ("s1000", 1000.0, 3, (17, 25)), ("s5000", 5000.0, 2, (20, 25)), ("s10000", 10000.0, 2, (22, 25)))
+TIERS = (("s10", 10.0, 2, (6, 10)), ("s100", 100.0, 1, (10, 14)), ("s500", 500.0, 1, (14, 18)), ("s1000", 1000.0, 3, (17, 25)), ("s5000", 5000.0, 2, (20, 25)), ("s10000", 10000.0, 2, (22, 25)))
 # Biletele lungi: 20–30 selecții, toate de cel puțin 1.35 → SuperBonus +75…+100% din profit. Backtest pe arhivă
 # (48.800 meciuri): 25 de favoriți la 1.35–1.45 au ieșit +46% (2020–24) și +121% (2024–26) cu bonus; aceleași bilete
 # cu selecții la întâmplare 1.35–1.55: −46%. Bonusul face plusul, selecțiile trebuie doar să fie aproape de prețul corect.
@@ -659,9 +659,16 @@ def _ticket_matches(conn: sqlite3.Connection, ids: Sequence[int]) -> Tuple[Dict[
     return used, sets
 
 
+# 03.12 (analiza pe meciurile de după 25.11): R1 sub 1.5 (+1,8% → −12,2%) și combinația cu cornere (+7,8% → −8,1%) n-au ținut;
+# stabile în ambele perioade: favoriții (cu SuperAvantaj −2,9% / −2,7%) și selecțiile la cote mici 1.20–1.35 (−1,5% / −1,8%),
+# unde marja Superbet e cea mai mică. Biletul de ~10 întâi din acestea: 12,0% / 17,2% câștigate față de 9,5% / 5,0% cu nivelul
+# A vechi (cotele de închidere Superbet, 13–24.11 și 25.11–2.12, separat).
+SHORT_TIER_A_MAX_ODDS = 1.35
+
+
 def tier_a(cands: Sequence) -> List:
-    """Selecțiile de nivel A pentru biletul de ~10: R1 sub 1.5, favorit gazdă/oaspete, „0.5 goluri + 7.5 cornere” (cluburi)."""
-    return [c for c in cands if c.selection in SHORT_TIER_A or (c.market == "bb" and not is_intl(c))]
+    """Selecțiile de nivel A pentru biletul de ~10: favorit gazdă/oaspete sau orice selecție recomandată la cel mult 1.35."""
+    return [c for c in cands if (c.market == "1x2" and c.selection in ("HOME", "AWAY")) or c.odds <= SHORT_TIER_A_MAX_ODDS]
 
 
 def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None, pool: Optional[Sequence] = None) -> Dict[str, Any]:

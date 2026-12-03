@@ -175,14 +175,17 @@ def test_short_ticket_prefers_tier_a_markets(monkeypatch):
     c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
     for i in range(1, 61):
         c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?, '2026-11-25T15:00:00Z', 'h', 'a', 'notstarted')", (i,))
-    pool = [_cand(i, odds=1.45 + (i % 4) * 0.04, p=0.70, market="ss", sel="H2G12" if i % 2 else "H1U15", line=0.0) for i in range(1, 61)]
+    # jumătate favoriți 1X2 (nivel A), jumătate R2 1–2 la 1.45+ (nu e nivel A)
+    pool = [_cand(i, odds=1.45 + (i % 4) * 0.04, p=0.70, market="ss" if i % 2 else "1x2", sel="H2G12" if i % 2 else "HOME", line=0.0) for i in range(1, 61)]
     for x in pool:
         x.kickoff_utc = "2026-11-25T15:00:00Z"
     now = datetime(2026, 11, 25, 8, tzinfo=timezone.utc)
-    monkeypatch.setattr(S, "LONG_ACTIVE", 0); monkeypatch.setattr(S, "LONG_MAX", 0)
+    monkeypatch.setattr(S, "LONG_COMP", {}); monkeypatch.setattr(S, "EXTRA_COMP", {})
     S.build(c, date(2026, 11, 25), now, pool)
     sels = [r[0] for r in c.execute("SELECT l.selection FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.variant='s10'")]
-    assert sels and set(sels) <= {"H1U15", "H2G12"} and sels.count("H1U15") <= 3 * len({r[0] for r in c.execute("SELECT id FROM ticket WHERE variant='s10'")})
+    assert sels and all(s == "HOME" for s in sels)
+    low = _cand(99, odds=1.30, market="ss", sel="H2G13"); mid = _cand(98, odds=1.50, market="ss", sel="H2G13")
+    assert S.tier_a([low, mid]) == [low]
 
 
 def test_build_one_lookahead_keeps_long_ticket_near_target():
