@@ -58,3 +58,12 @@ def test_postponed_waits_48h_then_voids():
     assert wait_or_void("postponed", ko, datetime(2026, 11, 29, 12, tzinfo=timezone.utc)) is None   # încă se poate juca
     assert wait_or_void("postponed", ko, datetime(2026, 11, 30, 15, 1, tzinfo=timezone.utc)) == "void"
     assert wait_or_void("cancelled", ko, datetime(2026, 11, 28, 16, tzinfo=timezone.utc)) == "void"  # anulat: imediat
+
+
+def test_asian_quarter_lines_half_results():
+    from betpredict.builder import market_settle as MS
+    m = MS.match_dict({"ft_home": 2, "ft_away": 2, "ht_home": 1, "ht_away": 1, "corners_home": None, "corners_away": None})
+    assert MS.result("Total goluri asiatice", "Sub 3.75", m) == "half_lost"
+    assert MS.result("Total goluri asiatice", "Peste 3.75", m) == "half_won"
+    assert MS.result("Total goluri asiatice", "Sub 4.25", m) == "half_won"
+    assert MS.result("Total goluri asiatice", "Sub 2.75", m) == "lost"

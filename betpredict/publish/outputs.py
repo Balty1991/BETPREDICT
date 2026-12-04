@@ -40,6 +40,21 @@ def _sb_pick(conn: sqlite3.Connection, match_id: int, market: str, outcome: str)
     return {"market": market, "outcome": outcome, **({"ref": r[0]} if r and r[0] else {})}
 
 
+def _sb_general_pick(conn: sqlite3.Connection, match_id: int, key: str) -> Optional[Dict[str, Any]]:
+    """Cheia generală „SB:piață|ieșire” (echipele ca {H}/{A}) → piața și selecția exact cum sunt în oferta Superbet, cu id-urile."""
+    from betpredict.builder import market_settle as MS
+
+    try:
+        rows = conn.execute("SELECT market_name, outcome, price, ref FROM sb_offer WHERE match_id=?", (match_id,)).fetchall()
+    except sqlite3.OperationalError:
+        return None
+    t = MS.teams({(r[0] or "", r[1] or ""): float(r[2] or 0) for r in rows if r[2]})
+    for mn, oc, _p, ref in rows:
+        if MS.key_of(MS.canon(mn or "", t), MS.canon(oc or "", t)) == key:
+            return {"market": mn, "outcome": oc, **({"ref": ref} if ref else {})}
+    return None
+
+
 # Piețele Robotului principal în oferta Superbet: id-ul pieței și numele selecției (ca în aplicație).
 SB_ROBOT = {"1x2": 547, "double_chance": 531, "draw_no_bet": 555, "btts": 539, "over_under": 200734}
 
@@ -198,6 +213,11 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         if x["market"] == "interval" and not x["result"]:
             x["label"] = "Interval 2–6 goluri"
             x["sb_pick"] = _sb_pick(conn, x["match_id"], "Interval goluri", x["selection"])
+            continue
+        if not x["result"] and x["market"] == "sb" and str(x["selection"] or "").startswith("SB:"):
+            pk = _sb_general_pick(conn, x["match_id"], x["selection"])
+            if pk:  # piață generală găsită de Robot (ex. „Total goluri asiatice: Sub 3.75”): selecția exactă din oferta Superbet
+                x["sb_pick"] = pk
             continue
         if x["result"] or x["market"] != "bb" or "|" not in (x["selection"] or ""):
             continue

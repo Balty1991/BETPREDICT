@@ -263,7 +263,12 @@ def result(mn: str, oc: str, m: Dict[str, Any]) -> Optional[str]:
         return "lost"
     if r == P:
         return "void"
-    return None  # jumătate câștigat / jumătate rambursat (linii asiatice .25/.75): nu le folosim
+    # linii asiatice .25/.75: jumătate câștigat + jumătate rambursat / jumătate pierdut + jumătate rambursat (ca la Superbet)
+    if r == (0.5, 0.5):
+        return "half_won"
+    if r == (0, 0.5) or r == (0.0, 0.5):
+        return "half_lost"
+    return None
 
 
 def key_of(mn: str, oc: str) -> str:
@@ -292,10 +297,14 @@ def settle_sb_legs(conn: sqlite3.Connection) -> int:
     n = 0
     for l in cur.execute(
             """SELECT tl.rowid rid, tl.selection, m.status, m.ft_home, m.ft_away, m.ht_home, m.ht_away, m.corners_home, m.corners_away,
-                      m.corners_ht_home, m.corners_ht_away
+                      m.corners_ht_home, m.corners_ht_away, m.kickoff_utc
                FROM ticket_leg tl JOIN match m ON m.id = tl.match_id WHERE tl.market='sb|0' AND tl.result IS NULL""").fetchall():
         if l["status"] in VOID_STATUSES:
-            res = "void"
+            from betpredict.settle import wait_or_void
+
+            res = wait_or_void(l["status"], l["kickoff_utc"])  # amânat: 48 h de așteptare, ca la Superbet
+            if res is None:
+                continue
         elif (l["status"] or "").lower() not in {"finished", "ft", "ended", "aet", "pen"}:
             continue
         else:
