@@ -41,7 +41,9 @@ LONG_SPAN = 4.0       # la biletele lungi contează numărul de selecții (bonus
 # replay pe cotele de închidere 13–23.11: 1.000 la 1,1 × țintă în loc de 2,5 × (șansă ×2,2, același EV cu marja reală).
 LONG_SPANS = (1.5, 2.0, LONG_SPAN)
 # 25.11: pe biletele lungi în joc GG −20% (71 selecții) și Peste 1.5 −17% (32); pe Superbet 30 de zile −7.8% / −11%: ies ca la biletul de ~10
-LONG_EXCLUDE = {"YES", "OVER"}
+LONG_EXCLUDE = {"YES", "OVER", "H2G13"}
+# 06.12 (reverificarea pe 3 săptămâni): R2 1–3 goluri la cote ≥1.35 — singurele care pot intra pe biletele lungi — −10,3% /
+# −10,8% / −25,6% în cele trei perioade (13–24.11, 25.11–2.12, 3–5.12; 201 selecții), față de −3,7% sub 1.35 (rămâne pe ~10)
 INTL = re.compile(r"international|nations league|world cup|qualif|friendl|euro 20|copa am|gold cup|africa cup", re.I)
 INTL_PENALTY = 0.15   # internaționale și amicale: pe Superbet −8% față de +6% la cluburi (633 selecții recomandate) → mai rar pe bilete
 INTL_CAP = {"short": 2, "long": 4}
