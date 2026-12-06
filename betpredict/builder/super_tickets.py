@@ -666,11 +666,14 @@ def _ticket_matches(conn: sqlite3.Connection, ids: Sequence[int]) -> Tuple[Dict[
 # unde marja Superbet e cea mai mică. Biletul de ~10 întâi din acestea: 12,0% / 17,2% câștigate față de 9,5% / 5,0% cu nivelul
 # A vechi (cotele de închidere Superbet, 13–24.11 și 25.11–2.12, separat).
 SHORT_TIER_A_MAX_ODDS = 1.35
+SHORT_TIER_A_SB_MAX = 1.45
 
 
 def tier_a(cands: Sequence) -> List:
     """Selecțiile de nivel A pentru biletul de ~10: favorit gazdă/oaspete sau orice selecție recomandată la cel mult 1.35."""
-    return [c for c in cands if (c.market == "1x2" and c.selection in ("HOME", "AWAY")) or c.odds <= SHORT_TIER_A_MAX_ODDS]
+    return [c for c in cands if (c.market == "1x2" and c.selection in ("HOME", "AWAY")) or c.odds <= SHORT_TIER_A_MAX_ODDS
+            # piețele găsite singur de Robot și confirmate pe meciuri noi (06.12: „Total goluri asiatice: Sub 3.75”, +0,9% pe 223, la ~1.33)
+            or (c.market == "sb" and c.odds <= SHORT_TIER_A_SB_MAX)]
 
 
 def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None, pool: Optional[Sequence] = None) -> Dict[str, Any]:

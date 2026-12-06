@@ -321,3 +321,9 @@ def test_superavantaj_favourite_ranked_first():
     b.extra["sa"] = True
     assert S.lit_adj(b) == S.SA_ADJ and S._rank(b) < S._rank(a)
     assert any("SuperAvantaj" in r for r in S.leg_reasons(b))
+
+
+def test_tier_a_includes_confirmed_discovered_markets_up_to_145():
+    sb = _cand(1, odds=1.42, market="sb", sel="SB:Total goluri asiatice|Sub 3.75")
+    hi = _cand(2, odds=1.50, market="sb", sel="SB:Total goluri asiatice|Sub 3.75")
+    assert S.tier_a([sb, hi]) == [sb]
