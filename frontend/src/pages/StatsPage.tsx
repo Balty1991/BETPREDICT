@@ -5,6 +5,7 @@ import { todayRo, pct, signed } from '@/lib/format';
 import { Pyramid140Stats } from '@/components/Pyramid140View';
 import { Loading } from '@/components/kit';
 import { BankrollPanel } from '@/components/BankrollPanel';
+import { HealthReport } from '@/components/HealthReport';
 import type { Ticket } from '@/lib/types';
 import { STATS_SINCE } from '@/lib/rules';
 
@@ -48,6 +49,8 @@ export default function StatsPage() {
       </header>
 
       <BankrollPanel />
+
+      <HealthReport />
 
       <section className="space-y-2" aria-label="Piramidă cotă 2">
         <h2 className="text-base font-semibold">Piramida cotă 2 · seria în curs</h2>

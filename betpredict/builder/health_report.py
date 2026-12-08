@@ -1,0 +1,129 @@
+"""Raportul de „sănătate” al predicțiilor (cerut 08.12): se strică ceva în timp?
+
+1. Predicțiile Robotului de pe bilete (de la noul început): șansa afișată vs cât a intrat, pe piață — scor Brier, raport
+   intrat/promis și calibrarea pe trepte de șansă (ECE).
+2. Piețele recomandate la cotele de închidere Superbet (cluburi, ziua), pe ultimele 30 de zile: ROI cu interval de
+   încredere 90% (bootstrap pe meciuri) și cele două jumătăți ale perioadei, ca să se vadă dacă un rezultat ține.
+3. Alertele: o piață cu tot intervalul sub pragul de oprire, sau o șansă promisă clar peste ce iese.
+Doar informativ: nu oprește nimic singur (pentru asta există rec_monitor și verificarea săptămânală a regulilor)."""
+
+from __future__ import annotations
+
+import json
+import random
+import sqlite3
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Tuple
+
+DAYS = 30
+BOOT = 200
+SEED = 7
+ALERT_ROI = -0.06          # ca la rec_monitor: sub atât o piață „pierde clar”
+CALIB_ALERT = 0.90         # intră sub 90% din cât promitem → șansa e supraevaluată
+MIN_N = 40
+BINS = (0.0, 0.5, 0.6, 0.7, 0.8, 1.01)
+
+
+def _fmt_day(dt: datetime) -> str:
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def ticket_calibration(conn: sqlite3.Connection, since: str) -> Dict[str, Any]:
+    """Selecțiile de pe biletele Robotului (acca_super) cu șansa salvată la construire (notes.leg_p) și rezultat."""
+    from betpredict.builder.super_tickets import KIND, SEL_LABEL
+
+    per: Dict[str, List[Tuple[float, int]]] = defaultdict(list)
+    seen = set()
+    for notes, tid in conn.execute("SELECT notes, id FROM ticket WHERE kind=? AND status!='replaced' AND created_at>=?", (KIND, since)):
+        try:
+            lp = json.loads(notes or "{}").get("leg_p") or {}
+        except ValueError:
+            continue
+        if not lp:
+            continue
+        for mid, sel, res in conn.execute("SELECT match_id, selection, result FROM ticket_leg WHERE ticket_id=?", (tid,)):
+            p = lp.get(f"{mid}|{sel}")
+            if p is None or res not in ("won", "lost") or (mid, sel) in seen:
+                continue
+            seen.add((mid, sel))
+            per[SEL_LABEL.get(sel, "Altele" if not str(sel).startswith("SB:") else "Piețe găsite de Robot")].append((float(p), 1 if res == "won" else 0))
+    def stats(rows: List[Tuple[float, int]]) -> Dict[str, Any]:
+        n = len(rows)
+        pm = sum(p for p, _ in rows) / n
+        hit = sum(y for _, y in rows) / n
+        return {"n": n, "promis": round(pm, 4), "intrat": round(hit, 4), "raport": round(hit / pm, 3) if pm else None,
+                "brier": round(sum((p - y) ** 2 for p, y in rows) / n, 4)}
+    allrows = [r for v in per.values() for r in v]
+    out: Dict[str, Any] = {"markets": [{"label": k, **stats(v)} for k, v in sorted(per.items(), key=lambda kv: -len(kv[1])) if len(v) >= 10]}
+    if allrows:
+        out["total"] = stats(allrows)
+        bins = []
+        for lo, hi in zip(BINS, BINS[1:]):
+            b = [r for r in allrows if lo <= r[0] < hi]
+            if b:
+                bins.append({"de_la": lo, "pana_la": min(1.0, hi), **stats(b)})
+        out["trepte"] = bins
+        out["ece"] = round(sum(x["n"] * abs(x["promis"] - x["intrat"]) for x in bins) / len(allrows), 4)
+    return out
+
+
+def market_roi(conn: sqlite3.Connection, now: datetime, days: int = DAYS) -> List[Dict[str, Any]]:
+    """ROI la închiderea Superbet pe piețele recomandate (cluburi, ziua), cu interval 90% bootstrap pe meciuri și pe jumătăți."""
+    from betpredict.builder import rec_monitor as RM
+    from betpredict.builder.super_tickets import REC, SEL_LABEL
+
+    lo = _fmt_day(now - timedelta(days=days))
+    mid_t = _fmt_day(now - timedelta(days=days / 2))
+    hi = _fmt_day(now - timedelta(hours=3))
+    try:
+        rows = conn.execute(
+            """SELECT s.match_id, s.market_name, s.outcome, MAX(s.price), m.ft_home, m.ft_away, m.ht_home, m.ht_away,
+                      m.corners_home, m.corners_away, m.kickoff_utc, l.name
+               FROM sb_offer_close s JOIN match m ON m.id=s.match_id LEFT JOIN league l ON l.id=m.league_id
+               WHERE m.status='finished' AND m.ft_home IS NOT NULL AND m.kickoff_utc>=? AND m.kickoff_utc<?
+               GROUP BY s.match_id, s.market_name, s.outcome""", (lo, hi)).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    per: Dict[str, List[Tuple[str, float]]] = defaultdict(list)  # piață → (kickoff, profit la 1 leu)
+    for mid, mn, oc, pr, fh, fa, hh, ha, ch, ca, ko, lg in rows:
+        if not pr or RM.is_intl_league(lg) or RM.is_night(ko):
+            continue
+        key, a, b = RM._key(mn, oc, REC, (1.40, 1.60))
+        if key is None or not a <= pr <= b:
+            continue
+        won = RM.settle(mn, oc, fh, fa, hh, ha, ch, ca)
+        if won is None:
+            continue
+        label = "0.5 goluri + 7.5 cornere" if key == RM.COMBO else SEL_LABEL.get(REC[key][1], REC[key][1])
+        per[label].append((ko or "", (pr - 1.0) if won else -1.0))
+    rng = random.Random(SEED)
+    out = []
+    for label, xs in sorted(per.items(), key=lambda kv: -len(kv[1])):
+        if len(xs) < MIN_N:
+            continue
+        prof = [p for _, p in xs]
+        roi = sum(prof) / len(prof)
+        boots = sorted(sum(rng.choice(prof) for _ in prof) / len(prof) for _ in range(BOOT))
+        lo_ci, hi_ci = boots[int(0.05 * BOOT)], boots[int(0.95 * BOOT) - 1]
+        first = [p for k, p in xs if k < mid_t]
+        second = [p for k, p in xs if k >= mid_t]
+        alert = hi_ci < ALERT_ROI
+        out.append({"label": label, "n": len(prof), "roi": round(roi, 4), "ci90": [round(lo_ci, 4), round(hi_ci, 4)],
+                    "jumatatea_1": round(sum(first) / len(first), 4) if first else None,
+                    "jumatatea_2": round(sum(second) / len(second), 4) if second else None,
+                    "stabil": bool(first and second and (sum(first) >= 0) == (sum(second) >= 0)),
+                    "alerta": alert})
+    return out
+
+
+def doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, Any]:
+    from betpredict.builder.super_tickets import TICKETS_RESET_AT
+
+    now = now or datetime.now(timezone.utc)
+    cal = ticket_calibration(conn, TICKETS_RESET_AT)
+    mk = market_roi(conn, now)
+    alerts = [f"{m['label']}: ROI {m['roi']:+.1%} pe {m['n']}, tot intervalul sub {ALERT_ROI:.0%}" for m in mk if m["alerta"]]
+    alerts += [f"Șansa promisă la „{m['label']}” e prea mare: intră {m['raport']:.0%} din cât promitem ({m['n']} selecții)"
+               for m in cal.get("markets", []) if m["n"] >= 100 and (m["raport"] or 1) < CALIB_ALERT]
+    return {"generated_at": _fmt_day(now), "days": DAYS, "calibrare": cal, "piete": mk, "alerte": alerts}

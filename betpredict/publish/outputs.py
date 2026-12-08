@@ -541,6 +541,12 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
         write_json(out_root / "api" / "stats" / "super_tickets.json", super_stats(conn))
     except Exception:  # noqa: BLE001
         pass
+    try:  # raportul de sănătate a predicțiilor (calibrare pe bilete, ROI cu interval pe piețe, alerte)
+        from betpredict.builder.health_report import doc as health_doc
+
+        write_json(out_root / "api" / "stats" / "health.json", health_doc(conn))
+    except Exception as exc:  # noqa: BLE001
+        print(f"raport sănătate: {exc}")
     try:  # verificarea regulilor de clasare pe meciurile noi
         from betpredict.builder.rule_check import doc as rule_doc
 
