@@ -541,6 +541,14 @@ def load_recommended(conn: sqlite3.Connection, now: datetime) -> List:
 
     live = market_stats(conn, REC, (1.40, 1.60), now)
     off = {k for k, v in live.items() if v.get("off")}  # piețe care pierd clar în ultimele 30 de zile: stau pe bară
+    try:  # raportul de sănătate (08.12): scoate piețele care pierd sigur și micșorează șansa celor care promit prea mult
+        from betpredict.builder import health_report as HR
+
+        off |= HR.blocked_keys(conn, now)
+        corr = HR.corrections(conn)
+    except Exception as exc:  # noqa: BLE001
+        print(f"raport sănătate: {exc}")
+        corr = {}
     from betpredict.ingest.corners import blind_leagues
 
     no_corners = blind_leagues(conn, now)  # ligi fără cornere în BSD: combinația cu cornere nu s-ar mai deconta
@@ -563,6 +571,8 @@ def load_recommended(conn: sqlite3.Connection, now: datetime) -> List:
         sa_ids = set()
 
     def mk(r, market, sel, price, p, grade, line=0.0, key=None, seg=None, q=None, why=None):
+        if sel in corr:  # piața promite constant mai mult decât intră pe biletele Robotului: șansa mai mică (doar în jos)
+            p = p * corr[sel]
         ovr = overround(prices.get(r["match_id"], {}), key) if key else None
         c = Cand(prediction_id=0, match_id=r["match_id"], league_id=r["league_id"], league=r["league"], kickoff_utc=r["kickoff_utc"],
                  home=r["home_name"], away=r["away_name"], market=market, line=line, selection=sel, odds=price, p=p,

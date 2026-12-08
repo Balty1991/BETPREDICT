@@ -86,6 +86,7 @@ def market_roi(conn: sqlite3.Connection, now: datetime, days: int = DAYS) -> Lis
     except sqlite3.OperationalError:
         return []
     per: Dict[str, List[Tuple[str, float]]] = defaultdict(list)  # piață → (kickoff, profit la 1 leu)
+    keys: Dict[str, Any] = {}
     for mid, mn, oc, pr, fh, fa, hh, ha, ch, ca, ko, lg in rows:
         if not pr or RM.is_intl_league(lg) or RM.is_night(ko):
             continue
@@ -97,6 +98,7 @@ def market_roi(conn: sqlite3.Connection, now: datetime, days: int = DAYS) -> Lis
             continue
         label = "0.5 goluri + 7.5 cornere" if key == RM.COMBO else SEL_LABEL.get(REC[key][1], REC[key][1])
         per[label].append((ko or "", (pr - 1.0) if won else -1.0))
+        keys[label] = key
     rng = random.Random(SEED)
     out = []
     for label, xs in sorted(per.items(), key=lambda kv: -len(kv[1])):
@@ -109,7 +111,7 @@ def market_roi(conn: sqlite3.Connection, now: datetime, days: int = DAYS) -> Lis
         first = [p for k, p in xs if k < mid_t]
         second = [p for k, p in xs if k >= mid_t]
         alert = hi_ci < ALERT_ROI
-        out.append({"label": label, "n": len(prof), "roi": round(roi, 4), "ci90": [round(lo_ci, 4), round(hi_ci, 4)],
+        out.append({"label": label, "key": keys[label] if isinstance(keys[label], str) else list(keys[label]), "n": len(prof), "roi": round(roi, 4), "ci90": [round(lo_ci, 4), round(hi_ci, 4)],
                     "jumatatea_1": round(sum(first) / len(first), 4) if first else None,
                     "jumatatea_2": round(sum(second) / len(second), 4) if second else None,
                     "stabil": bool(first and second and (sum(first) >= 0) == (sum(second) >= 0)),
@@ -126,4 +128,52 @@ def doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, A
     alerts = [f"{m['label']}: ROI {m['roi']:+.1%} pe {m['n']}, tot intervalul sub {ALERT_ROI:.0%}" for m in mk if m["alerta"]]
     alerts += [f"Șansa promisă la „{m['label']}” e prea mare: intră {m['raport']:.0%} din cât promitem ({m['n']} selecții)"
                for m in cal.get("markets", []) if m["n"] >= 100 and (m["raport"] or 1) < CALIB_ALERT]
-    return {"generated_at": _fmt_day(now), "days": DAYS, "calibrare": cal, "piete": mk, "alerte": alerts}
+    corr = corrections(conn)
+    return {"generated_at": _fmt_day(now), "days": DAYS, "calibrare": cal, "piete": mk, "alerte": alerts,
+            "interventii": {"corectii": corr, "scoase": [m["label"] for m in mk if m["alerta"]]}}
+
+
+# ------------------------------------------------------------------ intervenția (cerută 08.12)
+CORR_MIN_N = 100     # selecții decontate pe piață înainte de orice corecție
+CORR_K = 60.0        # câștiguri virtuale „exact cum promitem” (micșorare spre 1)
+CORR_FLOOR = 0.85    # cel mult −15% din șansă
+
+
+def corrections(conn: sqlite3.Connection, since: Optional[str] = None) -> Dict[str, float]:
+    """Pe selecție (H1U15, HOME…): cât intră față de cât promitem pe biletele Robotului, micșorat spre 1; doar în jos, de la
+    CORR_MIN_N selecții. Ce promite prea mult primește o șansă mai mică (și ajunge mai rar pe bilete); nu umflăm nimic."""
+    from betpredict.builder.super_tickets import KIND, TICKETS_RESET_AT
+
+    agg: Dict[str, List[float]] = defaultdict(lambda: [0, 0.0, 0.0])
+    seen = set()
+    for notes, tid in conn.execute("SELECT notes, id FROM ticket WHERE kind=? AND status!='replaced' AND created_at>=?",
+                                   (KIND, since or TICKETS_RESET_AT)):
+        try:
+            lp = json.loads(notes or "{}").get("leg_p") or {}
+        except ValueError:
+            continue
+        for mid, sel, res in conn.execute("SELECT match_id, selection, result FROM ticket_leg WHERE ticket_id=?", (tid,)):
+            p = lp.get(f"{mid}|{sel}")
+            if p is None or res not in ("won", "lost") or (mid, sel) in seen:
+                continue
+            seen.add((mid, sel))
+            a = agg[sel]
+            a[0] += 1; a[1] += 1 if res == "won" else 0; a[2] += float(p)  # noqa: E702
+    out = {}
+    for sel, (n, won, exp) in agg.items():
+        if n < CORR_MIN_N or exp <= 0:
+            continue
+        f = (won + CORR_K) / (exp + CORR_K)
+        if f < 1.0:
+            out[sel] = round(max(CORR_FLOOR, f), 4)
+    return out
+
+
+def blocked_keys(conn: sqlite3.Connection, now: Optional[datetime] = None) -> set:
+    """Piețele recomandate care pierd sigur la închiderea Superbet: tot intervalul de 90% sub ALERT_ROI (ies de pe bilete)."""
+    out = set()
+    for m in market_roi(conn, now or datetime.now(timezone.utc)):
+        if m["alerta"]:
+            k = m["key"]
+            out.add(k if isinstance(k, str) else tuple(k))
+    return out

@@ -106,7 +106,9 @@ def test_overround_and_segment():
     assert S.segment("Premier League", "2026-11-14T02:00:00Z") == "club_night"
 
 
-def test_load_recommended_uses_calibrated_p_and_match_overround():
+def test_load_recommended_uses_calibrated_p_and_match_overround(monkeypatch):
+    from betpredict.builder import health_report as HR
+    monkeypatch.setattr(HR, "blocked_keys", lambda conn, now=None: set())  # aici testăm doar calibrarea
     c = _close_db(50, 50)  # R2 1-3 a intrat doar 50% la 1.35 în ultimele zile
     c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status, league_id) VALUES (999, '2026-11-19T15:00:00Z', 'H', 'A', 'notstarted', 1)")
     for mn, oc, pr in (("A doua repriză - Interval goluri", "1-3", 1.35), ("A doua repriză - Total goluri", "Sub 0.5", 4.0),
@@ -327,3 +329,11 @@ def test_tier_a_includes_confirmed_discovered_markets_up_to_145():
     sb = _cand(1, odds=1.42, market="sb", sel="SB:Total goluri asiatice|Sub 3.75")
     hi = _cand(2, odds=1.50, market="sb", sel="SB:Total goluri asiatice|Sub 3.75")
     assert S.tier_a([sb, hi]) == [sb]
+
+
+
+def test_health_report_removes_market_that_loses_for_sure():
+    c = _close_db(50, 50)  # R2 1-3 la 1.35, 50% intrate pe 100 de meciuri: ROI −32%, tot intervalul sub −6%
+    c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status, league_id) VALUES (999, '2026-11-19T15:00:00Z', 'H', 'A', 'notstarted', 1)")
+    c.execute("INSERT INTO sb_offer (match_id, market_name, outcome, price, observed_at) VALUES (999, 'A doua repriză - Interval goluri', '1-3', 1.35, '2026-11-19T07:00:00Z')")
+    assert not [x for x in S.load_recommended(c, datetime(2026, 11, 19, 8, tzinfo=timezone.utc)) if x.selection == "H2G13"]

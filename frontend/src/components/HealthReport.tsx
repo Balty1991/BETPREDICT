@@ -3,7 +3,9 @@ import { cn } from '@/lib/utils';
 
 type Cal = { n: number; promis: number; intrat: number; raport: number | null; brier: number };
 type Market = { label: string; n: number; roi: number; ci90: [number, number]; jumatatea_1: number | null; jumatatea_2: number | null; stabil: boolean; alerta: boolean };
-type Doc = { generated_at: string; days: number; calibrare: { total?: Cal; ece?: number; markets?: ({ label: string } & Cal)[] }; piete: Market[]; alerte: string[] };
+type Doc = { interventii?: { corectii: Record<string, number>; scoase: string[] }; generated_at: string; days: number; calibrare: { total?: Cal; ece?: number; markets?: ({ label: string } & Cal)[] }; piete: Market[]; alerte: string[] };
+
+const LABEL: Record<string, string> = { H1U15: 'Repriza 1 sub 1.5', H2G12: 'Repriza 2: 1–2 goluri', H2G13: 'Repriza 2: 1–3 goluri', HOME: 'Gazda favorită', AWAY: 'Oaspetele favorit', OVER: 'Peste 1.5', YES: 'GG' };
 
 const p = (x: number | null | undefined, d = 0) => (x == null ? '–' : `${x >= 0 && d === 1 ? '+' : ''}${(x * 100).toFixed(d)}%`);
 const roi = (x: number | null | undefined) => (x == null ? '–' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`);
@@ -51,6 +53,21 @@ export function HealthReport() {
           </div>
         ))}
       </div>
+      {d.interventii && (
+        <div className="rounded-xl bg-[hsl(var(--elevated))] px-3 py-2 text-[11px]">
+          <b>Ce face Robotul singur cu raportul:</b>
+          {Object.keys(d.interventii.corectii).length === 0 && d.interventii.scoase.length === 0
+            ? <span className="text-muted-foreground"> nimic de corectat acum.</span>
+            : (
+              <ul className="mt-1 list-disc pl-4 text-muted-foreground">
+                {Object.entries(d.interventii.corectii).map(([k, f]) => (
+                  <li key={k}>{LABEL[k] ?? k.split('|')[0]}: șansa micșorată cu {Math.round((1 - f) * 100)}% (promitea mai mult decât intra), deci apare mai rar pe bilete</li>
+                ))}
+                {d.interventii.scoase.map((k) => <li key={k}>{k}: scoasă de pe bilete (pierde sigur la acest preț)</li>)}
+              </ul>
+            )}
+        </div>
+      )}
       <p className="text-[10px] text-muted-foreground">Bara arată intervalul în care e probabil rezultatul real (linia subțire = 0). Dacă bara e toată sub 0, piața pierde sigur la acest preț.</p>
     </section>
   );
