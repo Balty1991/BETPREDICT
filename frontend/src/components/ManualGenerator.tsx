@@ -708,7 +708,6 @@ function GeneratorBody({ date }: { date: string }) {
   const spanEnd = addDays(date, Math.max(0, r.span - 1));
   useEffect(() => {
     if (!quick || days.loading) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- un singur pas: regulile noi sunt aplicate, generăm o dată
     setQuick(false);
     run();
   }, [quick, days.loading, r]); // eslint-disable-line react-hooks/exhaustive-deps -- run() citește regulile tocmai aplicate

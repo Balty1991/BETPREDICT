@@ -177,12 +177,16 @@ export function SupersocialList({ day = null, today }: { day?: string | null; to
   const playable = (r: Row) => r.key === 'BB_G05_C75' || (!!r.odds && !r.est && !r.suspect && r.odds >= 1.3 && r.odds <= 2.2);
   const passMin = (r: Row, floor = minP) => r.key === 'BB_G05_C75' ? floor <= 0.8 : r.p >= floor;
   const cnt = (f: (r: Row) => boolean) => pool.filter((r) => f(r) && passMin(r)).length;
-  const rows = useMemo(() => pool.filter((r) => {
-    if (k) return r.key === k && passMin(r);
-    if (g === 'masurat') return r.key === 'BB_G05_C75';
-    if (g === 'all') return playable(r) && passMin(r);
-    return keys.includes(r.key) && passMin(r);
-  }), [pool, g, keys, k, minP]);
+  const rows = useMemo(() => {
+    const ok = (r: Row) => (r.key === 'BB_G05_C75' ? minP <= 0.8 : r.p >= minP);
+    const play = (r: Row) => r.key === 'BB_G05_C75' || (!!r.odds && !r.est && !r.suspect && r.odds >= 1.3 && r.odds <= 2.2);
+    return pool.filter((r) => {
+      if (k) return r.key === k && ok(r);
+      if (g === 'masurat') return r.key === 'BB_G05_C75';
+      if (g === 'all') return play(r) && ok(r);
+      return keys.includes(r.key) && ok(r);
+    });
+  }, [pool, g, keys, k, minP]);
   const cards = useMemo(() => {
     const grouped = new Map<number, Row[]>();
     for (const r of rows) grouped.set(r.match_id, [...(grouped.get(r.match_id) ?? []), r]);
