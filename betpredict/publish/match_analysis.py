@@ -18,7 +18,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from betpredict.timeutil import RO_TZ, canon_utc, parse_utc, ro_date_of
 
 SCHEMA = "betpredict.match_analysis.v1"
-HORIZON_DAYS = 3
+HORIZON_DAYS = 7  # 09.12: cât oferta Superbet (era 3, iar generatorul, cu „doar meciuri cu analiză”, ascundea zilele 4–7)
 FORM_N = 6            # ultimele rezultate afișate
 RATE_N = 10           # meciuri pe echipă pentru ratele de goluri pe reprize
 H2H_N = 6
