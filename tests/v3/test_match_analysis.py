@@ -78,7 +78,7 @@ def test_publish_writes_analysis_with_form_h2h_league_and_status(tmp_path):
     c = _db()
     _upcoming(c, 1, "2026-11-19T18:00:00Z")                      # seara, club
     _upcoming(c, 2, "2026-11-20T03:00:00Z", league=2)            # noaptea, amical
-    _upcoming(c, 3, "2026-11-23T18:00:00Z")                      # peste 3 zile: nu intră
+    _upcoming(c, 3, "2026-11-28T18:00:00Z")                      # peste 7 zile: nu intră
     (tmp_path / "api" / "match").mkdir(parents=True)
     (tmp_path / "api" / "match" / "555.json").write_text("{}")   # meci vechi: se șterge
     n = MA.publish_match_analysis(c, tmp_path, NOW)
