@@ -29,9 +29,9 @@ FWD_N = 80
 DROP_ROI = -0.06
 FWD_LONG_N = 150
 FWD_LONG_MIN = -0.015    # piețele noastre de bază la cote mici pierd ~−2,6%: una nouă trebuie să fie măcar la fel de bună
-# scoase de mână după verificare: 09.12 „Total goluri asiatice: Sub 3.75” — intrată cu +0,9% pe 223, apoi −3,5% pe 683
-# (−1,5% / −4,2% / −5,0% în cele trei perioade), mai slabă decât selecțiile obișnuite la cote mici
-MANUAL_OFF = frozenset({"SB:Total goluri asiatice|Sub 3.75"})
+# scoase de mână după verificare (gol acum: „Total goluri asiatice: Sub 3.75” fusese scoasă pe 09.12 după cifre luate
+# pe toate cotele ≤ 1.45, dar în fereastra ei, 1.25–1.45, ține: +1,6% pe 274 de meciuri noi — repusă)
+MANUAL_OFF: frozenset = frozenset()
 SKIP_PREFIX = ("YC", "BOTH")  # cartonașele: decontarea nu e verificată pe Superbet
 Z90 = 1.645
 

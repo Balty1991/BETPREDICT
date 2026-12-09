@@ -38,13 +38,14 @@ def test_probation_then_active_then_dropped():
     assert D.update(c, later, hist + worse)["scos"] == ["H1O05@1.25"]
 
 
-def test_dropped_after_long_mild_loss_and_manual_off():
+def test_dropped_after_long_mild_loss_and_manual_off(monkeypatch):
     import sqlite3
 
     c = sqlite3.connect(":memory:")
     c.execute("CREATE TABLE rec_discovery (key TEXT NOT NULL, band_lo REAL NOT NULL, band_hi REAL NOT NULL, status TEXT NOT NULL, since TEXT NOT NULL,"
               " n INTEGER, roi REAL, low REAL, fwd_n INTEGER, fwd_roi REAL, updated_at TEXT, PRIMARY KEY (key, band_lo))")
     asian = "SB:Total goluri asiatice|Sub 3.75"
+    monkeypatch.setattr(D, "MANUAL_OFF", frozenset({asian}))
     c.execute("INSERT INTO rec_discovery VALUES (?,1.25,1.45,'activ','2026-12-01T00:00:00Z',0,0,0,0,NULL,NULL)", (asian,))
     c.execute("INSERT INTO rec_discovery VALUES ('SB:X|Y',1.25,1.45,'activ','2026-12-01T00:00:00Z',0,0,0,0,NULL,NULL)")
     assert asian not in D.active_sb(c) and "SB:X|Y" in D.active_sb(c)
