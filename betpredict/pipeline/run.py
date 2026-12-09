@@ -92,7 +92,7 @@ def backfill_current_season(conn: sqlite3.Connection, client: BSDClient, today: 
     return {"from": start.isoformat(), "to": end.isoformat(), "events": n}
 
 
-SUPERBET_AHEAD = {"daily": 6, "refresh": 4}
+SUPERBET_AHEAD = {"daily": 6, "refresh": 6}
 SUPERBET_CAP = {"daily": 150, "refresh": 100, "closing": 40, "boost": 40}  # refresh: și meciurile biletelor active fără id-uri Superbet
 
 
@@ -404,7 +404,7 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
             tick("bsd")
 
     if mode in ("daily", "refresh"):
-        # cotele Superbet pe tot orizontul meciurilor (09.12: era 3/2 zile, iar generatorul manual rămânea gol de la ziua 4);
+        # cotele Superbet pe tot orizontul meciurilor (09.12: era 3/2 zile, iar generatorul manual rămânea gol de la ziua 4; acum azi + 6 la ambele);
         # detaliile merg tot în ordinea orei de start, deci meciurile apropiate nu pierd nimic din plafonul de cereri
         report["steps"]["superbet"] = superbet_step(conn, now, days_ahead=SUPERBET_AHEAD[mode],
                                                     max_requests=SUPERBET_CAP[mode])
