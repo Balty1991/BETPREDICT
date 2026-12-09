@@ -938,8 +938,14 @@ def pick_rec_2(conn: sqlite3.Connection, now: Optional[datetime], rules: Dict[st
                 by_n[n][k] = c
     lo, hi = rules["band"]
     pick = None
-    for n in (2, 3):
-        cands = sorted(by_n[n].values(), key=lambda c: c.p_honest, reverse=True)[:400 if n == 2 else 30]
+    # 09.12: întâi doar selecțiile „ieftine” (nivelul A al biletelor de ~10: favorit gazdă/oaspete, orice selecție ≤ 1,35,
+    # piețele găsite de Robot ≤ 1,45). Cotele de închidere Superbet, cluburi, meciuri de zi, pas câștigat 66% / 52% / 58%
+    # (13–24.11, 25.11–2.12, 3.12+) față de 51% / 47% / 50% cu orice selecție recomandată. Abia apoi regula veche (rezervă).
+    tier_a = {id(c) for c in S.tier_a([c for d in by_n.values() for c in d.values()])}
+    plan = ((2, True), (3, True), (2, False), (3, False))
+    for n, only_a in plan:
+        cands = sorted((c for c in by_n[n].values() if not only_a or id(c) in tier_a), key=lambda c: c.p_honest,
+                       reverse=True)[:400 if n == 2 else 30]
         for combo in itertools.combinations(cands, n):
             odds = math.prod(c.odds for c in combo)
             if not lo <= odds <= hi or len({c.league_id for c in combo}) < n or len({c.match_id for c in combo}) < n:

@@ -122,3 +122,26 @@ def test_half_stake_and_automatic_withdrawal_at_step_2():
     step2 = c.execute("SELECT * FROM pyramid120_step WHERE step_no=2").fetchone()
     assert run["current_step"] == 2 and run["status"] == "active"
     assert step2["withdrawn"] == 112.5 and run["current_bank"] == 112.5  # 100 → 150 → 225, jumătate retrasă
+
+
+def test_cheap_legs_first_favourites_beat_h2_interval():
+    # 09.12: favoriții (nivelul A) trec înaintea selecțiilor de 1,36–1,40 din alte piețe, chiar dacă acolo șansa pare mai mare
+    c = _db()
+    for mid, lg in ((1, 1), (2, 2), (3, 3), (4, 4)):
+        _match(c, mid, f"2026-11-20T{14 + mid}:00:00Z", lg)
+    _offer(c, 1, H2, "1-3", 1.38)
+    _offer(c, 2, H2, "1-3", 1.40)
+    for mid in (3, 4):
+        _offer(c, mid, "Final", "1", 1.40)
+        _offer(c, mid, "Final", "X", 4.6)
+        _offer(c, mid, "Final", "2", 7.5)
+    res = pick_rec_2(c, NOW, RULES_CORNER2, DAY)
+    assert res["status"] == "pick" and {x.match_id for x in res["main"][0]} == {3, 4}
+    # fără favoriți: rezerva veche (orice selecții recomandate) face tot biletul
+    c2 = _db()
+    for mid in (1, 2):
+        _match(c2, mid, f"2026-11-20T{14 + mid}:00:00Z", mid)
+    _offer(c2, 1, H2, "1-3", 1.38)
+    _offer(c2, 2, H2, "1-3", 1.40)
+    res2 = pick_rec_2(c2, NOW, RULES_CORNER2, DAY)
+    assert res2["status"] == "pick" and {x.match_id for x in res2["main"][0]} == {1, 2}
