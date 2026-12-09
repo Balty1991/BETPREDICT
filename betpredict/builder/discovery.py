@@ -6,7 +6,9 @@ Pașii, cu reguli stricte (piețele alese doar după rezultatele recente pică d
    ale perioadei și limita de jos a intervalului (Wilson 90%) peste ``MIN_LOW``;
 2. **probă → activă**: abia după ce ține pasul pe meciurile de DUPĂ ce a fost găsită (≥ ``FWD_N`` selecții, ROI ≥ 0);
    numai piețele active intră în biletele Robotului (ca piețele recomandate, cu fereastra lor de cote);
-3. **scoasă**: dacă în probă sau activă pierde peste ``DROP_ROI`` pe ≥ ``FWD_N`` selecții noi, sau pe toată perioada.
+3. **scoasă**: dacă în probă sau activă pierde peste ``DROP_ROI`` pe ≥ ``FWD_N`` selecții noi, sau pe toată perioada;
+   ori dacă, după ``FWD_LONG_N`` selecții noi, e tot sub ``FWD_LONG_MIN`` (o piață intrată din noroc nu mai rămâne luni
+   întregi pe bilete doar pentru că nu pierde destul de mult ca să fie scoasă).
 Starea se ține în tabela ``rec_discovery``; scanarea rulează o dată pe zi."""
 
 from __future__ import annotations
@@ -25,6 +27,11 @@ MIN_ROI = 0.03
 MIN_LOW = -0.03          # limita de jos a ROI-ului (din intervalul Wilson 90% al ratei de intrare)
 FWD_N = 80
 DROP_ROI = -0.06
+FWD_LONG_N = 150
+FWD_LONG_MIN = -0.015    # piețele noastre de bază la cote mici pierd ~−2,6%: una nouă trebuie să fie măcar la fel de bună
+# scoase de mână după verificare: 09.12 „Total goluri asiatice: Sub 3.75” — intrată cu +0,9% pe 223, apoi −3,5% pe 683
+# (−1,5% / −4,2% / −5,0% în cele trei perioade), mai slabă decât selecțiile obișnuite la cote mici
+MANUAL_OFF = frozenset({"SB:Total goluri asiatice|Sub 3.75"})
 SKIP_PREFIX = ("YC", "BOTH")  # cartonașele: decontarea nu e verificată pe Superbet
 Z90 = 1.645
 
@@ -172,7 +179,8 @@ def update(conn: sqlite3.Connection, now: Optional[datetime] = None, rows=None) 
                 continue
             fwd = _agg([(ko, p, w) for key, ko, p, w in rows if key == st["key"] and st["band_lo"] <= p < st["band_hi"] and ko >= st["since"]])
             status = st["status"]
-            if fwd["n"] >= FWD_N and (fwd["roi"] or 0) < DROP_ROI or s["n"] >= MIN_N and (s["roi"] or 0) < MIN_LOW:
+            if (st["key"] in MANUAL_OFF or fwd["n"] >= FWD_N and (fwd["roi"] or 0) < DROP_ROI
+                    or fwd["n"] >= FWD_LONG_N and (fwd["roi"] or 0) < FWD_LONG_MIN or s["n"] >= MIN_N and (s["roi"] or 0) < MIN_LOW):
                 status = "scos"
             elif status == "proba" and fwd["n"] >= FWD_N and (fwd["roi"] or -1) >= 0 and (s["roi"] or -1) >= 0:
                 status = "activ"
@@ -180,6 +188,10 @@ def update(conn: sqlite3.Connection, now: Optional[datetime] = None, rows=None) 
                 changes[status].append(f"{st['key']}@{st['band_lo']:.2f}")
             conn.execute("UPDATE rec_discovery SET status=?, n=?, roi=?, low=?, fwd_n=?, fwd_roi=?, updated_at=? WHERE key=? AND band_lo=?",
                          (status, s["n"], s["roi"], s["low"], fwd["n"], fwd["roi"], stamp, st["key"], st["band_lo"]))
+        for (key, lo), st in state.items():  # scoase de mână, chiar dacă n-au selecții în fereastra de acum
+            if key in MANUAL_OFF and st["status"] != "scos" and (key, lo) not in stats:
+                conn.execute("UPDATE rec_discovery SET status='scos', updated_at=? WHERE key=? AND band_lo=?", (stamp, key, lo))
+                changes["scos"].append(f"{key}@{lo:.2f}")
     return changes
 
 
@@ -201,7 +213,7 @@ def active_sb(conn: sqlite3.Connection) -> Dict[str, Tuple[float, float]]:
     """Piețele generale (cheie ``SB:…``) active: cheie → (cotă min, cotă max)."""
     try:
         return {k: (float(lo), float(hi)) for k, lo, hi in conn.execute(
-            "SELECT key, band_lo, band_hi FROM rec_discovery WHERE status='activ' AND key LIKE 'SB:%'")}
+            "SELECT key, band_lo, band_hi FROM rec_discovery WHERE status='activ' AND key LIKE 'SB:%'") if k not in MANUAL_OFF}
     except sqlite3.OperationalError:
         return {}
 
@@ -216,6 +228,8 @@ def active_specs(conn: sqlite3.Connection) -> Dict[Tuple[str, str], tuple]:
         return {}
     out: Dict[Tuple[str, str], tuple] = {}
     for key, lo, hi in act:
+        if key in MANUAL_OFF:
+            continue
         for mo, k in SS.MARKETS.items():
             if k == key and mo not in out:
                 out[mo] = ("ss", key, float(lo), float(hi), 0.0)
