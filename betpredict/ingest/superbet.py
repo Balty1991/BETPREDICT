@@ -45,6 +45,8 @@ MIN_INTERVAL_S = 0.5
 TIMEOUT_S = 20
 TIME_TOL_MIN = 15
 DETAIL_STALE_H = 4.0
+DETAIL_STALE_FAR_H = 12.0   # meciurile de peste FAR_H ore: cotele se mișcă puțin, iar plafonul de cereri ajunge și la weekend
+FAR_H = 48.0
 CLOSING_WINDOW_H = 2.0
 CLOSING_STALE_MIN = 25
 FRESH_H = 6.0              # cotele Superbet mai vechi de atât nu se folosesc pentru EV
@@ -404,8 +406,10 @@ def ingest_superbet(conn: sqlite3.Connection, now: Optional[datetime] = None, da
         ko = datetime.fromisoformat(by_id[mid]["kickoff_utc"].replace("Z", "+00:00"))
         last_d = detail_at.get(mid)
         age_h = 1e9 if not last_d else (now - datetime.fromisoformat(last_d.replace("Z", "+00:00"))).total_seconds() / 3600
-        near = (ko - now).total_seconds() / 3600 <= CLOSING_WINDOW_H
-        if age_h >= DETAIL_STALE_H or (near and age_h * 60 >= CLOSING_STALE_MIN):
+        ahead_h = (ko - now).total_seconds() / 3600
+        near = ahead_h <= CLOSING_WINDOW_H
+        stale_h = DETAIL_STALE_FAR_H if ahead_h > FAR_H else DETAIL_STALE_H
+        if age_h >= stale_h or (near and age_h * 60 >= CLOSING_STALE_MIN):
             todo.append(mid)
     # meciurile de pe biletele active fără id-urile Superbet (biletul precompletat) trec primele, o singură dată
     ensure_ref(conn)

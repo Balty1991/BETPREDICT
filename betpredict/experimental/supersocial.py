@@ -1793,7 +1793,7 @@ def measured_builder_rows(conn: sqlite3.Connection, now: datetime) -> List[Dict[
         now = now.replace(tzinfo=timezone.utc)
     now = now.astimezone(timezone.utc)
     lo_s = now.strftime("%Y-%m-%dT%H:%M:%S")
-    hi_s = (now + timedelta(hours=72)).strftime("%Y-%m-%dT%H:%M:%S")
+    hi_s = (now + timedelta(hours=HORIZON_H)).strftime("%Y-%m-%dT%H:%M:%S")  # 09.12: tot orizontul ofertei (era 72 h)
     try:
         found = conn.execute(
             """SELECT b.match_id, b.label, b.p_joint, b.sb_price, b.legs_json
@@ -1855,7 +1855,7 @@ def corner_goal_rows(conn: sqlite3.Connection, now: datetime) -> List[Dict[str, 
         now = now.replace(tzinfo=timezone.utc)
     now = now.astimezone(timezone.utc)
     lo_s = now.strftime("%Y-%m-%dT%H:%M:%S")
-    hi_s = (now + timedelta(hours=72)).strftime("%Y-%m-%dT%H:%M:%S")
+    hi_s = (now + timedelta(hours=HORIZON_H)).strftime("%Y-%m-%dT%H:%M:%S")  # 09.12: tot orizontul ofertei (era 72 h)
     try:
         offers = conn.execute(
             """SELECT o.match_id, o.market_name, o.outcome, o.price
