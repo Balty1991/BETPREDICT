@@ -174,8 +174,64 @@ MAIN: Dict[Tuple[str, str], Tuple[str, str]] = {
     **{(f"Șansă dublă & Total goluri ({n}.5)", f"{dc} & Sub {n}.5"): (f"DC{dc}_U{n}5", f"Șansă dublă {dc} & Sub {n}.5 goluri")
        for n in (3, 4) for dc in ("1X", "X2", "12")},
 }
-MAIN_KEYS = frozenset(k for k, _ in MAIN.values())
+# 10.12 (cerut: „mai multe piețe”): combinațiile de scor final din oferta Superbet, descrise din condiții simple, ca
+# șansa (matricea de scor) și decontarea (scorul final) să se facă la fel pe server și în aplicație (lib/robot.ts, qWon).
+# Cheie „Q:<c1>&<c2>” (toate) sau „Q:<c1>|<c2>” (oricare); condiții: 1 X 2 1X 12 X2 GG NG E2 O<n>5 U<n>5 (total goluri).
+Q_MARKETS: Dict[Tuple[str, str], str] = {}
+for _n in (2, 3, 4):
+    for _dc in ("1X", "X2", "12"):
+        Q_MARKETS[(f"Șansă dublă & Total goluri ({_n}.5)", f"{_dc} & Peste {_n}.5")] = f"Q:{_dc}&O{_n}5"
+for _dc in ("1X", "X2", "12"):
+    Q_MARKETS[("Șansă dublă & Total goluri (2.5)", f"{_dc} & Sub 2.5")] = f"Q:{_dc}&U25"
+    Q_MARKETS[("Șansă dublă & GG", f"{_dc} & Da")] = f"Q:{_dc}&GG"
+    Q_MARKETS[("Șansă dublă & GG", f"{_dc} & Nu")] = f"Q:{_dc}&NG"
+for _n in (1, 2, 3, 4):
+    for _w in ("1", "2"):
+        for _ou, _t in (("Peste", "O"), ("Sub", "U")):
+            Q_MARKETS[(f"1X2 & Total goluri ({_n}.5)", f"{_w} & {_ou} {_n}.5")] = f"Q:{_w}&{_t}{_n}5"
+for _n in (1, 2, 3, 4):
+    for _w in ("1", "X", "2"):
+        for _ou, _t in (("Peste", "O"), ("Sub", "U")):
+            Q_MARKETS[(f"1X2 sau Total goluri ({_n}.5)", f"{_w} sau {_ou} {_n}.5")] = f"Q:{_w}|{_t}{_n}5"
+for _w in ("1", "X", "2"):
+    Q_MARKETS[("1X2 & GG", f"{_w} & Da")] = f"Q:{_w}&GG"
+    Q_MARKETS[("1X2 & GG", f"{_w} & Nu")] = f"Q:{_w}&NG"
+for _n in (2, 3, 4):
+    for _ou, _t in (("Peste", "O"), ("Sub", "U")):
+        Q_MARKETS[("Total goluri & GG", f"{_ou} {_n}.5 & Da")] = f"Q:{_t}{_n}5&GG"
+        Q_MARKETS[("Total goluri & GG", f"{_ou} {_n}.5 & Nu")] = f"Q:{_t}{_n}5&NG"
+for _n in (1, 2, 3, 4):
+    Q_MARKETS[("Sub X goluri sau Egalitate în meci", f"{_n}.5 - Da")] = f"Q:U{_n}5|X"
+    Q_MARKETS[("Peste X goluri sau Egalitate în meci", f"{_n}.5 - Da")] = f"Q:O{_n}5|X"
+Q_MARKETS.update({("GG sau Peste 2.5 goluri", "Nu"): "Q:NG&U25", ("GG & Peste 2.5 goluri", "Da"): "Q:GG&O25",
+                  ("GG sau Peste 3.5 goluri", "Da"): "Q:GG|O35", ("GG sau Peste 3.5 goluri", "Nu"): "Q:NG&U35",
+                  ("GG & Peste 3.5 goluri", "Da"): "Q:GG&O35", ("GG sau Egalitate în meci", "Da"): "Q:GG|X",
+                  ("Fiecare echipă marchează 2+", "Nu"): "Q:NE2", ("Fiecare echipă marchează 2+", "Da"): "Q:E2"})
+Q_LABEL = {v: f"{m}: {o}" for (m, o), v in Q_MARKETS.items()}
+MAIN_KEYS = frozenset([*(k for k, _ in MAIN.values()), *Q_MARKETS.values()])
 MARKETS.update({mk: k for mk, (k, _) in MAIN.items()})
+MARKETS.update(Q_MARKETS)
+
+
+def _q_cond(c: str, h: int, a: int) -> bool:
+    t = h + a
+    if c in ("1", "X", "2"):
+        return {"1": h > a, "X": h == a, "2": h < a}[c]
+    if c in ("1X", "12", "X2"):
+        return {"1X": h >= a, "12": h != a, "X2": h <= a}[c]
+    if c in ("GG", "NG"):
+        return (h > 0 and a > 0) == (c == "GG")
+    if c in ("E2", "NE2"):
+        return (h >= 2 and a >= 2) == (c == "E2")
+    n = int(c[1])
+    return t > n if c[0] == "O" else t <= n
+
+
+def q_won(key: str, h: int, a: int) -> bool:
+    body = key[2:]
+    if "|" in body:
+        return any(_q_cond(c, h, a) for c in body.split("|"))
+    return all(_q_cond(c, h, a) for c in body.split("&"))
 
 
 def main_p(lh: float, la: float) -> Dict[str, float]:
@@ -202,10 +258,14 @@ def main_p(lh: float, la: float) -> Dict[str, float]:
         out[f"DC1X_U{n}5"] = P(lambda i, j, n=n: i >= j and i + j <= n)
         out[f"DCX2_U{n}5"] = P(lambda i, j, n=n: i <= j and i + j <= n)
         out[f"DC12_U{n}5"] = P(lambda i, j, n=n: i != j and i + j <= n)
+    for k in set(Q_MARKETS.values()):
+        out[k] = P(lambda i, j, k=k: q_won(k, i, j))
     return {k: min(0.995, v) for k, v in out.items()}
 
 
 def main_won(sel: str, h: int, a: int) -> bool:
+    if sel.startswith("Q:"):
+        return q_won(sel, h, a)
     t = h + a
     if sel in ("M1", "MX", "M2"):
         return {"M1": h > a, "MX": h == a, "M2": h < a}[sel]
@@ -281,6 +341,7 @@ GROUP = {"H13x2": "reprize", "R1R2": "reprize", "BB_H13x2_O15": "reprize", "R1O1
          "BB_G15_C65": "cornere", "BB_G15_C75": "cornere", "BB_G15_C85": "cornere"}
 GROUP.update({k: "principale" for k in MAIN_KEYS})
 LABELS.update({k: lab for k, lab in MAIN.values()})
+LABELS.update(Q_LABEL)
 # Poarta cartonașelor pe bilete (analiză 18.10 pe ss_track, 1 081 selecții decontate 15–18.10):
 #  - cartonașe pe o echipă (HY*/AY*) ROI −4% … −21%, iar pe biletele decontate au intrat 9/26 → nu mai intră pe bilete;
 #  - pe total, doar când modelul vede clar mai mult decât piața (p − 1/(cotă×1.07) ≥ 0.10): acolo 70.5% câștigate, ROI +18% (n 173);

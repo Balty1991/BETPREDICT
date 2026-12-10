@@ -6,7 +6,7 @@
  */
 import type { Day, Match, Prediction, Ticket, TicketLeg, LegResult, TicketStatus } from './types';
 import { roTime } from './format';
-import { marketKey, settleSelection, isFinished, VOID_STATUSES } from './markets';
+import { marketKey, settleSelection, isFinished, VOID_STATUSES, qWon } from './markets';
 import { correlatedChance } from './correlate';
 
 export interface Candidate { m: Match; p: Prediction; odds: number; pAdj: number; lo: number; lp: number; estimated: boolean }
@@ -539,6 +539,7 @@ export function settleLeg(leg: TicketLeg, res: MatchResult | undefined): { resul
       const total = res.corners ? res.corners[0] + res.corners[1] : null;
       return total == null ? { result: null, score } : { result: corners(res.ft[0] + res.ft[1], total) ? 'won' : 'lost', score };
     }
+    if (leg.selection.startsWith('Q:')) return { result: qWon(leg.selection, res.ft[0], res.ft[1]) ? 'won' : 'lost', score };
     const f = SS_GOALS[leg.selection];
     if (!f || !res.ht) return { result: null, score };
     return { result: f(res.ft[0], res.ft[1], res.ht[0] + res.ht[1]) ? 'won' : 'lost', score };

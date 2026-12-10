@@ -158,6 +158,7 @@ export function settleSelection(market: string, line: number | null, selection: 
     case 'ss': {
       // selecțiile Stil care depind doar de scorul final; restul (reprize, cornere, cartonașe) le decontează Robotul
       const W = (x: boolean): LegResult => (x ? 'won' : 'lost');
+      if (selection.startsWith('Q:')) return W(qWon(selection, h, a));
       if (selection.startsWith('R:')) {
         const [, m, ln, sel] = selection.split(':');
         return settleSelection(m, Number(ln) || null, sel, h, a);
@@ -227,4 +228,20 @@ export function pickHint(market: string, line: number | null | undefined, select
 /** Meci început: după status SAU după ora de start (statusul din JSON poate întârzia până la următorul refresh). */
 export function isStarted(m: { status?: string | null; kickoff_utc: string }) {
   return (m.status != null && m.status !== 'notstarted') || Date.parse(m.kickoff_utc) <= Date.now();
+}
+
+/** Combinații de scor final „Q:c1&c2” (toate) / „Q:c1|c2” (oricare) — aceeași gramatică ca pe server (supersocial.q_won). */
+function qCond(c: string, h: number, a: number): boolean {
+  const t = h + a;
+  switch (c) {
+    case '1': return h > a; case 'X': return h === a; case '2': return h < a;
+    case '1X': return h >= a; case '12': return h !== a; case 'X2': return h <= a;
+    case 'GG': return h > 0 && a > 0; case 'NG': return !(h > 0 && a > 0);
+    case 'E2': return h >= 2 && a >= 2; case 'NE2': return !(h >= 2 && a >= 2);
+    default: { const n = Number(c[1]); return c[0] === 'O' ? t > n : t <= n; }
+  }
+}
+export function qWon(key: string, h: number, a: number): boolean {
+  const body = key.slice(2);
+  return body.includes('|') ? body.split('|').some((c) => qCond(c, h, a)) : body.split('&').every((c) => qCond(c, h, a));
 }

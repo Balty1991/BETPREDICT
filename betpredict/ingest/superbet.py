@@ -449,7 +449,8 @@ def ingest_superbet(conn: sqlite3.Connection, now: Optional[datetime] = None, da
 # piețele speciale păstrate brut (pentru piețe noi experimentale și Bet Builder): după nume, nu după id
 OFFER_PREFIXES = ("Final - Super Cota", "Total goluri", "Prima repriză", "A doua repriză", "Total cornere", "Repriza cu cele mai multe goluri",
                   "1X2 & ", "Șansă dublă & ", "Total goluri & GG", "GG & ", "GG sau", "Ambele echipe marchează", "Conduce oricând", "Fiecare echipă",
-                  "Interval goluri", "Gol marcat în ambele reprize", "Interval cornere", "Total cartonașe")
+                  "Interval goluri", "Gol marcat în ambele reprize", "Interval cornere", "Total cartonașe",
+                  "1X2 sau Total goluri (", "Sub X goluri sau Egalitate", "Peste X goluri sau Egalitate")
 OFFER_IDS = {231194,  # combinații predefinite („Bet Builder” Superbet), cu preț public
              547, 531, 555}  # 1X2, șansă dublă, egal = pariu returnat: id-urile lor intră în biletul precompletat
 
