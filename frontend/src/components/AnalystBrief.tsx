@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Sparkles } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { roTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -57,10 +58,13 @@ export function AnalystBrief() {
   if (!data?.headline) return null;
   const q = data.quality;
   return (
-    <section className={cn('card ab-card relative overflow-hidden p-4', TONE[data.tone])} aria-label="Analiza zilei">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-[17px] font-bold">Analiza zilei</h2>
-        <span className="text-[11px] capitalize text-muted-foreground">{data.weekday}, {data.date.split('-').reverse().join('.')}</span>
+    <section className={cn('card ab-card hb-tone fade-up relative overflow-hidden p-4', TONE[data.tone])} style={{ '--acc': 'var(--info)' } as React.CSSProperties} aria-label="Analiza zilei">
+      <div className="relative flex items-center gap-3">
+        <span className="sec-icon" style={{ '--acc': 'var(--info)' } as React.CSSProperties}><Sparkles className="h-5 w-5" /></span>
+        <div className="min-w-0 flex-1 leading-tight">
+          <h2 className="font-display text-[17px] font-black">Analiza zilei</h2>
+          <span className="text-[11px] capitalize text-muted-foreground">{data.weekday}, {data.date.split('-').reverse().join('.')}</span>
+        </div>
       </div>
       <p className="mt-1 text-sm font-semibold">{data.headline}</p>
 

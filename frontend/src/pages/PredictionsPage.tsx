@@ -2,9 +2,9 @@ import { SupersocialList } from '@/components/SupersocialList';
 import { RecommendedList } from '@/components/RecommendedList';
 import { PageHero } from '@/components/PageHero';
 import { useCardMode, setCardMode } from '@/lib/cardMode';
-import { Fragment, lazy, Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
-import { SlidersHorizontal, Search, CalendarDays } from 'lucide-react';
+import { SlidersHorizontal, Search, CalendarDays, Star, Flag, LibraryBig, FileText } from 'lucide-react';
 import { useDay, useDays } from '@/lib/hooks';
 import { useAsync, getJSON } from '@/lib/fetcher';
 import { loadDayIndex } from '@/lib/data';
@@ -285,13 +285,13 @@ export default function PredictionsPage() {
 
       <div className="mode-doors" role="tablist" aria-label="Ce rubrică">
         {([
-          ['top', 'Top', 'Selecțiile recomandate: din ele Robotul face biletele. Cu motivul din istoric.'],
-          ['ss', 'Măsurat', 'Doar gol + 7,5 cornere. ~75% e pe selecție, din 354, nu pe bilet.'],
-          ['all', 'Catalog', 'Restul meciurilor și piețelor. Nu e combinația măsurată și nu e un avantaj.'],
-          ['exp', 'Hârtie', 'Nu e pont și nu intră pe bilete. Dacă linia are cotă Superbet, o poți deschide. Atât.'],
-        ] as const).map(([id, title, desc]) => (
-          <button key={id} type="button" role="tab" aria-selected={marketMode === id} className={cn('mode-door', marketMode === id && 'is-on')} onClick={() => setMarketMode(id)}>
-            <strong>{title}</strong>
+          ['top', 'Top', 'Selecțiile recomandate: din ele Robotul face biletele. Cu motivul din istoric.', <Star key="i" className="h-[18px] w-[18px]" />, 'glow-1'],
+          ['ss', 'Măsurat', 'Doar gol + 7,5 cornere. ~75% e pe selecție, din 354, nu pe bilet.', <Flag key="i" className="h-[18px] w-[18px]" />, 'win'],
+          ['all', 'Catalog', 'Restul meciurilor și piețelor. Nu e combinația măsurată și nu e un avantaj.', <LibraryBig key="i" className="h-[18px] w-[18px]" />, 'glow-2'],
+          ['exp', 'Hârtie', 'Nu e pont și nu intră pe bilete. Dacă linia are cotă Superbet, o poți deschide. Atât.', <FileText key="i" className="h-[18px] w-[18px]" />, 'warn'],
+        ] as const).map(([id, title, desc, icon, tone]) => (
+          <button key={id} type="button" role="tab" aria-selected={marketMode === id} className={cn('mode-door door-tone press', marketMode === id && 'is-on')} style={{ '--acc': `var(--${tone})` } as CSSProperties} onClick={() => setMarketMode(id)}>
+            <span className="door-head"><span className="door-icon">{icon}</span><strong>{title}</strong>{marketMode === id && <span className="door-on" aria-hidden>✓</span>}</span>
             <span>{desc}</span>
           </button>
         ))}

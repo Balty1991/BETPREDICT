@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 /** Antetul de pagină: titlu mare, inelul din siglă ca decor, opțional 2–3 cifre cheie. */
 export function PageHero({ eyebrow, title, right, stats }: { eyebrow?: string; title: string; right?: ReactNode; stats?: Array<{ label: string; value: ReactNode; tone?: 'win' | 'loss' | 'primary' }> }) {
   return (
-    <section className="page-hero" aria-label={title}>
+    <section className="page-hero tk-hero fade-up" aria-label={title}>
+      <div className="tk-hero-glow" aria-hidden />
       <div className="relative flex items-end justify-between gap-3">
         <div className="min-w-0">
           {eyebrow && <div className="eyebrow">{eyebrow}</div>}

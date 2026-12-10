@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
-import { ChevronRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ChevronRight, Target, Layers, Rocket } from 'lucide-react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useTodayBoard, useMeta, useNow } from '@/lib/hooks';
 import { useAsync } from '@/lib/fetcher';
 import { loadPyramidSafe, loadTicketsHistory } from '@/lib/data';
@@ -30,10 +30,14 @@ function state(t: Ticket, now: number): { text: string; tone: Tone } {
   return { text: Number.isFinite(k) ? `Primul meci ${roTime(new Date(k).toISOString())}` : 'Neînceput', tone: 'wait' };
 }
 
-function Section({ title, aside, to, link, children }: { title: string; aside?: ReactNode; to: string; link: string; children: ReactNode }) {
+function Section({ title, aside, to, link, icon, tone = 'primary', children }: { title: string; aside?: ReactNode; to: string; link: string; icon?: ReactNode; tone?: string; children: ReactNode }) {
   return (
-    <section className="hb-sec">
-      <div className="hb-sec-h"><h2>{title}</h2>{aside && <span>{aside}</span>}</div>
+    <section className="hb-sec hb-tone fade-up" style={{ '--acc': `var(--${tone})` } as CSSProperties}>
+      <div className="hb-sec-h2">
+        {icon && <span className="sec-icon">{icon}</span>}
+        <h2 className="font-display min-w-0 flex-1 text-[17px] font-black">{title}</h2>
+        {aside && <span className="hb-aside">{aside}</span>}
+      </div>
       {children}
       <Link to={to} className="hb-more">{link}<ChevronRight className="h-4 w-4" /></Link>
     </section>
@@ -84,14 +88,14 @@ export default function HomePage() {
   const blocks: Record<HomeSection, ReactNode> = {
     brief: <AnalystBrief key="brief" />,
     s10: (
-      <Section key="s10" title="Cotă ~10 azi" aside="meciuri de azi, 10–24" to="/bilete" link="Toate biletele">
+      <Section key="s10" tone="glow-1" icon={<Target className="h-5 w-5" />} title="Cotă ~10 azi" aside="meciuri de azi, 10–24" to="/bilete" link="Toate biletele">
         {loading ? <p className="hb-empty">Se încarcă biletele…</p> : s10.length === 0
           ? <p className="hb-empty">Niciun bilet de cotă ~10 azi. Când nu sunt meciuri potrivite, nu se forțează.</p>
           : s10.map((t, i) => <TicketRow key={t.id} t={t} label={s10.length > 1 ? `Biletul ${i + 1}` : 'Biletul zilei'} now={now} />)}
       </Section>
     ),
     pyramid: (
-      <Section key="pyramid" title="Piramida cotă 2" aside={stepNo ? `pasul ${stepNo}` : undefined} to="/piramida" link="Deschide piramida">
+      <Section key="pyramid" tone="glow-2" icon={<Layers className="h-5 w-5" />} title="Piramida cotă 2" aside={stepNo ? `pasul ${stepNo}` : undefined} to="/piramida" link="Deschide piramida">
         <div className="hb-card">
           <dl className="hb-pyr-grid">
             <div><dt>Azi</dt><dd>{pyrState}</dd></div>
@@ -103,7 +107,7 @@ export default function HomePage() {
       </Section>
     ),
     long: (
-      <Section key="long" title="Bilete lungi" aside={history.loading ? '…' : `${long.length} active`} to="/bilete" link="Toate biletele lungi">
+      <Section key="long" tone="glow-3" icon={<Rocket className="h-5 w-5" />} title="Bilete lungi" aside={history.loading ? '…' : `${long.length} active`} to="/bilete" link="Toate biletele lungi">
         {history.loading && loading ? <p className="hb-empty">Se încarcă…</p> : long.length === 0
           ? <p className="hb-empty">Niciun bilet lung activ acum. Un bilet pierdut se înlocuiește la următoarea rulare.</p>
           : (
@@ -127,14 +131,15 @@ export default function HomePage() {
 
   return (
     <div className="home-brief space-y-6">
-      <header className="hb-hero">
+      <header className="hb-hero tk-hero fade-up">
+        <div className="tk-hero-glow" aria-hidden />
         <p className="dash-kicker"><span className="hb-live-dot" aria-hidden />{longDay(today)}{meta.data?.generated_at ? ` · actualizat ${roTime(meta.data.generated_at)}` : ''}</p>
         <h1 className="mt-2">Brief-ul zilei</h1>
         <p className="hb-lede">Cotă ~10, bilete lungi și piramida de cotă 2. Probabilități estimate, nu promisiuni.</p>
         <div className="hb-kpis">
-        <Link to="/bilete" className="hb-kpi"><span className="hb-kpi-k">Cotă ~10</span><strong className="num">{loading ? '…' : s10Best ? fo(s10Best.total_odds) : '—'}</strong><span className="hb-kpi-s">{loading ? '' : s10.length ? `${s10.length} bilet${s10.length > 1 ? 'e' : ''} azi` : 'fără bilet azi'}</span></Link>
-        <Link to="/piramida" className="hb-kpi"><span className="hb-kpi-k">Piramidă</span><strong className="num">{stepNo ? `Pas ${stepNo}` : '—'}</strong><span className="hb-kpi-s">{pyrState}</span></Link>
-        <Link to="/bilete" className="hb-kpi"><span className="hb-kpi-k">Lungi</span><strong className="num">{history.loading ? '…' : long.length}</strong><span className="hb-kpi-s">active</span></Link>
+        <Link to="/bilete" className="hb-kpi" style={{ '--acc': 'var(--glow-1)' } as CSSProperties}><span className="hb-kpi-k"><Target className="h-3.5 w-3.5" />Cotă ~10</span><strong className="num">{loading ? '…' : s10Best ? fo(s10Best.total_odds) : '—'}</strong><span className="hb-kpi-s">{loading ? '' : s10.length ? `${s10.length} bilet${s10.length > 1 ? 'e' : ''} azi` : 'fără bilet azi'}</span></Link>
+        <Link to="/piramida" className="hb-kpi" style={{ '--acc': 'var(--glow-2)' } as CSSProperties}><span className="hb-kpi-k"><Layers className="h-3.5 w-3.5" />Piramidă</span><strong className="num">{stepNo ? `Pas ${stepNo}` : '—'}</strong><span className="hb-kpi-s">{pyrState}</span></Link>
+        <Link to="/bilete" className="hb-kpi" style={{ '--acc': 'var(--glow-3)' } as CSSProperties}><span className="hb-kpi-k"><Rocket className="h-3.5 w-3.5" />Lungi</span><strong className="num">{history.loading ? '…' : long.length}</strong><span className="hb-kpi-s">active</span></Link>
         </div>
       </header>
 
