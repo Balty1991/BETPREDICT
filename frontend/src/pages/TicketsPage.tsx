@@ -51,8 +51,33 @@ function Dots({ last, max = 8 }: { last: Last[]; max?: number }) {
 }
 
 /** Statistica rubricii: câștigate din terminate (cu bara față de cât era de așteptat), ROI, ultimele rezultate. */
-function StatStrip({ a, last }: { a?: Agg | null; last: Last[] }) {
+type Proxy = { hit: number | null; legs: number; per: number; what: string };
+
+function StatStrip({ a, last, proxy }: { a?: Agg | null; last: Last[]; proxy?: Proxy }) {
   if (!a) return null;
+  if (!a.n && proxy?.hit != null && proxy.legs > 0) {
+    const t = Math.pow(proxy.hit, proxy.per);
+    return (
+      <div className="relative mt-3 rounded-2xl bg-background/40 p-2.5 shadow-[inset_0_0_0_1px_hsl(var(--glass-border))]">
+        <div className="grid grid-cols-3 gap-2">
+          <div>
+            <div className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Selecții intrate</div>
+            <div className="num text-[19px] font-black leading-tight">{Math.round(proxy.hit * 100)}%</div>
+          </div>
+          <div>
+            <div className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Bilet de {proxy.per}</div>
+            <div className="num text-[19px] font-black leading-tight">{(t * 100).toFixed(t < 0.1 ? 1 : 0)}%</div>
+          </div>
+          <div>
+            <div className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">În joc</div>
+            <div className="num text-[19px] font-black leading-tight text-[hsl(var(--acc))]">{a.pending}</div>
+          </div>
+        </div>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden><div className="h-full rounded-full bg-[hsl(var(--acc))] transition-all duration-700" style={{ width: `${proxy.hit * 100}%` }} /></div>
+        <p className="mt-2 text-[10px] leading-snug text-muted-foreground">Rubrică nouă, fără bilete terminate încă. Până la primul rezultat: {proxy.what} intrate din {proxy.legs.toLocaleString('ro-RO')}; la procentul ăsta un bilet de {proxy.per} selecții ar ieși cam 1 din {Math.max(1, Math.round(1 / Math.max(t, 1e-6)))}.</p>
+      </div>
+    );
+  }
   if (!a.n) {
     return <p className="relative mt-3 rounded-2xl bg-background/40 px-3 py-2 text-[11px] text-muted-foreground">Niciun bilet terminat încă{a.pending ? ` · ${a.pending} în joc` : ''}. Statistica pornește la primul rezultat.</p>;
   }
@@ -86,7 +111,7 @@ function StatStrip({ a, last }: { a?: Agg | null; last: Last[] }) {
 }
 
 /** O rubrică: antet colorat (iconiță, titlu, câte sunt în joc, ce e) cu statistica ei, apoi biletele. */
-function Group({ icon, title, count, sub, tone = 'primary', agg, last = [], children }: { icon: ReactNode; title: string; count?: number; sub?: ReactNode; tone?: Tone; agg?: Agg | null; last?: Last[]; children: ReactNode }) {
+function Group({ icon, title, count, sub, tone = 'primary', agg, last = [], proxy, children }: { icon: ReactNode; title: string; count?: number; sub?: ReactNode; tone?: Tone; agg?: Agg | null; last?: Last[]; proxy?: Proxy; children: ReactNode }) {
   return (
     <section className="fade-up space-y-3" aria-label={title} style={{ '--acc': `var(--${tone})` } as CSSProperties}>
       <div className="sec-head">
@@ -98,7 +123,7 @@ function Group({ icon, title, count, sub, tone = 'primary', agg, last = [], chil
             {sub && <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{sub}</p>}
           </div>
         </div>
-        <StatStrip a={agg} last={last} />
+        <StatStrip a={agg} last={last} proxy={proxy} />
       </div>
       {children}
     </section>
@@ -228,6 +253,8 @@ export default function TicketsPage() {
   const ctier = (v: string) => ctrack.data?.tiers.find((x) => x.variant === v) ?? null;
   const cBigAgg = sumAgg((ctrack.data?.tiers ?? []).filter((x) => x.variant !== '10' && x.variant !== '50'));
   const recent = [...tl, ...cl].sort((a, b) => a.day.localeCompare(b.day));
+  const cProxy = (per: number): Proxy => ({ hit: ctrack.data?.leg_hit ?? null, legs: ctrack.data?.legs ?? 0, per, what: 'selecțiile de cornere de până acum' });
+  const rProxy = (per: number): Proxy => ({ hit: track.data?.leg_hit ?? null, legs: track.data?.legs ?? 0, per, what: 'selecțiile Robotului de până acum' });
   const legPct = track.data?.leg_hit == null ? null : Math.round(track.data.leg_hit * 100);
   const robotRoi = track.data?.all?.roi ?? null;
   const tabs: { value: Tab; label: string; icon: ReactNode; n: number }[] = [
@@ -300,7 +327,7 @@ export default function TicketsPage() {
               <Rows list={shortOther} busy={false} empty="" title={rowTitle} />
             </Group>
           )}
-          <Group icon={<Dices className="h-5 w-5" />} tone="glow-2" agg={track.data?.mid} last={tl.filter((x) => x.variant === 's50')} title="Cotă ~50" count={busy ? undefined : mids.length} sub="2–3 pe zi · meciuri din 48 h · SuperBonus · ~1 din 60">
+          <Group icon={<Dices className="h-5 w-5" />} tone="glow-2" agg={track.data?.mid} proxy={rProxy(11)} last={tl.filter((x) => x.variant === 's50')} title="Cotă ~50" count={busy ? undefined : mids.length} sub="2–3 pe zi · meciuri din 48 h · SuperBonus · ~1 din 60">
             <Rows list={mids} busy={busy} title={rowTitle} empty="Niciun bilet de ~50 în joc. Robotul face 2–3 pe zi, din meciurile următoarelor 48 de ore, cu selecții diferite între ele." />
           </Group>
           <Group icon={<Rocket className="h-5 w-5" />} tone="glow-3" agg={track.data?.long} last={tl.filter((x) => x.variant !== 's10' && x.variant !== 's50')} title="Bilete mari" count={busy ? undefined : longs.length} sub="din toată oferta · altul imediat când se termină unul">
@@ -321,7 +348,7 @@ export default function TicketsPage() {
       {tab === 'cornere' && (
         <div className="space-y-6">
           <p className="px-0.5 text-[12px] leading-snug text-muted-foreground">Fiecare selecție e „Peste 0.5 goluri + Peste 7.5 cornere” (6.5 doar dacă nu ajung meciurile), de la 1.35, ca să intre la SuperBonus.</p>
-          <Group icon={<Flag className="h-5 w-5" />} tone="win" agg={ctier('10')} last={cl.filter((x) => x.variant === '10')} title="Azi · cornere ~10" count={busy ? undefined : todayC10.filter((t) => !finished(t)).length} sub="1–2 pe zi · meciuri de azi">
+          <Group icon={<Flag className="h-5 w-5" />} tone="win" agg={ctier('10')} proxy={cProxy(7)} last={cl.filter((x) => x.variant === '10')} title="Azi · cornere ~10" count={busy ? undefined : todayC10.filter((t) => !finished(t)).length} sub="1–2 pe zi · meciuri de azi">
             <Heroes list={todayC10} busy={busy} label="Cornere ~10"
               empty={<p className="card px-4 py-3 text-[12px] text-muted-foreground">Azi încă fără bilet de cornere ~10. Apare după rularea Robotului, dacă sunt destule meciuri de azi cu combinația în ofertă.</p>} />
           </Group>
@@ -330,7 +357,7 @@ export default function TicketsPage() {
               <Rows list={c10Other} busy={false} empty="" />
             </Group>
           )}
-          <Group icon={<Dices className="h-5 w-5" />} tone="glow-2" agg={ctier('50')} last={cl.filter((x) => x.variant === '50')} title="Cornere ~50" count={busy ? undefined : c50.length} sub="2–3 pe zi · meciuri din 48 h">
+          <Group icon={<Dices className="h-5 w-5" />} tone="glow-2" agg={ctier('50')} proxy={cProxy(10)} last={cl.filter((x) => x.variant === '50')} title="Cornere ~50" count={busy ? undefined : c50.length} sub="2–3 pe zi · meciuri din 48 h">
             <Rows list={c50} busy={busy} empty="Niciun bilet de cornere ~50 în joc. Robotul face 2–3 pe zi, din meciurile următoarelor 48 de ore." />
           </Group>
           <Group icon={<Rocket className="h-5 w-5" />} tone="warn" agg={cBigAgg} last={cl.filter((x) => x.variant !== '10' && x.variant !== '50')} title="Cornere mari" count={busy ? undefined : cBig.length} sub="altul imediat când se termină unul">
