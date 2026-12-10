@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bot } from 'lucide-react';
+import { Bot, Wand2, Target, CalendarRange, Layers, SlidersHorizontal } from 'lucide-react';
 import { Link } from 'react-router';
 import { useDays } from '@/lib/hooks';
 import { useStore } from '@/lib/store';
@@ -273,10 +273,21 @@ function RecentMeasured({ recent }: { recent: { w7: ReturnType<typeof windowRec>
 export function ManualGenerator({ date }: { date: string }) {
   return (
     <section className="gstudio" aria-label="Generator">
-      <header className="gstudio-head">
-        <p className="eyebrow">Superbet</p>
-        <h2>Generator</h2>
-        <p>1, 2 sau 3 variante. De la 2, meciurile nu se repetă. Șansa minimă rămâne unde o pui tu.</p>
+      <header className="tk-hero fade-up mb-4">
+        <div className="tk-hero-glow" aria-hidden />
+        <div className="relative flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="eyebrow">Superbet · bilet la comandă</div>
+            <h1 className="font-display text-[34px] font-black leading-none tracking-tight">Generator</h1>
+          </div>
+          <span className="sec-icon" style={{ '--acc': 'var(--glow-1)' } as React.CSSProperties}><Wand2 className="h-5 w-5" /></span>
+        </div>
+        <p className="relative mt-2 text-[12.5px] leading-snug text-muted-foreground">Alegi cota, meciurile și piețele; Robotul caută cea mai mare șansă la ținta ta.</p>
+        <div className="relative mt-3 flex flex-wrap gap-1.5">
+          {['1–3 variante', 'meciuri fără repetare', 'SuperBonus calculat', 'peste 100 de piețe'].map((x) => (
+            <span key={x} className="rounded-full bg-background/40 px-2.5 py-1 text-[10.5px] font-bold text-muted-foreground shadow-[inset_0_0_0_1px_hsl(var(--glass-border))]">{x}</span>
+          ))}
+        </div>
       </header>
       <GeneratorBody date={date} />
     </section>
@@ -773,7 +784,7 @@ function GeneratorBody({ date }: { date: string }) {
         </details>
       </div>
 
-      <GenCard n={1} title="Obiectiv" summary={`cotă ${r.target >= 1000 ? `${Math.round(r.target / 1000)}k` : r.target} · ${wantN() === 1 ? 'o variantă' : `${wantN()} variante`}`} open>
+      <GenCard n={1} tone="glow-1" icon={<Target className="h-5 w-5" />} title="Obiectiv" summary={`cotă ${r.target >= 1000 ? `${Math.round(r.target / 1000)}k` : r.target} · ${wantN() === 1 ? 'o variantă' : `${wantN()} variante`}`} open>
         <div className="grid grid-cols-5 gap-1 rounded-2xl bg-muted/60 p-1" role="group" aria-label="Cotă țintă">
           {[20, 100, 1000, 5000, 10000].map((v) => (
             <button key={v} type="button" aria-pressed={r.target === v} onClick={() => spot(v)}
@@ -795,7 +806,7 @@ function GeneratorBody({ date }: { date: string }) {
         </div>
       </GenCard>
 
-      <GenCard n={2} title="Meciuri" summary={`${r.nMin}–${r.nMax} meciuri · cotă ${r.oddsLo}–${r.oddsHi} · șansă ≥ ${Math.round(r.minP * 100)}%`}>
+      <GenCard n={2} tone="glow-2" icon={<CalendarRange className="h-5 w-5" />} title="Meciuri" summary={`${r.nMin}–${r.nMax} meciuri · cotă ${r.oddsLo}–${r.oddsHi} · șansă ≥ ${Math.round(r.minP * 100)}%`}>
         <DualRange label="Meciuri pe bilet" min={1} max={30} step={1} lo={r.nMin} hi={r.nMax} fmt={(v) => String(v)} onChange={(lo, hi) => set({ nMin: lo, nMax: hi })} />
         <DualRange label="Cotă pe selecție" min={1.05} max={8} step={0.05} lo={Math.max(1.05, r.oddsLo)} hi={Math.min(8, r.oddsHi)} fmt={(v) => v.toFixed(2)} onChange={(lo, hi) => set({ oddsLo: Math.round(lo * 100) / 100, oddsHi: Math.round(hi * 100) / 100 })} />
         <label className="block text-xs text-muted-foreground">Șansă minimă pe selecție <b className="num float-right text-foreground">{Math.round(r.minP * 100)}%</b>
@@ -820,7 +831,7 @@ function GeneratorBody({ date }: { date: string }) {
         </div>
       </GenCard>
 
-      <GenCard n={3} title="Piețe" summary={`${chosen.length} piețe${r.tag ? ' · ' + (PATTERNS.find((x) => x.r.tag === r.tag)?.label ?? '') : ''}`}>
+      <GenCard n={3} tone="glow-3" icon={<Layers className="h-5 w-5" />} title="Piețe" summary={`${chosen.length} piețe${r.tag ? ' · ' + (PATTERNS.find((x) => x.r.tag === r.tag)?.label ?? '') : ''}`}>
         <div className="ghot">
           {hotOpts.map((o) => (
             <button key={o.id} type="button" aria-pressed={groups.has(o.id)} onClick={() => toggle(o.id)}
@@ -842,10 +853,10 @@ function GeneratorBody({ date }: { date: string }) {
             const nOn = sec.opts.filter((o) => groups.has(o.id)).length;
             const all = nOn === sec.opts.length;
             return (
-              <details key={sec.title} className="group rounded-xl border bg-[hsl(var(--elevated)/0.6)] px-3" open={!!mq.trim()}>
+              <details key={sec.title} className="gen-sec group px-3" open={!!mq.trim()}>
                 <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold">
                   <span className="flex-1">{sec.title}</span>
-                  <span className={`num rounded-full px-2 text-[11px] font-bold ${nOn ? 'bg-primary/15 text-primary' : 'text-muted-foreground'}`}>{nOn}/{sec.opts.length}</span>
+                  <span className={`num rounded-full px-2 text-[11px] font-bold ${nOn ? 'bg-[hsl(var(--acc)/0.18)] text-[hsl(var(--acc))]' : 'text-muted-foreground'}`}>{nOn}/{sec.opts.length}</span>
                   <span className="text-xs text-muted-foreground transition-transform group-open:rotate-180">▾</span>
                 </summary>
                 <div className="pb-3">
@@ -853,7 +864,7 @@ function GeneratorBody({ date }: { date: string }) {
                   <div className="flex flex-wrap gap-1.5">
                     {opts.map((o) => (
                       <button key={o.id} type="button" aria-pressed={groups.has(o.id)} onClick={() => toggle(o.id)}
-                        className={`press rounded-full border px-3 py-1.5 text-xs font-semibold ${groups.has(o.id) ? 'border-primary bg-primary/15 text-primary' : 'text-muted-foreground'}`}>{o.label}</button>
+                        className={`gen-opt press ${groups.has(o.id) ? 'gen-opt-on' : ''}`}>{groups.has(o.id) && <span aria-hidden>✓ </span>}{o.label}</button>
                     ))}
                   </div>
                 </div>
@@ -864,7 +875,7 @@ function GeneratorBody({ date }: { date: string }) {
         {wantStil && !gen && <p className="text-[11px] text-muted-foreground">Se încarcă oferta Superbet…</p>}
       </GenCard>
 
-      <GenCard n={4} title="Ligi și filtre" summary={[(r.pick?.length ? `${r.pick.length} ligi` : r.leagues === 'top' ? 'ligi mari' : 'toate ligile'), r.segOnly && 'potrivite', r.posOnly && 'ROI+', r.realOnly && 'cotă reală', r.valueOnly && 'valoare', r.noMine && 'fără ale mele'].filter(Boolean).join(' · ')}>
+      <GenCard n={4} tone="win" icon={<SlidersHorizontal className="h-5 w-5" />} title="Ligi și filtre" summary={[(r.pick?.length ? `${r.pick.length} ligi` : r.leagues === 'top' ? 'ligi mari' : 'toate ligile'), r.segOnly && 'potrivite', r.posOnly && 'ROI+', r.realOnly && 'cotă reală', r.valueOnly && 'valoare', r.noMine && 'fără ale mele'].filter(Boolean).join(' · ')}>
         <div className="grid grid-cols-2 gap-1 rounded-2xl bg-muted/60 p-1">{([['all', 'Toate ligile'], ['top', 'Ligile mari']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={r.leagues === v} onClick={() => set({ leagues: v })} className={`press min-h-10 rounded-xl text-xs font-bold ${r.leagues === v ? 'gen-seg-on' : 'text-muted-foreground'}`}>{l}</button>)}</div>
         <LeaguePicker matches={(days.data ?? []).flatMap((d) => d?.matches ?? [])} value={r.pick ?? []} onChange={(v) => set({ pick: v })} />
         <label className="block text-xs text-muted-foreground">Fără ligile<input className="input mt-1" placeholder="ex: brazil, mexic" value={r.exclude} onChange={(e) => set({ exclude: e.target.value })} /></label>
@@ -1003,13 +1014,13 @@ function LeaguePicker({ matches, value, onChange }: { matches: Match[]; value: s
 }
 
 /** Card de pas: titlu numerotat, rezumat când e închis. */
-function GenCard({ n, title, summary, open, children }: { n: number; title: string; summary: string; open?: boolean; children: React.ReactNode }) {
+function GenCard({ n, title, summary, open, tone = 'primary', icon, children }: { n: number; title: string; summary: string; open?: boolean; tone?: string; icon?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <details className="gen-card group" open={open}>
-      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4">
-        <span className="gen-step" aria-hidden>{n}</span>
-        <span className="min-w-0 flex-1"><span className="block text-[15px] font-extrabold">{title}</span><span className="block truncate text-[11px] text-muted-foreground">{summary}</span></span>
-        <span className="text-xs text-muted-foreground transition-transform group-open:rotate-180" aria-hidden>▾</span>
+    <details className="gen-card gen-tone group" open={open} style={{ '--acc': `var(--${tone})` } as React.CSSProperties}>
+      <summary className="relative flex min-h-[68px] cursor-pointer list-none items-center gap-3 px-3.5">
+        <span className="sec-icon relative" aria-hidden>{icon ?? n}<span className="gen-step-n">{n}</span></span>
+        <span className="min-w-0 flex-1"><span className="font-display block text-[16px] font-black">{title}</span><span className="block truncate text-[11px] text-muted-foreground">{summary}</span></span>
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[hsl(var(--acc)/0.14)] text-xs text-[hsl(var(--acc))] transition-transform group-open:rotate-180" aria-hidden>▾</span>
       </summary>
       <div className="space-y-4 px-4 pb-4">{children}</div>
     </details>
