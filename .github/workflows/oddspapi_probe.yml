@@ -1,0 +1,43 @@
+name: 🔎 OddsPapi test (Superbet vs Pinnacle)
+
+# Rulare manuală. Citește istoricul gratuit OddsPapi pe meciurile terminate și pune raportul în release-ul `oddspapi-probe`.
+# Folosește ~12 din cele 250 de cereri lunare ale planului gratuit; cheia e în secretul ODDSPAPI_KEY.
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Câte zile în urmă"
+        default: "20"
+      max_fixtures:
+        description: "Câte meciuri cel mult (istoric gratuit, ~6 s fiecare)"
+        default: "350"
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Test
+        env:
+          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+          PROBE_DAYS: ${{ inputs.days }}
+          PROBE_MAX_FIXTURES: ${{ inputs.max_fixtures }}
+          PROBE_OUT: probe_out
+        run: python -m betpredict.lab.oddspapi_probe
+      - name: Raport în release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d probe_out ] || exit 0
+          [ -f probe_out/report.md ] && cat probe_out/report.md >> "$GITHUB_STEP_SUMMARY"
+          gh release view oddspapi-probe >/dev/null 2>&1 || gh release create oddspapi-probe --title "OddsPapi test" --notes "Raport automat"
+          gh release upload oddspapi-probe probe_out/* --clobber
