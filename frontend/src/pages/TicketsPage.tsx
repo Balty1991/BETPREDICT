@@ -1,7 +1,6 @@
-import { PageHero } from '@/components/PageHero';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
-import { Ticket as TicketIcon, Rocket, History, Target, Flag, Dices, BarChart3, ChevronDown } from 'lucide-react';
+import { Ticket as TicketIcon, Rocket, History, Target, Flag, Dices, BarChart3, ChevronDown, Bot } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadTicketsHistory } from '@/lib/data';
 import { useSettledTickets, useTodayBoard } from '@/lib/hooks';
@@ -33,17 +32,73 @@ const cornerDay = (t: Ticket) => isCorner(t) && (t.variant === '10' || t.variant
 const byOdds = (a: Ticket, b: Ticket) => (a.total_odds ?? 0) - (b.total_odds ?? 0);
 const byKick = (a: Ticket, b: Ticket) => firstKick(a) - firstKick(b);
 
-/** Un grup de bilete: titlu, câte sunt, o frază despre ce e, apoi biletele. */
-function Group({ icon, title, count, sub, children }: { icon: ReactNode; title: string; count?: number; sub?: ReactNode; children: ReactNode }) {
+type Tone = 'primary' | 'glow-1' | 'glow-2' | 'glow-3' | 'warn' | 'win' | 'info';
+type Last = { variant: string; status: string; odds: number; day: string };
+
+/** Rezultatele recente ca bile ✓ / ×, cele mai noi la dreapta. */
+function Dots({ last, max = 8 }: { last: Last[]; max?: number }) {
+  if (!last.length) return null;
   return (
-    <section className="space-y-2.5" aria-label={title}>
-      <div className="flex items-center gap-2.5 px-0.5">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">{icon}</span>
-        <div className="min-w-0 flex-1 leading-tight">
-          <h2 className="flex items-center gap-2 text-[15px] font-extrabold tracking-tight">{title}
-            {count != null && <span className="num rounded-full bg-muted px-2 py-px text-[11px] font-bold text-muted-foreground">{count}</span>}</h2>
-          {sub && <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{sub}</p>}
+    <div className="flex items-center gap-[3px]" aria-label="Ultimele rezultate">
+      {last.slice(-max).map((x, i) => (
+        <span key={i} title={`${x.day} · cotă ${x.odds}`}
+          className={cn('flex h-[18px] w-[18px] items-center justify-center rounded-full text-[9px] font-black text-white shadow-sm', x.status === 'won' ? 'bg-[hsl(var(--win))]' : 'bg-[hsl(var(--loss)/0.85)]')}>
+          {x.status === 'won' ? '✓' : '×'}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Statistica rubricii: câștigate din terminate (cu bara față de cât era de așteptat), ROI, ultimele rezultate. */
+function StatStrip({ a, last }: { a?: Agg | null; last: Last[] }) {
+  if (!a) return null;
+  if (!a.n) {
+    return <p className="relative mt-3 rounded-2xl bg-background/40 px-3 py-2 text-[11px] text-muted-foreground">Niciun bilet terminat încă{a.pending ? ` · ${a.pending} în joc` : ''}. Statistica pornește la primul rezultat.</p>;
+  }
+  const scale = Math.max(a.won, a.expected, 1);
+  return (
+    <div className="relative mt-3 rounded-2xl bg-background/40 p-2.5 shadow-[inset_0_0_0_1px_hsl(var(--glass-border))]">
+      <div className="grid grid-cols-3 gap-2">
+        <div>
+          <div className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Câștigate</div>
+          <div className="num text-[19px] font-black leading-tight"><span className={a.won ? 'text-win' : ''}>{a.won}</span><span className="text-[12px] font-bold text-muted-foreground">/{a.n}</span></div>
         </div>
+        <div>
+          <div className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Așteptat</div>
+          <div className="num text-[19px] font-black leading-tight">{a.expected.toFixed(1)}</div>
+        </div>
+        <div>
+          <div className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">ROI</div>
+          <div className={cn('num text-[19px] font-black leading-tight', a.roi == null ? '' : a.roi >= 0 ? 'text-win' : 'text-loss')}>{pct(a.roi)}</div>
+        </div>
+      </div>
+      <div className="mt-2 space-y-1" aria-hidden>
+        <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-[hsl(var(--win))] transition-all duration-700" style={{ width: `${(a.won / scale) * 100}%` }} /></div>
+        <div className="h-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-[hsl(var(--acc)/0.7)] transition-all duration-700" style={{ width: `${(a.expected / scale) * 100}%` }} /></div>
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+        <span>{a.won >= a.expected ? 'peste așteptări' : 'sub așteptări'}{a.best ? ` · record ${Math.round(a.best).toLocaleString('ro-RO')}` : ''}</span>
+        <Dots last={last} />
+      </div>
+    </div>
+  );
+}
+
+/** O rubrică: antet colorat (iconiță, titlu, câte sunt în joc, ce e) cu statistica ei, apoi biletele. */
+function Group({ icon, title, count, sub, tone = 'primary', agg, last = [], children }: { icon: ReactNode; title: string; count?: number; sub?: ReactNode; tone?: Tone; agg?: Agg | null; last?: Last[]; children: ReactNode }) {
+  return (
+    <section className="fade-up space-y-3" aria-label={title} style={{ '--acc': `var(--${tone})` } as CSSProperties}>
+      <div className="sec-head">
+        <div className="relative flex items-center gap-3">
+          <span className="sec-icon">{icon}</span>
+          <div className="min-w-0 flex-1 leading-tight">
+            <h2 className="font-display flex items-center gap-2 text-[17px] font-black">{title}
+              {count != null && <span className="whitespace-nowrap rounded-full bg-[hsl(var(--acc)/0.18)] px-2 py-px text-[11px] font-bold text-[hsl(var(--acc))]"><b className="num">{count}</b> în joc</span>}</h2>
+            {sub && <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{sub}</p>}
+          </div>
+        </div>
+        <StatStrip a={agg} last={last} />
       </div>
       {children}
     </section>
@@ -54,19 +109,50 @@ function Group({ icon, title, count, sub, children }: { icon: ReactNode; title: 
 function Ladder({ tickets, slots, label }: { tickets: Ticket[]; slots: [string, number][]; label: (v: string) => string }) {
   return (
     <div className="grid grid-cols-4 gap-1.5" aria-label="Bilete mari în joc pe țintă">
-      {slots.map(([v, n]) => {
-        const have = tickets.filter((t) => String(t.variant) === v).length;
-        const full = have >= n;
+      {slots.map(([v, n], i) => {
+        const have = Math.min(n, tickets.filter((t) => String(t.variant) === v).length);
         return (
-          <div key={v} className={cn('rounded-xl border px-2 py-1.5 text-center', full ? 'border-primary/40 bg-primary/10' : 'border-dashed bg-muted/40')}>
-            <div className="num text-[13px] font-extrabold leading-tight">{label(v)}</div>
-            <div className={cn('num text-[10px] font-semibold', full ? 'text-primary' : 'text-muted-foreground')}>{have}/{n} în joc</div>
+          <div key={v} className={cn('relative overflow-hidden rounded-2xl px-2 pb-2 pt-1.5 text-center', have ? 'ladder-on' : 'ladder-off')}>
+            <div className="num text-[14px] font-black leading-tight">{label(v)}</div>
+            <div className="mt-1 flex justify-center gap-1">
+              {Array.from({ length: n }, (_, k) => <span key={k} className={cn('h-1.5 w-4 rounded-full', k < have ? 'bg-[hsl(var(--acc))]' : 'bg-muted')} />)}
+            </div>
+            <div className="num mt-1 text-[9px] font-bold text-muted-foreground">{have}/{n} · treapta {i + 1}</div>
           </div>
         );
       })}
     </div>
   );
 }
+
+/** Inelul din antet: cât la sută din selecțiile biletelor au intrat. */
+function Ring({ value, label }: { value: number | null; label: string }) {
+  const r = 40, c = 2 * Math.PI * r, v = value ?? 0;
+  return (
+    <div className="relative h-[108px] w-[108px] shrink-0">
+      <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+        <defs><linearGradient id="tk-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="hsl(var(--glow-2))" /><stop offset="100%" stopColor="hsl(var(--glow-3))" /></linearGradient></defs>
+        <circle cx="50" cy="50" r={r} fill="none" stroke="hsl(var(--muted))" strokeWidth="9" />
+        <circle cx="50" cy="50" r={r} fill="none" stroke="url(#tk-ring)" strokeWidth="9" strokeLinecap="round" className="ring-anim"
+          strokeDasharray={c} strokeDashoffset={c * (1 - v / 100)} />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="num text-[24px] font-black leading-none">{value == null ? '–' : `${value}%`}</span>
+        <span className="mt-0.5 whitespace-pre-line text-center text-[9px] font-bold uppercase leading-tight tracking-wider text-muted-foreground">{label}</span>
+      </div>
+    </div>
+  );
+}
+
+const sumAgg = (xs: Agg[]): Agg | null => {
+  if (!xs.length) return null;
+  const n = xs.reduce((s, x) => s + x.n, 0);
+  return {
+    n, won: xs.reduce((s, x) => s + x.won, 0), lost: xs.reduce((s, x) => s + x.lost, 0), pending: xs.reduce((s, x) => s + x.pending, 0),
+    expected: xs.reduce((s, x) => s + x.expected, 0), roi: n ? xs.reduce((s, x) => s + (x.roi ?? 0) * x.n, 0) / n : null,
+    best: xs.reduce<number | null>((b, x) => (x.best != null && (b == null || x.best > b) ? x.best : b), null),
+  };
+};
 
 function Rows({ list, busy, empty, title }: { list: Ticket[]; busy: boolean; empty: string; title?: (t: Ticket) => string | undefined }) {
   if (busy) return <Skeleton className="h-28 w-full rounded-2xl" />;
@@ -137,33 +223,71 @@ export default function TicketsPage() {
   const robotLive = todayShort.filter((t) => !finished(t)).length + mids.length + longs.length + shortOther.length;
   const cornerLive = todayC10.filter((t) => !finished(t)).length + cActive.length;
   const wonAll = done.filter(isWon).length;
-  const tabs: { value: Tab; label: ReactNode }[] = [
-    { value: 'robot', label: <>Robot <span className="num opacity-70">{robotLive}</span></> },
-    { value: 'cornere', label: <>Cornere <span className="num opacity-70">{cornerLive}</span></> },
-    ...(myActive.length ? [{ value: 'mele' as Tab, label: <>Ale mele <span className="num opacity-70">{myActive.length}</span></> }] : []),
-    { value: 'istoric', label: <>Istoric <span className="num opacity-70">{done.length}</span></> },
+  const tl = track.data?.last ?? [];
+  const cl = ctrack.data?.last ?? [];
+  const ctier = (v: string) => ctrack.data?.tiers.find((x) => x.variant === v) ?? null;
+  const cBigAgg = sumAgg((ctrack.data?.tiers ?? []).filter((x) => x.variant !== '10' && x.variant !== '50'));
+  const recent = [...tl, ...cl].sort((a, b) => a.day.localeCompare(b.day));
+  const legPct = track.data?.leg_hit == null ? null : Math.round(track.data.leg_hit * 100);
+  const robotRoi = track.data?.all?.roi ?? null;
+  const tabs: { value: Tab; label: string; icon: ReactNode; n: number }[] = [
+    { value: 'robot', label: 'Robot', icon: <Bot className="h-[18px] w-[18px]" />, n: robotLive },
+    { value: 'cornere', label: 'Cornere', icon: <Flag className="h-[18px] w-[18px]" />, n: cornerLive },
+    ...(myActive.length ? [{ value: 'mele' as Tab, label: 'Ale mele', icon: <TicketIcon className="h-[18px] w-[18px]" />, n: myActive.length }] : []),
+    { value: 'istoric', label: 'Istoric', icon: <History className="h-[18px] w-[18px]" />, n: done.length },
   ];
   const bigLabel = (v: string) => `~${Number(v.replace(/^s/, '')).toLocaleString('ro-RO')}`;
+  const dateLabel = new Date().toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Bucharest' });
   return (
     <div className="product-corners space-y-5">
-      <PageHero eyebrow="Robot · cornere · istoric" title="Bilete" />
-      <div className="grid grid-cols-3 gap-2" aria-label="Pe scurt">
-        {([['În joc', robotLive + cornerLive, 'robot + cornere'], ['Azi ~10', todayShort.length + todayC10.length, `${todayShort.length} robot · ${todayC10.length} cornere`],
-          ['Câștigate', wonAll, `din ${done.length} terminate`]] as const).map(([k, v, sub]) => (
-          <div key={k} className="card px-3 py-2.5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{k}</div>
-            <div className={cn('num text-[22px] font-extrabold leading-tight', k === 'Câștigate' && v > 0 && 'text-win')}>{busy ? '…' : v}</div>
-            <div className="truncate text-[10px] text-muted-foreground">{sub}</div>
+      <section className="tk-hero fade-up" aria-label="Bilete">
+        <div className="tk-hero-glow" aria-hidden />
+        <div className="relative flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="eyebrow capitalize">{dateLabel}</div>
+            <h1 className="font-display text-[34px] font-black leading-none tracking-tight">Bilete</h1>
           </div>
-        ))}
-      </div>
-      <div className="filter-bar sticky top-0 z-20 -mx-4 px-4 py-2">
-        <Segmented value={tab} onChange={setTab} options={tabs} className="w-full justify-between" />
-      </div>
+          <span className="tk-live"><span className="tk-live-dot" />{busy ? '…' : robotLive + cornerLive} în joc</span>
+        </div>
+        <div className="relative mt-4 flex items-center gap-4">
+          <Ring value={legPct} label={'selecții\nintrate'} />
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+            {([
+              ['Azi ~10', busy ? '…' : todayShort.length + todayC10.length, `${todayShort.length} robot · ${todayC10.length} cornere`, ''],
+              ['Câștigate', busy ? '…' : wonAll, `din ${done.length} terminate`, wonAll > 0 ? 'text-win' : ''],
+              ['ROI Robot', pct(robotRoi), 'miză egală', robotRoi == null ? '' : robotRoi >= 0 ? 'text-win' : 'text-loss'],
+              ['Așteptat', track.data?.all ? track.data.all.expected.toFixed(1) : '–', 'după șanse', ''],
+            ] as const).map(([k, v, sub, tone]) => (
+              <div key={k} className="kpi">
+                <div className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">{k}</div>
+                <div className={cn('num text-[20px] font-black leading-tight', tone)}>{v}</div>
+                <div className="truncate text-[9.5px] text-muted-foreground">{sub}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+        {recent.length > 0 && (
+          <div className="relative mt-3 flex items-center justify-between gap-2 rounded-2xl bg-background/35 px-3 py-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Ultimele bilete</span>
+            <Dots last={recent} max={10} />
+          </div>
+        )}
+      </section>
+      <nav className="filter-bar sticky top-0 z-20 -mx-4 px-4 py-2" aria-label="File bilete">
+        <div className="tk-tabs" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+          {tabs.map((t) => (
+            <button key={t.value} type="button" aria-pressed={tab === t.value} onClick={() => setTab(t.value)} className={cn('tk-tab press', tab === t.value && 'tk-tab-on')}>
+              {tab === t.value && <span aria-hidden className="seg-thumb tk-tab-thumb" />}
+              <span className="relative flex items-center gap-1">{t.icon}<span className="num text-[11px] font-black opacity-80">{t.n}</span></span>
+              <span className="relative text-[11px] font-bold">{t.label}</span>
+            </button>
+          ))}
+        </div>
+      </nav>
 
       {tab === 'robot' && (
         <div className="space-y-6">
-          <Group icon={<Target className="h-4 w-4" />} title="Azi · cotă ~10" count={busy ? undefined : todayShort.length} sub="1–4 pe zi · meciuri de azi, 10–24 · iese ~1 din 8">
+          <Group icon={<Target className="h-5 w-5" />} tone="glow-1" agg={track.data?.short} last={tl.filter((x) => x.variant === 's10')} title="Azi · cotă ~10" count={busy ? undefined : todayShort.filter((t) => !finished(t)).length} sub="1–4 pe zi · meciuri de azi, 10–24 · iese ~1 din 8">
             <Heroes list={todayShort} busy={busy} label="Cotă ~10"
               empty={<Empty title="Azi fără bilet de ~10" icon={<TicketIcon className="h-8 w-8" />}>
                 {ts && ts.made === 0
@@ -172,21 +296,21 @@ export default function TicketsPage() {
               </Empty>} />
           </Group>
           {shortOther.length > 0 && (
-            <Group icon={<Target className="h-4 w-4" />} title="Cotă ~10 · alte zile" count={shortOther.length} sub="încă în joc">
+            <Group icon={<Target className="h-5 w-5" />} tone="glow-1" title="Cotă ~10 · alte zile" count={shortOther.length} sub="încă în joc">
               <Rows list={shortOther} busy={false} empty="" title={rowTitle} />
             </Group>
           )}
-          <Group icon={<Dices className="h-4 w-4" />} title="Cotă ~50" count={busy ? undefined : mids.length} sub="2–3 pe zi · meciuri din 48 h · SuperBonus · ~1 din 60">
+          <Group icon={<Dices className="h-5 w-5" />} tone="glow-2" agg={track.data?.mid} last={tl.filter((x) => x.variant === 's50')} title="Cotă ~50" count={busy ? undefined : mids.length} sub="2–3 pe zi · meciuri din 48 h · SuperBonus · ~1 din 60">
             <Rows list={mids} busy={busy} title={rowTitle} empty="Niciun bilet de ~50 în joc. Robotul face 2–3 pe zi, din meciurile următoarelor 48 de ore, cu selecții diferite între ele." />
           </Group>
-          <Group icon={<Rocket className="h-4 w-4" />} title="Bilete mari" count={busy ? undefined : longs.length} sub="din toată oferta · altul imediat când se termină unul">
+          <Group icon={<Rocket className="h-5 w-5" />} tone="glow-3" agg={track.data?.long} last={tl.filter((x) => x.variant !== 's10' && x.variant !== 's50')} title="Bilete mari" count={busy ? undefined : longs.length} sub="din toată oferta · altul imediat când se termină unul">
             <Ladder tickets={longs} slots={[['s100', 2], ['s500', 1], ['s1000', 1], ['s10000', 1]]} label={bigLabel} />
             <Rows list={longs} busy={busy} title={rowTitle} empty="Niciun bilet mare în joc. Robotul ține 2 × 100+, 1 × 500+, 1 × 1.000+ și 1 × 10.000+; unul terminat se înlocuiește la următoarea rulare." />
           </Group>
           {(extras.length > 0 || showExtra) && <ExtraSet on={showExtra} tickets={extras} superAgg={track.data?.extra} cornerAgg={ctrack.data?.extra} />}
           <details className="group space-y-3">
             <summary className="card flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[13px] font-bold">
-              <span className="flex items-center gap-2"><BarChart3 className="h-4 w-4 text-primary" />Statistici Robot și verificarea regulilor</span>
+              <span className="flex items-center gap-2"><BarChart3 className="h-4 w-4 text-primary" />Detalii: selecții, ratări la limită, reguli</span>
               <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
             </summary>
             <div className="mt-3 space-y-3"><TrackStats d={track.data} /><RuleCheck d={rules.data} /></div>
@@ -197,25 +321,25 @@ export default function TicketsPage() {
       {tab === 'cornere' && (
         <div className="space-y-6">
           <p className="px-0.5 text-[12px] leading-snug text-muted-foreground">Fiecare selecție e „Peste 0.5 goluri + Peste 7.5 cornere” (6.5 doar dacă nu ajung meciurile), de la 1.35, ca să intre la SuperBonus.</p>
-          <Group icon={<Flag className="h-4 w-4" />} title="Azi · cornere ~10" count={busy ? undefined : todayC10.length} sub="1–2 pe zi · meciuri de azi">
+          <Group icon={<Flag className="h-5 w-5" />} tone="win" agg={ctier('10')} last={cl.filter((x) => x.variant === '10')} title="Azi · cornere ~10" count={busy ? undefined : todayC10.filter((t) => !finished(t)).length} sub="1–2 pe zi · meciuri de azi">
             <Heroes list={todayC10} busy={busy} label="Cornere ~10"
               empty={<p className="card px-4 py-3 text-[12px] text-muted-foreground">Azi încă fără bilet de cornere ~10. Apare după rularea Robotului, dacă sunt destule meciuri de azi cu combinația în ofertă.</p>} />
           </Group>
           {c10Other.length > 0 && (
-            <Group icon={<Flag className="h-4 w-4" />} title="Cornere ~10 · alte zile" count={c10Other.length} sub="încă în joc">
+            <Group icon={<Flag className="h-5 w-5" />} tone="win" title="Cornere ~10 · alte zile" count={c10Other.length} sub="încă în joc">
               <Rows list={c10Other} busy={false} empty="" />
             </Group>
           )}
-          <Group icon={<Dices className="h-4 w-4" />} title="Cornere ~50" count={busy ? undefined : c50.length} sub="2–3 pe zi · meciuri din 48 h">
+          <Group icon={<Dices className="h-5 w-5" />} tone="glow-2" agg={ctier('50')} last={cl.filter((x) => x.variant === '50')} title="Cornere ~50" count={busy ? undefined : c50.length} sub="2–3 pe zi · meciuri din 48 h">
             <Rows list={c50} busy={busy} empty="Niciun bilet de cornere ~50 în joc. Robotul face 2–3 pe zi, din meciurile următoarelor 48 de ore." />
           </Group>
-          <Group icon={<Rocket className="h-4 w-4" />} title="Cornere mari" count={busy ? undefined : cBig.length} sub="altul imediat când se termină unul">
+          <Group icon={<Rocket className="h-5 w-5" />} tone="warn" agg={cBigAgg} last={cl.filter((x) => x.variant !== '10' && x.variant !== '50')} title="Cornere mari" count={busy ? undefined : cBig.length} sub="altul imediat când se termină unul">
             <Ladder tickets={cBig} slots={[['100', 2], ['500', 1], ['1000', 1], ['10000', 1]]} label={bigLabel} />
             <Rows list={cBig} busy={busy} empty="Niciun bilet mare de cornere în joc. Robotul ține 2 × 100+, 1 × 500+, 1 × 1.000+ și 1 × 10.000+." />
           </Group>
           <details className="group">
             <summary className="card flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[13px] font-bold">
-              <span className="flex items-center gap-2"><BarChart3 className="h-4 w-4 text-primary" />Statistici cornere</span>
+              <span className="flex items-center gap-2"><BarChart3 className="h-4 w-4 text-primary" />Detalii cornere: selecții, ratări la limită</span>
               <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
             </summary>
             <div className="mt-3"><CornerTrack d={ctrack.data} /></div>
@@ -224,13 +348,13 @@ export default function TicketsPage() {
       )}
 
       {tab === 'mele' && (
-        <Group icon={<TicketIcon className="h-4 w-4" />} title="Ale mele" count={myActive.length} sub="biletele tale în joc">
+        <Group icon={<TicketIcon className="h-5 w-5" />} tone="info" title="Ale mele" count={myActive.length} sub="biletele tale în joc">
           <Rows list={myActive} busy={busy} empty="Niciun bilet al tău în joc." />
         </Group>
       )}
 
       {tab === 'istoric' && (
-        <Group icon={<History className="h-4 w-4" />} title="Istoric" count={busy ? undefined : doneP.length} sub="de la noul început, 19 nov.">
+        <Group icon={<History className="h-5 w-5" />} tone="primary" title="Istoric" agg={prod === 'robot' ? track.data?.all : prod === 'cornere' ? ctrack.data?.all : prod === 'all' ? sumAgg([track.data?.all, ctrack.data?.all].filter((x): x is Agg => !!x)) : undefined} last={prod === 'robot' ? tl : prod === 'cornere' ? cl : prod === 'all' ? recent : []} sub="de la noul început, 19 nov.">
           <div className="space-y-2">
             <Segmented size="sm" value={prod} onChange={(v) => { setProd(v); setLimit(10); }}
               options={[{ value: 'all', label: 'Toate' }, { value: 'robot', label: 'Robot' }, { value: 'cornere', label: 'Cornere' }, { value: 'mele', label: 'Ale mele' }]} />
