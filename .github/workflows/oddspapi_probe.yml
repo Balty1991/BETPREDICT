@@ -25,8 +25,15 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install requests
+      - name: Lista de meciuri din rularea trecută
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p probe_out
+          gh release download oddspapi-probe -p fixtures.json.gz -D cache 2>/dev/null || true
       - name: Test
         env:
+          PROBE_FIXTURES_CACHE: cache/fixtures.json.gz
           ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
           PROBE_DAYS: ${{ inputs.days }}
           PROBE_MAX_FIXTURES: ${{ inputs.max_fixtures }}

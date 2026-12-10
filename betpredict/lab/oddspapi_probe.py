@@ -176,7 +176,14 @@ def main() -> None:
 
     now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
     fixtures: List[Dict[str, Any]] = []
+    cache = os.environ.get("PROBE_FIXTURES_CACHE", "")
     t = now - timedelta(days=days)
+    if cache and os.path.exists(cache):  # lista de meciuri din rularea trecută (o cerere la fiecare 47 h; n-o mai plătim)
+        with gzip.open(cache, "rt", encoding="utf-8") as fh:
+            fixtures = json.load(fh)
+        last = max((f["startTime"] for f in fixtures), default=None)
+        t = max(t, ts(last)) if last else t
+        print(f"listă din cache: {len(fixtures)} meciuri, completez de la {t:%Y-%m-%d %H:%M}")
     while t < now - timedelta(hours=3):
         t2 = min(t + timedelta(hours=47), now)
         # fără hasOdds: după final, meciurile nu mai sunt marcate „cu cote”, dar istoricul rămâne
@@ -186,13 +193,21 @@ def main() -> None:
         t = t2
     seen = set()
     fixtures = [f for f in fixtures if not (f["fixtureId"] in seen or seen.add(f["fixtureId"]))]
-    print(f"meciuri terminate cu cote: {len(fixtures)}")
+    print(f"meciuri terminate: {len(fixtures)}")
+    with gzip.open(f"{out_dir}/fixtures.json.gz", "wt", encoding="utf-8") as fh:
+        json.dump(fixtures, fh)
+    youth = ("U17", "U18", "U19", "U20", "U21", "U23", "Women", "Reserve", "Youth", "Amateur", "Friendly")
+    fixtures = [f for f in fixtures if not any(y.lower() in (f.get("tournamentName") or "").lower() for y in youth)]
+    print(f"fără tineret/feminin/amicale: {len(fixtures)}")
     # întâi ligile mari și cele în care joacă robotul (Europa), restul după
     fixtures.sort(key=lambda f: (f.get("categorySlug") not in ("england", "spain", "italy", "germany", "france", "romania", "netherlands",
                                                               "portugal", "belgium", "turkey", "scotland", "denmark", "poland", "international-clubs"),
                                  f["startTime"]))
     raw = []
-    for i, f in enumerate(fixtures[:max_fix]):
+    t0 = time.monotonic()
+    for i, f in enumerate(fixtures):
+        if len(raw) >= max_fix or time.monotonic() - t0 > 70 * 60:  # jobul are 90 de minute
+            break
         try:
             h = get("historical-odds", fixtureId=f["fixtureId"], bookmakers=f"{sb},{pin}")
         except RuntimeError as e:
@@ -200,6 +215,8 @@ def main() -> None:
                 pin = "pinnacle+30"
                 print("Pinnacle fără întârziere nu e pe plan; folosesc pinnacle+30")
                 h = get("historical-odds", fixtureId=f["fixtureId"], bookmakers=f"{sb},{pin}")
+            elif "HTTP 404" in str(e):
+                continue  # meciul nu are istoric pentru casele cerute; istoricul e gratuit, trecem mai departe
             else:
                 print("oprit:", e)
                 break
@@ -207,8 +224,8 @@ def main() -> None:
             print("  case în istoric:", sorted((h.get("bookmakers") or {}).keys()))
         raw.append({"fixtureId": f["fixtureId"], "startTime": f["startTime"], "tournament": f.get("tournamentName"),
                     "category": f.get("categoryName"), "name": f'{f.get("participant1Name")} - {f.get("participant2Name")}', "history": h})
-        if i % 25 == 0:
-            print(f"  istoric {i + 1}/{min(len(fixtures), max_fix)}")
+        if len(raw) % 25 == 0:
+            print(f"  istoric: {len(raw)} meciuri cu cote din {i + 1} încercate")
     with gzip.open(f"{out_dir}/raw.json.gz", "wt", encoding="utf-8") as fh:
         json.dump({"superbet": sb, "pinnacle": pin, "markets": names, "fixtures": raw}, fh)
     rep = {"info": info, "fixtures_listed": len(fixtures), "fixtures_fetched": len(raw), **analyse(raw, sb, pin, names)}
