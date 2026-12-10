@@ -27,7 +27,7 @@ from betpredict.timeutil import canon_utc
 
 PRODUCTS: Tuple[Tuple[str, str, str, Tuple[str, ...]], ...] = (
     ("s10", "Cotă ~10", "acca_super", ("s10",)),
-    ("long", "Bilete lungi", "acca_super", ("s100", "s500", "s1000", "s5000", "s10000")),
+    ("long", "Bilete lungi", "acca_super", ("s50", "s100", "s500", "s1000", "s5000", "s10000")),
     ("pyr2", "Piramidă cotă 2", "pyramid", ("p120",)),
 )
 # Valori de pornire când nu există încă bilete (din analizele anterioare, nu din dorințe):

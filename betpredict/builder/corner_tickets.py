@@ -280,10 +280,11 @@ def _fp(shape: str, legs: List[Dict[str, Any]]) -> str:
 
 
 def _copy(shape: str, n: int, total: float) -> Tuple[str, str, str]:
-    if shape == "10":
-        return (f"Cornere · cotă {total:.0f} · {n} meciuri",
-                f"{n} selecții 0.5 goluri + cornere, cotă {total:.1f}. Unul din cele 3 bilete de ~10 ale zilei.",
-                "Biletele de ~10 nu au meciuri în comun între ele: o ratare doboară unul singur.")
+    if shape in ("10", "50"):
+        when = "meciurile de azi" if shape == "10" else "meciurile următoarelor 48 de ore"
+        return (f"Cornere ~{shape} · cotă {total:.0f} · {n} meciuri",
+                f"{n} selecții 0.5 goluri + cornere din {when}, cotă {total:.1f}. Unul din biletele de ~{shape} ale zilei.",
+                f"Biletele de ~{shape} ale zilei au cel mult {DAY_SHARE} meciuri în comun între ele.")
     if shape == "4":
         return ("Cornere · 4 meciuri",
                 "Patru cornere. Asta se joacă, 3 lei. Șansa e cam 30%, dacă fiecare selecție intră ca în istoric.",
@@ -301,15 +302,22 @@ def _copy(shape: str, n: int, total: float) -> Tuple[str, str, str]:
 # Praguri ca la biletele lungi: 100, 500, 1.000, 5.000, 10.000 — întâi cele care lipsesc din joc.
 # 26.11 (cerut): componența fixă în joc: 2 × 100+, 1 × 500+, 1 × 1.000+, 1 × 10.000+; plus setul „variante în plus” (buton în aplicație)
 COMP = {"100": 2, "500": 1, "1000": 1, "10000": 1}
-EXTRA_COMP = {"100": 2, "500": 1, "1000": 1, "10000": 1}
+EXTRA_COMP: Dict[str, int] = {}  # 10.12 (cerut): fără variante în plus noi; cele în joc rămân până se termină
+# 10.12 (cerut): ca la Robot, biletele zilei: până la 2 de ~10 (doar meciurile de azi) și până la 3 de ~50 (următoarele
+# 48 de ore). Se numără pe zi; unul pierdut nu se înlocuiește în aceeași zi. Între ele, cel mult DAY_SHARE meciuri comune.
+DAILY_COMP = {"10": 2, "50": 3}  # cerut 10.12: la cornere 1–2 de ~10 pe zi
+REGEN_KEY = "corners.regen.1012"
+DAY_HOURS = {"50": 48}
+DAY_SHARE = 2
+DAY_USE_CAP = 2
 ACTIVE = 5
 ACTIVE_MAX = 7
 PREVIEW_KEY = "corners.preview.2511"  # o singură dată: bilete de cornere cu regulile din 25.11, lângă cele vechi
 RICH_POOL = 60          # câte meciuri cu combinația în ofertă fac o zi „bogată”
 PER_EXTRA = 15          # un bilet în plus doar dacă rămân ~15 meciuri nefolosite pe celelalte bilete
 CYCLE = ("100", "500", "1000", "5000", "10000")
-TIER_LEGS = {"100": (10, 15), "500": (13, 19), "1000": (15, 21), "5000": (18, 25), "10000": (20, 27)}
-TIER_TARGET = {"100": 100.0, "500": 500.0, "1000": 1000.0, "5000": 5000.0, "10000": 10000.0}
+TIER_LEGS = {"10": (5, 8), "50": (9, 12), "100": (10, 15), "500": (13, 19), "1000": (15, 21), "5000": (18, 25), "10000": (20, 27)}
+TIER_TARGET = {"10": 10.0, "50": 50.0, "100": 100.0, "500": 500.0, "1000": 1000.0, "5000": 5000.0, "10000": 10000.0}
 LEG_MIN = 1.35          # sub 1.35 selecția nu intră la SuperBonus
 LEG_MAX = 1.90
 USE_CAP = 2             # un meci pe cel mult 2 bilete de cornere în joc
@@ -335,7 +343,7 @@ def _active(conn) -> List[Tuple[int, str, set, bool]]:
 
 
 def _build_to(pool: List[Dict[str, Any]], target: float, rng_legs: Tuple[int, int], uses: Dict[int, int],
-              made: List[set], rng: random.Random) -> Optional[List[Dict[str, Any]]]:
+              made: List[set], rng: random.Random, use_cap: int = USE_CAP, share: int = SHARE_MAX) -> Optional[List[Dict[str, Any]]]:
     """Selecții până la ținta biletului: întâi meciurile nefolosite, cele cu șansa cea mai mare (cu puțin noroc la ordine)."""
     order = pool[:]
     rng.shuffle(order)
@@ -344,10 +352,10 @@ def _build_to(pool: List[Dict[str, Any]], target: float, rng_legs: Tuple[int, in
     take: List[Dict[str, Any]] = []
     total = 1.0
     for c in order:
-        if uses.get(c["match_id"], 0) >= USE_CAP:
+        if uses.get(c["match_id"], 0) >= use_cap:
             continue
         ids = _ids(take) | {c["match_id"]}
-        if any(len(ids & m) > SHARE_MAX for m in made):
+        if any(len(ids & m) > share for m in made):
             continue
         if total * c["odds"] > target * SPAN_C:
             continue
@@ -362,17 +370,35 @@ def _build_to(pool: List[Dict[str, Any]], target: float, rng_legs: Tuple[int, in
     return None
 
 
+def _daily(conn, today: date) -> List[Tuple[int, str, set]]:
+    """Biletele zilei (~10, ~50) făcute azi, oricum s-au terminat (nu se refac în aceeași zi)."""
+    out = []
+    for r in conn.execute("SELECT id, variant FROM ticket WHERE kind=? AND day=? AND status!='replaced' AND variant IN ({})".format(
+            ",".join("?" * len(DAILY_COMP))), (KIND, today.isoformat(), *DAILY_COMP)).fetchall():
+        out.append((r[0], r[1], {x[0] for x in conn.execute("SELECT match_id FROM ticket_leg WHERE ticket_id=?", (r[0],))}))
+    return out
+
+
 def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     """Ține componența fixă a biletelor de cornere în joc (COMP) și setul „variante în plus” (EXTRA_COMP, notes.extra).
     Un bilet pierdut/terminat se înlocuiește la următoarea rulare cu unul pe aceeași țintă. Cele în joc nu se schimbă."""
     now = now or datetime.now(timezone.utc)
+    if not repo.get_state(conn, REGEN_KEY):  # 10.12 (cerut, o singură dată): biletele mari neîncepute se refac
+        from betpredict.builder.super_tickets import regen_big
+
+        with conn:
+            k = regen_big(conn, KIND, now.strftime("%Y-%m-%dT%H:%M:%SZ"), set(DAILY_COMP))
+            repo.set_state(conn, REGEN_KEY, json.dumps({"at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "replaced": k}))
     active = _active(conn)
+    daily = _daily(conn, today)
+    active = [a for a in active if a[1] not in DAILY_COMP]
     main = [a for a in active if not a[3]]
     extra = [a for a in active if a[3]]
     plan = [(v, False) for v, n in COMP.items() for _ in range(max(0, n - [a[1] for a in main].count(v)))]
     plan += [(v, True) for v, n in EXTRA_COMP.items() for _ in range(max(0, n - [a[1] for a in extra].count(v)))]
-    if not plan:
-        return {"skipped_existing": len(active)}
+    plan_day = [v for v, n in DAILY_COMP.items() for _ in range(max(0, n - [d[1] for d in daily].count(v)))]
+    if not plan and not plan_day:
+        return {"skipped_existing": len(active) + len(daily)}
     lo = now.strftime("%Y-%m-%dT%H:%M:%S")
     until = (now + timedelta(days=HORIZON_D)).strftime("%Y-%m-%dT%H:%M:%S")
     pool = [c for c in _pool(conn, lo, LEG_MAX, until) if c["odds"] >= LEG_MIN]
@@ -387,7 +413,38 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     plan.sort(key=lambda x: (x[1], -TIER_TARGET[x[0]]))
     inserted = []
     created = repo.now_iso()
+    from betpredict.timeutil import ro_day_bounds_utc
+
+    day_end = ro_day_bounds_utc(today)[1][:19]
+    # biletele zilei: meciurile lor (pot fi și pe biletele lungi), cel mult DAY_SHARE comune între ele
+    d_uses: Dict[int, int] = {}
+    d_made: List[set] = []
+    for _, v, ms in daily:
+        if v in DAILY_COMP:
+            d_made.append(ms)
+            for m in ms:
+                d_uses[m] = d_uses.get(m, 0) + 1
     with conn:
+        for i, shape in enumerate(plan_day):
+            until_d = (now + timedelta(hours=DAY_HOURS[shape])).strftime("%Y-%m-%dT%H:%M:%S") if shape in DAY_HOURS else day_end
+            dpool = [c for c in pool if c["kickoff"][:19] <= until_d]
+            legs, best_p = None, -1.0
+            for seed in range(12):
+                cand = _build_to(dpool, TIER_TARGET[shape], TIER_LEGS[shape], d_uses, d_made, random.Random(seed * 17 + i),
+                                 DAY_USE_CAP, DAY_SHARE)
+                if not cand:
+                    continue
+                p = 1.0
+                for c in cand:
+                    p *= c["p"] or 0.0
+                if p > best_p:
+                    legs, best_p = cand, p
+            if not legs:
+                continue
+            for c in legs:
+                d_uses[c["match_id"]] = d_uses.get(c["match_id"], 0) + 1
+            d_made.append(_ids(legs))
+            inserted.append({**_insert(conn, shape, legs, today, created), "extra": False})
         for i, (shape, ex) in enumerate(plan):
             uses, made = uses_by[ex], made_by[ex]
             legs = None
@@ -475,7 +532,7 @@ def stats_doc(conn, now: Optional[datetime] = None) -> Dict[str, Any]:
                            WHERE t.kind=? AND t.status!='replaced' AND t.created_at>=?""", (KIND, TICKETS_RESET_AT)).fetchone()
     last = [{"variant": r[1], "status": r[2], "odds": round(r[3] or 0, 2), "day": r[6]} for r in rows if r[2] in ("won", "lost")][-12:]
     return {"generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "since": TICKETS_RESET_AT,
-            "tiers": [{"variant": v, "target": TIER_TARGET[v], **agg([r for r in rows if r[1] == v])} for v in CYCLE],
+            "tiers": [{"variant": v, "target": TIER_TARGET[v], **agg([r for r in rows if r[1] == v])} for v in ("10", "50", *CYCLE)],
             "all": agg(rows), "extra": agg(extra_rows), "comp": COMP, "active_target": sum(COMP.values()), "active_max": sum(COMP.values()),
             "leg_hit": round(legs[0] / legs[1], 4) if legs and legs[1] else None, "legs": (legs[1] or 0) if legs else 0, "last": last,
             "near": __import__("betpredict.builder.super_tickets", fromlist=["near_miss"]).near_miss(conn, KIND, TICKETS_RESET_AT)}

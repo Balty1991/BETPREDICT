@@ -20,7 +20,8 @@ const afterReset = (t: Ticket) => (t.created_at ?? '') >= TICKETS_RESET;
 const firstKick = (t: Ticket) => Math.min(...t.legs.map((l) => (l.kickoff_utc ? Date.parse(l.kickoff_utc) : Infinity)));
 const finished = (t: Ticket) => t.status === 'won' || t.status === 'lost' || t.status === 'void' || isLostTicket(t);
 const isShort = (t: Ticket) => t.kind === 'acca_super' && t.variant === 's10';
-const isLong = (t: Ticket) => t.kind === 'acca_super' && t.variant !== 's10';
+const isMid = (t: Ticket) => t.kind === 'acca_super' && t.variant === 's50';
+const isLong = (t: Ticket) => t.kind === 'acca_super' && t.variant !== 's10' && t.variant !== 's50';
 const mine = (t: Ticket) => t.created_by === 'user' || !!t.followed;
 const dayOf = (t: Ticket) => t.date ?? t.created_at?.slice(0, 10) ?? '';
 const rowTitle = (t: Ticket) => (t.kind === 'acca_super' ? `Cotă ${tierLabel(t)}` : undefined);
@@ -62,6 +63,7 @@ export default function TicketsPage() {
   const shownTop = new Set(todayShort.map((t) => String(t.id)));
   const active = all.filter((t) => !finished(t) && !shownTop.has(String(t.id)));
   const showExtra = useStore((s) => !!s.settings.showExtra);
+  const mids = active.filter(isMid).sort((a, b) => firstKick(a) - firstKick(b));
   const longs = active.filter((t) => isLong(t) && !t.extra).sort((a, b) => (a.total_odds ?? 0) - (b.total_odds ?? 0));
   const extras = active.filter((t) => t.extra && (isLong(t) || t.kind === 'acca_corners')).sort((a, b) => Number(a.kind === 'acca_corners') - Number(b.kind === 'acca_corners') || (a.total_odds ?? 0) - (b.total_odds ?? 0));
   const shortOther = active.filter(isShort).sort((a, b) => firstKick(a) - firstKick(b));
@@ -80,7 +82,7 @@ export default function TicketsPage() {
   const ts = track.data?.today_short;
   return (
     <div className="product-corners space-y-6">
-      <PageHero eyebrow="Cotă ~10 azi · bilete lungi 100–10.000 · cornere" title="Bilete" />
+      <PageHero eyebrow="Cotă ~10 și ~50 azi · bilete lungi 100–10.000 · cornere" title="Bilete" />
       <Section icon={<Target className="h-4 w-4" />} title="Biletul de azi" sub="cotă ~10 · meciuri de azi 10–24">
         {busy ? <Skeleton className="h-96 w-full rounded-3xl" />
           : todayShort.length ? <div className="stagger space-y-4">{todayShort.map((t, i) => <HeroTicket key={t.id} t={t} eyebrow={todayShort.length > 1 ? `Biletul ${i + 1} din ${todayShort.length} · cotă ${tierLabel(t)}` : undefined} />)}</div>
@@ -95,6 +97,11 @@ export default function TicketsPage() {
           <div className="space-y-2">{shortOther.map((t) => <TicketRow key={t.id} t={t} title={rowTitle(t)} />)}</div>
         </Section>
       )}
+      <Section icon={<Target className="h-4 w-4" />} title="Cotă ~50" count={busy ? undefined : mids.length} sub="2–3 pe zi · meciuri din 48 h · cu SuperBonus">
+        {busy ? <Skeleton className="h-24 w-full rounded-2xl" />
+          : mids.length ? <div className="stagger space-y-2">{mids.map((t) => <TicketRow key={t.id} t={t} title={rowTitle(t)} />)}</div>
+          : <p className="card px-4 py-3 text-[12px] text-muted-foreground">Niciun bilet de ~50 în joc. Robotul face până la 3 pe zi, din meciurile următoarelor 48 de ore, cu selecții diferite între ele.</p>}
+      </Section>
       <Section icon={<Rocket className="h-4 w-4" />} title="Bilete lungi" count={busy ? undefined : longs.length} sub="100 – 10.000 · cu SuperBonus">
         {busy ? <Skeleton className="h-40 w-full rounded-2xl" />
           : longs.length ? <div className="stagger space-y-2">{longs.map((t) => <TicketRow key={t.id} t={t} title={rowTitle(t)} />)}</div>
@@ -107,11 +114,11 @@ export default function TicketsPage() {
       )}
       <TrackStats d={track.data} />
       <RuleCheck d={rules.data} />
-      <Section icon={<Flag className="h-4 w-4" />} title="Cornere" count={busy ? undefined : corners.length} sub="0,5 goluri + cornere · 100 – 10.000">
+      <Section icon={<Flag className="h-4 w-4" />} title="Cornere" count={busy ? undefined : corners.length} sub="0,5 goluri + cornere · 10 – 10.000">
         <CornerTrack d={ctrack.data} />
         {busy ? <Skeleton className="h-40 w-full rounded-2xl" />
           : corners.length ? <div className="stagger space-y-2">{corners.map((t) => <TicketRow key={t.id} t={t} />)}</div>
-          : <p className="card px-4 py-3 text-[12px] text-muted-foreground">Niciun bilet de cornere în joc. Robotul ține 2 × 100+, 1 × 500+, 1 × 1.000+ și 1 × 10.000+ și pune altul pe aceeași țintă când se termină unul.</p>}
+          : <p className="card px-4 py-3 text-[12px] text-muted-foreground">Niciun bilet de cornere în joc. Robotul face zilnic 1–2 de ~10 și 2–3 de ~50 și ține 2 × 100+, 1 × 500+, 1 × 1.000+ și 1 × 10.000+ (altul pe aceeași țintă când se termină unul).</p>}
       </Section>
       <ExtraSet on={showExtra} tickets={extras} superAgg={track.data?.extra} cornerAgg={ctrack.data?.extra} />
       <Section icon={<History className="h-4 w-4" />} title="Istoric" count={busy ? undefined : done.length} sub="de la noul început, 19 nov.">
@@ -134,7 +141,7 @@ export default function TicketsPage() {
 
 /** Robotul 1000+: câte bilete s-au terminat, câte au ieșit și câte erau de așteptat după șansă (pe hârtie, miză egală). */
 type Agg = { n: number; won: number; lost: number; pending: number; expected: number; roi: number | null; best: number | null };
-type TrackDoc = { since: string | null; short: Agg; long: Agg; all: Agg; extra?: Agg; leg_hit: number | null; legs: number;
+type TrackDoc = { since: string | null; short: Agg; mid?: Agg; long: Agg; all: Agg; extra?: Agg; leg_hit: number | null; legs: number;
   last: { variant: string; status: string; odds: number; day: string }[]; today_short?: { made: number; matches: number } | null; near?: Near };
 type Near = { lost: number; one: number; two: number; by_market: { label: string; n: number }[] };
 
@@ -195,6 +202,7 @@ function TrackStats({ d }: { d?: TrackDoc | null }) {
       </div>
       <div className="grid grid-cols-2 gap-2">
         <TrackTile title="Cotă ~10" emoji="🎯" a={d.short} note="până la 4 pe zi · iese ~1 din 8" />
+        {d.mid && (d.mid.n > 0 || d.mid.pending > 0) && <TrackTile title="Cotă ~50" emoji="🎲" a={d.mid} note="2–3 pe zi · iese ~1 din 60" />}
         <TrackTile title="Lungi" emoji="🚀" a={d.long} note={d.long.best ? `record ${Math.round(d.long.best).toLocaleString('ro-RO')}` : '100 – 10.000 · cu SuperBonus'} />
       </div>
       <div className="flex items-center gap-3 rounded-xl bg-[hsl(var(--elevated))] px-3 py-2">
@@ -232,7 +240,7 @@ function CornerTrack({ d }: { d?: CornerDoc | null }) {
       <div className="grid grid-cols-[1fr_auto] items-start gap-2">
         <TrackTile title="Cornere" emoji="🚩" a={d.all} note={d.all.best ? `record ${Math.round(d.all.best).toLocaleString('ro-RO')}` : `${d.active_target} în joc, până la ${d.active_max} în zilele bune`} />
         <div className="flex flex-col gap-1">
-          {d.tiers.map((x) => (
+          {d.tiers.filter((x) => x.n || x.pending).map((x) => (
             <span key={x.variant} className="num flex items-center justify-between gap-2 rounded-lg bg-[hsl(var(--elevated))] px-2 py-1 text-[10px]">
               <b>{Number(x.target).toLocaleString('ro-RO')}</b>
               <span className="text-muted-foreground"><span className="text-win">{x.won}</span>/{x.n}{x.pending ? ` · ${x.pending}▶` : ''}</span>

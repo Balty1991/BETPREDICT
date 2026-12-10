@@ -140,7 +140,7 @@ def short_tickets(conn: sqlite3.Connection, today: date, now: datetime) -> Dict[
             st = None
         note = (f"Azi nu e bilet de ~10: doar {st.get('matches', 0)} meciuri potrivite (cluburi, 10–24, piețe recomandate). "
                 "Nu forțăm un bilet din meciuri slabe." if st else "Biletul de ~10 al zilei nu e încă generat.")
-    long_rows = conn.execute("""SELECT variant, total_odds FROM ticket WHERE kind=? AND status='pending' AND variant NOT IN ('s10')
+    long_rows = conn.execute("""SELECT variant, total_odds FROM ticket WHERE kind=? AND status='pending' AND variant NOT IN ('s10', 's50')
                                 AND created_at>=?""", (S.KIND, since)).fetchall()
     by_v: Dict[str, int] = {}
     for v, _ in long_rows:
@@ -236,7 +236,8 @@ def yesterday_recap(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
     rows = conn.execute("""SELECT kind, variant, status, total_odds, notes, id FROM ticket WHERE day=? AND status!='replaced'
                            AND ((kind=? ) OR (kind='pyramid' AND variant='p120'))""", (y.isoformat(), S.KIND)).fetchall()
     lines: List[str] = []
-    groups = (("~10", lambda r: r[0] == S.KIND and r[1] == "s10"), ("lungi", lambda r: r[0] == S.KIND and r[1] != "s10"),
+    groups = (("~10", lambda r: r[0] == S.KIND and r[1] == "s10"), ("~50", lambda r: r[0] == S.KIND and r[1] == "s50"),
+              ("lungi", lambda r: r[0] == S.KIND and r[1] not in ("s10", "s50")),
               ("piramidă", lambda r: r[0] == "pyramid"))
     summary: Dict[str, Dict[str, int]] = {}
     for name, f in groups:

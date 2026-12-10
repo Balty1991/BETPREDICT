@@ -28,7 +28,7 @@ KIND = "acca_super"
 # 17.11: câteva bilete scurte de ~10 (se prind mai des) și restul lungi, toate din piețele recomandate (REC)
 # (varianta, cota țintă, câte bilete pe zi, (min, max) selecții). Selecțiile recomandate sunt mici (~1.30–1.55), deci
 # biletele lungi au nevoie de multe meciuri; Superbet primește până la 30 de evenimente pe bilet.
-TIERS = (("s10", 10.0, 2, (6, 10)), ("s100", 100.0, 1, (10, 14)), ("s500", 500.0, 1, (14, 18)), ("s1000", 1000.0, 3, (17, 25)), ("s5000", 5000.0, 2, (20, 25)), ("s10000", 10000.0, 2, (22, 25)))
+TIERS = (("s10", 10.0, 2, (6, 10)), ("s50", 50.0, 3, (10, 13)), ("s100", 100.0, 1, (10, 14)), ("s500", 500.0, 1, (14, 18)), ("s1000", 1000.0, 3, (17, 25)), ("s5000", 5000.0, 2, (20, 25)), ("s10000", 10000.0, 2, (22, 25)))
 # Biletele lungi: 20–30 selecții, toate de cel puțin 1.35 → SuperBonus +75…+100% din profit. Backtest pe arhivă
 # (48.800 meciuri): 25 de favoriți la 1.35–1.45 au ieșit +46% (2020–24) și +121% (2024–26) cu bonus; aceleași bilete
 # cu selecții la întâmplare 1.35–1.55: −46%. Bonusul face plusul, selecțiile trebuie doar să fie aproape de prețul corect.
@@ -46,7 +46,7 @@ LONG_EXCLUDE = {"YES", "OVER", "H2G13"}
 # −10,8% / −25,6% în cele trei perioade (13–24.11, 25.11–2.12, 3–5.12; 201 selecții), față de −3,7% sub 1.35 (rămâne pe ~10)
 INTL = re.compile(r"international|nations league|world cup|qualif|friendl|euro 20|copa am|gold cup|africa cup", re.I)
 INTL_PENALTY = 0.15   # internaționale și amicale: pe Superbet −8% față de +6% la cluburi (633 selecții recomandate) → mai rar pe bilete
-INTL_CAP = {"short": 2, "long": 4}
+INTL_CAP = {"short": 2, "mid": 3, "long": 4}
 # Cupele naționale (audit pe segmente 25.11, închideri Superbet 13–24.11): marja Superbet cea mai mare (1X2 9,8% față de
 # 7,2–7,8% la campionate, 5,6% top-5), toate piețele decontabile −5,1% față de aceeași piață în rest (41 de meciuri,
 # 95%: −9,5%..−0,3%), negativ în ambele jumătăți (−4,3% / −6,6%); piețele biletelor −9% (28). Mai rar pe bilete, nu scoase.
@@ -55,7 +55,7 @@ CUP_NOT = re.compile(r"libertadores|sudamericana|champions|europa|conference|asi
 CUP_PENALTY = 0.10
 # regulile de clasare oprite de verificarea săptămânală pe date noi (betpredict/builder/rule_check.py); se încarcă în build()
 RULES_OFF: set = set()
-CUP_CAP = {"short": 1, "long": 3}
+CUP_CAP = {"short": 1, "mid": 2, "long": 3}
 # Ligile secunde (nivelul 2: Championship, Segunda, Serie B, Ligue 2, 2. Bundesliga, Eerste Divisie, Brasileirão B,
 # 1. Lig, Liga Portugal 2, Challenger Pro League, Superettan): la Superbet cornerele au ieșit peste preț
 # („Peste” la cornere +1..+8 pp peste șansa din cotă în ambele jumătăți, 7 din 8 ligi pe plus), „0.5 goluri + 7.5 cornere”
@@ -77,6 +77,13 @@ SEL_CAP = {"YES": 4, "OVER": 3}  # Peste 1.5: −11% pe Superbet în ultimele 30
 SHORT_SEL_CAP = {"H2G13": 5, "H1U15": 3}  # R1 sub 1.5: cel mult 3 pe biletul de ~10 (nu tot biletul pe o piață; la fel de bun în test: 12.8%)  # R2 1–3 la ~1.30 e ușor pe minus în arhivă: pe biletul de ~10 cel mult 5, restul din alte piețe  # GG: −5% pe Superbet în ultimele zile, doar câteva pe un bilet
 MAX_PER_SEL = 10      # pe un bilet, cel mult 12 selecții de același tip (dacă o piață e prost cotată, nu cade tot)
 SHORT = {"s10"}       # biletele de ~10 au meciurile lor; un meci poate fi o dată pe un bilet de 10 și o dată pe unul lung
+# 10.12 (cerut): 2–3 bilete de ~50 pe zi, din meciurile următoarelor 48 de ore, cu selecții diferite (două bilete de ~50 au
+# cel mult MAX_SHARED meciuri comune). 10+ selecții de la 1.35 → SuperBonus +25…+40%; șansa ~1,5% pe bilet (~1 câștig pe lună).
+MID = {"s50"}
+DAILY = SHORT | MID  # biletele „zilei”: se numără pe zi, nu se înlocuiesc când se pierd
+MID_PER_DAY = 3
+MID_HORIZON_H = 48
+MID_SPANS = (1.5, 2.0)
 SPAN = 2.5            # cota biletului: de la țintă până la 2,5 × țintă
 LEG_ODDS = (1.25, 2.30)  # A doua repriză 1-3 e pe la 1.30; pe biletele lungi selecțiile de la 1.35 aduc SuperBonusul
 MIN_EV = -0.05        # sub atât marja e prea mare pe selecție
@@ -650,11 +657,12 @@ def load_recommended(conn: sqlite3.Connection, now: datetime) -> List:
 SHORT_FROM_HOUR_RO = 10  # biletele de ~10: doar meciuri de la ora 10 (ora României) până la miezul nopții
 TICKETS_RESET_AT = "2026-11-19T06:45:00Z"  # nou început (cerut): biletele Robotului de dinainte nu mai apar și nu intră în statistică
 SHORT_PER_DAY = 4     # biletele de ~10 ale zilei: până la 4 (cerut 23.11), meciuri diferite, doar din ziua curentă; mai puține dacă nu ajung meciurile
+# 10.12 (cerut): fără „variante în plus” noi; cele deja în joc rămân până se termină.
 # 26.11 (cerut): componența fixă a biletelor lungi în joc: 2 × 100+, 1 × 500+, 1 × 1.000+, 1 × 10.000+. Când se pierde
 # (sau se termină) unul, la următoarea rulare vine altul pe aceeași țintă. „Variantele în plus” (buton în aplicație) sunt
 # un al doilea set cu aceeași componență, marcat notes.extra, cu meciurile lui (se pot repeta față de setul principal).
 LONG_COMP = {"s100": 2, "s500": 1, "s1000": 1, "s10000": 1}
-EXTRA_COMP = {"s100": 2, "s500": 1, "s1000": 1, "s10000": 1}
+EXTRA_COMP: Dict[str, int] = {}
 LONG_ACTIVE = 5       # biletele lungi: mereu cel mult 5 în joc; când se pierde/termină unul, vine altul în loc
 LONG_CYCLE = ("s100", "s500", "s1000", "s5000", "s10000")  # cerut 21.11: și 100 și 500, în același număr de bilete în joc
 LONG_MAX = 10          # în zilele bogate (weekend / multe meciuri bune) până la 10 bilete lungi în joc
@@ -706,6 +714,10 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
         # nou început: biletele de dinainte de reset ies din joc (rămân în bază, nu mai apar și nu se numără)
         if start >= TICKETS_RESET_AT:
             conn.execute("UPDATE ticket SET status='replaced' WHERE kind=? AND status='pending' AND created_at<?", (KIND, TICKETS_RESET_AT))
+        # 10.12 (cerut, o singură dată): toate biletele mari neîncepute (și variantele în plus) se refac cu regulile noi
+        if not repo.get_state(conn, REGEN_KEY):
+            n = regen_big(conn, KIND, start, DAILY)
+            repo.set_state(conn, REGEN_KEY, json.dumps({"at": start, "replaced": n}))
         # biletele făcute cu reguli mai vechi se refac, dacă niciun meci de pe ele n-a început
         for t in conn.execute("SELECT id, notes FROM ticket WHERE kind=? AND status='pending'", (KIND,)).fetchall():
             if json.loads(t[1] or "{}").get("rules") == RULES_V:
@@ -714,21 +726,27 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
             if first and first > start:
                 conn.execute("UPDATE ticket SET status='replaced' WHERE id=?", (t[0],))
     cur_rules = lambda n: json.loads(n or "{}").get("rules") == RULES_V  # noqa: E731
-    short_today = [r[0] for r in conn.execute("SELECT id, notes FROM ticket WHERE kind=? AND day=? AND variant IN ({}) AND status!='replaced'".format(
-        ",".join("?" * len(SHORT))), (KIND, today.isoformat(), *SHORT)).fetchall() if cur_rules(r[1])]
+    daily_rows = [r for r in conn.execute("SELECT id, notes, variant FROM ticket WHERE kind=? AND day=? AND variant IN ({}) AND status!='replaced'".format(
+        ",".join("?" * len(DAILY))), (KIND, today.isoformat(), *sorted(DAILY))).fetchall() if cur_rules(r[1])]
+    short_today = [r[0] for r in daily_rows if r[2] in SHORT]
+    mid_today = [r[0] for r in daily_rows if r[2] in MID]
+    # biletele de ~50 încă în joc (și cele de ieri, pe 48 de ore): cele noi au alte selecții
+    mid_live = sorted(set(mid_today) | {r[0] for r in conn.execute("SELECT id FROM ticket WHERE kind=? AND status='pending' AND variant IN ({})".format(
+        ",".join("?" * len(MID))), (KIND, *sorted(MID))).fetchall()})
     long_rows = conn.execute("SELECT id, notes, variant FROM ticket WHERE kind=? AND status='pending' AND variant NOT IN ({})".format(
-        ",".join("?" * len(SHORT))), (KIND, *SHORT)).fetchall()
+        ",".join("?" * len(DAILY))), (KIND, *sorted(DAILY))).fetchall()
     is_extra = lambda n: bool(json.loads(n or "{}").get("extra"))  # noqa: E731
     long_active = [(r[0], r[2]) for r in long_rows if not is_extra(r[1])]
     extra_active = [(r[0], r[2]) for r in long_rows if is_extra(r[1])]
     need_short = max(0, SHORT_PER_DAY - len(short_today))
+    need_mid = max(0, MID_PER_DAY - len(mid_today))
     have_main = [v for _, v in long_active]
     have_extra = [v for _, v in extra_active]
     plan_long: List[Tuple[str, bool]] = [(v, False) for v, n in LONG_COMP.items() for _ in range(max(0, n - have_main.count(v)))]
     plan_long += [(v, True) for v, n in EXTRA_COMP.items() for _ in range(max(0, n - have_extra.count(v)))]
     need_long = len(plan_long)
-    if not need_short and not need_long:
-        return {"skipped_existing": len(short_today) + len(long_active) + len(extra_active)}
+    if not need_short and not need_mid and not need_long:
+        return {"skipped_existing": len(short_today) + len(mid_today) + len(long_active) + len(extra_active)}
     if pool is None and REC_ONLY:
         try:  # o dată pe zi: caută piețe noi (probă → activă), vezi discovery.py
             from betpredict.builder.discovery import update_daily
@@ -753,6 +771,10 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
                                      and c.odds <= SHORT_MAX_ODDS and (c.market != "bb" or not is_intl(c)) and c.selection not in SHORT_EXCLUDE
                                      and not (c.selection == "H1U15" and c.odds < H1U15_MIN_ODDS)],
                                     now, until_utc=day_end, per_match=False),
+                "mid": candidates([c for c in pool if LONG_MIN_ODDS <= c.odds <= LONG_MAX_ODDS and day_hours_ok(c)
+                                   and c.selection not in LONG_EXCLUDE and (c.market != "bb" or not is_intl(c))
+                                   and not (c.selection == "H1U15" and c.odds < H1U15_MIN_ODDS)],
+                                  now, MID_HORIZON_H),
                 "long": candidates([c for c in pool if LONG_MIN_ODDS <= c.odds <= LONG_MAX_ODDS and day_hours_ok(c)
                                     and c.selection not in LONG_EXCLUDE
                                     and (c.market != "bb" or not is_intl(c))],
@@ -761,28 +783,29 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
     # +7.7% la cluburi (113), pe biletele de cornere 75% intrate (+9.7%, 87) — trei eșantioane separate pe plus
     # meciurile de pe biletele încă în joc nu se repetă pe cele noi
     u_s, s_s = _ticket_matches(conn, short_today)
+    u_m, s_m = _ticket_matches(conn, mid_live)
     u_l, s_l = _ticket_matches(conn, [t for t, _ in long_active])
     u_x, s_x = _ticket_matches(conn, [t for t, _ in extra_active])
-    used_by = {"short": u_s, "long": u_l, "extra": u_x}
-    sets_by: Dict[str, List[set]] = {"short": s_s, "long": s_l, "extra": s_x}
+    used_by = {"short": u_s, "mid": u_m, "long": u_l, "extra": u_x}
+    sets_by: Dict[str, List[set]] = {"short": s_s, "mid": s_m, "long": s_l, "extra": s_x}
     free = len({c.match_id for c in cands_by["long"]} - set(u_l))
-    plan: List[Tuple[str, bool]] = [("s10", False)] * need_short + plan_long
+    plan: List[Tuple[str, bool]] = [("s10", False)] * need_short + [("s50", False)] * need_mid + plan_long
     spec = {v: (t, rng) for v, t, _, rng in TIERS}
     # întâi biletele de azi, apoi setul principal, apoi variantele în plus; în fiecare, cele mai grele întâi
     # (biletul de 10.000 are nevoie de selecțiile cu cotă mai mare, cel de 100 se face din orice)
-    plan.sort(key=lambda x: (x[0] not in SHORT, x[1], -spec[x[0]][0] if x[0] not in SHORT else 0))
+    plan.sort(key=lambda x: (x[0] not in SHORT, x[0] not in MID, x[1], -spec[x[0]][0] if x[0] not in DAILY else 0))
     made: List[Dict[str, Any]] = []
     created = repo.now_iso()
     with conn:
         for i, (variant, extra) in enumerate(plan):
             target, rng = spec[variant]
-            fam = "short" if variant in SHORT else "long"
+            fam = "short" if variant in SHORT else "mid" if variant in MID else "long"
             used, made_sets = used_by["extra" if extra else fam], sets_by["extra" if extra else fam]
             legs = None
             # biletul de ~10: întâi doar din piețele de nivel A, apoi din toate
             # biletele lungi: întâi cât mai aproape de țintă (LONG_SPANS), apoi cu fereastra mai largă
             tries = [(cs, sp, lcap, scap) for cs in ([tier_a(cands_by[fam]), cands_by[fam]] if fam == "short" else [cands_by[fam]])
-                     for sp in ((SPAN,) if fam == "short" else LONG_SPANS)
+                     for sp in ((SPAN,) if fam == "short" else MID_SPANS if fam == "mid" else LONG_SPANS)
                      for lcap, scap in (DIVERSITY_SHORT if fam == "short" else DIVERSITY_LONG) if cs]
             # întâi cât mai variat (ligi diferite, ore diferite), apoi, în zilele cu puține meciuri, cu limite mai largi;
             # din câteva porniri diferite în listă, biletul cu cea mai mare șansă onestă care trece pragul de EV (nu primul găsit)
@@ -814,8 +837,25 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
         pass
     return {"pool": len(cands_by["long"]), "tickets": len(made), "made": made,
             "short_today": len(short_today) + sum(1 for m in made if m["variant"] in SHORT),
-            "long_active": len(long_active) + sum(1 for m in made if m["variant"] not in SHORT and not m["extra"]),
+            "mid_today": len(mid_today) + sum(1 for m in made if m["variant"] in MID),
+            "long_active": len(long_active) + sum(1 for m in made if m["variant"] not in DAILY and not m["extra"]),
             "extra_active": len(extra_active) + sum(1 for m in made if m["extra"]), "long_free_matches": free}
+
+
+REGEN_KEY = "super.regen.1012"
+
+
+def regen_big(conn: sqlite3.Connection, kind: str, start: str, daily: set) -> int:
+    """Biletele mari în joc (nu ale zilei) la care niciun meci n-a început trec în „replaced”; vin altele la aceeași rulare."""
+    n = 0
+    for (tid, variant) in conn.execute("SELECT id, variant FROM ticket WHERE kind=? AND status='pending'", (kind,)).fetchall():
+        if variant in daily:
+            continue
+        first = conn.execute("SELECT MIN(m.kickoff_utc) FROM ticket_leg l JOIN match m ON m.id=l.match_id WHERE l.ticket_id=?", (tid,)).fetchone()[0]
+        if first and first > start:
+            conn.execute("UPDATE ticket SET status='replaced' WHERE id=?", (tid,))
+            n += 1
+    return n
 
 
 def superbonus(legs: Sequence) -> float:
@@ -880,7 +920,7 @@ def _insert(conn: sqlite3.Connection, variant: str, target: float, legs: Sequenc
              "rules": RULES_V, "superbonus": bonus, "payout_bonus": round(total + (total - 1) * bonus, 2),
              "leg_p": {f"{c.match_id}|{c.selection}": round(shown_p(c.p_honest), 4) for c in legs},
              "leg_reasons": [{"m": c.match_id, "s": c.selection, "r": leg_reasons(c)} for c in legs],
-             "reasons": [f"{len(legs)} selecții din piețele recomandate, din {leagues} ligi, " + ("din meciurile de azi (10–24)" if target < 100 else f"din meciurile următoarelor {LONG_HORIZON_H // 24} zile")
+             "reasons": [f"{len(legs)} selecții din piețele recomandate, din {leagues} ligi, " + ("din meciurile de azi (10–24)" if variant in SHORT else f"din meciurile următoarelor {MID_HORIZON_H} de ore, altele decât pe celelalte bilete de ~50" if variant in MID else f"din meciurile următoarelor {LONG_HORIZON_H // 24} zile")
                          + (f"; {stil} din piețele Stil care au ieșit pe plus." if stil else ".")
                          + (f" La {cheap} dintre ele marja Superbet pe meci e sub media pieței." if cheap else ""),
                          "Șansa fiecărei selecții vine din cât au intrat de fapt piețele la cotele de închidere Superbet "
@@ -926,7 +966,8 @@ def stats_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[
     rows = [r for r in rows if not xtra(r)]  # variantele în plus au urmărirea lor („extra”)
     tiers = [{"variant": v, "target": t, **agg([r for r in rows if r[1] == v])} for v, t, *_ in TIERS]
     short = [r for r in rows if r[1] in SHORT]
-    long_ = [r for r in rows if r[1] not in SHORT]
+    mid = [r for r in rows if r[1] in MID]
+    long_ = [r for r in rows if r[1] not in DAILY]
     legs = conn.execute("""SELECT SUM(l.result='won'), SUM(l.result IN ('won','lost')) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id
                            WHERE t.kind=? AND t.status!='replaced' AND t.created_at>=?""", (KIND, since)).fetchone()
     last = [{"variant": r[1], "status": r[2], "odds": round(r[3] or 0, 2), "day": r[6]} for r in rows if r[2] in ("won", "lost")][-12:]
@@ -937,7 +978,7 @@ def stats_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[
     except (sqlite3.Error, ValueError):
         today_short = None
     return {"generated_at": canon_utc(now.isoformat()), "since": since or None, "tiers": tiers, "today_short": today_short,
-            "short": agg(short), "long": agg(long_), "all": agg(rows),
+            "short": agg(short), "mid": agg(mid), "long": agg(long_), "all": agg(rows),
             "leg_hit": round(legs[0] / legs[1], 4) if legs and legs[1] else None, "legs": (legs[1] or 0) if legs else 0, "last": last,
             "near": near_miss(conn, KIND, since), "extra": agg(extra_rows),
             "comp": LONG_COMP}

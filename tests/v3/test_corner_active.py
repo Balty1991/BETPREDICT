@@ -22,11 +22,13 @@ def test_corners_fixed_composition_extras_and_replacement(monkeypatch):
     now = datetime(2026, 11, 25, 8, tzinfo=timezone.utc)
     rep = C.build(c, date(2026, 11, 25), now)
     rows = c.execute("SELECT variant, notes, total_odds, target_odds FROM ticket WHERE kind=? AND status='pending'", (C.KIND,)).fetchall()
-    main = sorted(r["variant"] for r in rows if not json.loads(r["notes"]).get("extra"))
+    main = sorted(r["variant"] for r in rows if not json.loads(r["notes"]).get("extra") and r["variant"] not in C.DAILY_COMP)
+    daily = sorted(r["variant"] for r in rows if r["variant"] in C.DAILY_COMP)
     extra = sorted(r["variant"] for r in rows if json.loads(r["notes"]).get("extra"))
     assert main == sorted(v for v, n in C.COMP.items() for _ in range(n))
-    assert extra == sorted(v for v, n in C.EXTRA_COMP.items() for _ in range(n))
-    assert rep["inserted"] == len(main) + len(extra)
+    assert extra == [] and C.EXTRA_COMP == {}  # 10.12: fără variante în plus noi
+    assert daily == ["50"] * C.DAILY_COMP["50"]  # meciurile sunt mâine: niciun bilet de ~10 azi, 3 de ~50 (48 h)
+    assert rep["inserted"] == len(main) + len(daily)
     for r in rows:
         assert r["target_odds"] <= r["total_odds"] <= r["target_odds"] * C.SPAN_C
     assert C.build(c, date(2026, 11, 25), now).get("inserted", 0) == 0  # nimic nou cât e componența completă
@@ -34,7 +36,25 @@ def test_corners_fixed_composition_extras_and_replacement(monkeypatch):
     rep = C.build(c, date(2026, 11, 25), now)
     assert [(m["variant"], m["extra"]) for m in rep["made"]] == [("500", False)]
     s = C.stats_doc(c, now)
-    assert s["all"]["n"] == 1 and s["extra"]["pending"] == len(extra)
+    assert s["all"]["n"] == 1 and s["extra"]["pending"] == 0
+
+
+def test_corner_daily_tickets_today_and_no_refill_same_day():
+    c = _db(60, ko='2026-11-25T18:00:00Z')
+    now = datetime(2026, 11, 25, 8, tzinfo=timezone.utc)
+    C.build(c, date(2026, 11, 25), now)
+    rows = c.execute("SELECT id, variant, total_odds FROM ticket WHERE kind=? AND variant IN ('10','50')", (C.KIND,)).fetchall()
+    assert sorted(r["variant"] for r in rows).count("10") >= 1 and sorted(r["variant"] for r in rows).count("50") >= 1
+    for r in rows:
+        assert C.TIER_TARGET[r["variant"]] <= r["total_odds"] <= C.TIER_TARGET[r["variant"]] * C.SPAN_C
+    ten = [set(x[0] for x in c.execute("SELECT match_id FROM ticket_leg WHERE ticket_id=?", (r["id"],))) for r in rows if r["variant"] == "10"]
+    for i in range(len(ten)):
+        for j in range(i + 1, len(ten)):
+            assert len(ten[i] & ten[j]) <= C.DAY_SHARE
+    n = len(rows)
+    c.execute("UPDATE ticket SET status='lost' WHERE variant IN ('10','50')")
+    C.build(c, date(2026, 11, 25), now)
+    assert c.execute("SELECT COUNT(*) FROM ticket WHERE variant IN ('10','50')").fetchone()[0] == n  # pe zi, nu se refac
 
 
 def test_lost_paper_ticket_without_stake_is_not_reclassified_as_won():

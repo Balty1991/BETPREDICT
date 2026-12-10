@@ -28,14 +28,14 @@ def test_many_tickets_per_tier_with_limited_reuse_and_stats(monkeypatch):
     rep = S.build(c, date(2026, 11, 14), now, pool)
     # un meci apare o singură dată (selecțiile de aici nu sunt „foarte sigure”): 120 de meciuri ajung pentru câteva bilete,
     # fiecare țintă are măcar unul
-    assert rep["tickets"] >= 3 and {m["variant"] for m in rep["made"]} == {"s10", "s100", "s500", "s1000", "s10000"}
+    assert rep["tickets"] >= 3 and {m["variant"] for m in rep["made"]} == {"s10", "s50", "s100", "s500", "s1000", "s10000"}
     for t in c.execute("SELECT id, variant, target_odds, total_odds FROM ticket WHERE kind=?", (S.KIND,)):
         assert t["target_odds"] <= t["total_odds"] <= t["target_odds"] * (S.SPAN if t["variant"] in S.SHORT else S.LONG_SPAN)
         legs = c.execute("SELECT match_id, market, selection FROM ticket_leg WHERE ticket_id=?", (t["id"],)).fetchall()
         assert len({l["match_id"] for l in legs}) == len(legs)
         assert not any(l["market"] == "btts|0" and l["selection"] == "NO" for l in legs)
     # pe fiecare familie (bilete de ~10 / bilete lungi) un meci apare o singură dată
-    for fam in ("t.variant='s10'", "t.variant!='s10'"):
+    for fam in ("t.variant='s10'", "t.variant='s50'", "t.variant NOT IN ('s10','s50')"):
         use = [r[0] for r in c.execute(f"SELECT COUNT(*) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE {fam} GROUP BY l.match_id")]
         assert max(use) == 1
     assert S.build(c, date(2026, 11, 14), now, pool).get("tickets", 0) == 0  # a doua rulare nu mai adaugă nimic
@@ -58,14 +58,14 @@ def test_long_tickets_are_kept_at_five_and_replaced_when_lost(monkeypatch):
         x.kickoff_utc = "2026-11-15T18:00:00Z"
     now = datetime(2026, 11, 14, 8, tzinfo=timezone.utc)
     S.build(c, date(2026, 11, 11), now, pool)
-    q = "SELECT COUNT(*) FROM ticket WHERE kind=? AND status='pending' AND variant!='s10'"
+    q = "SELECT COUNT(*) FROM ticket WHERE kind=? AND status='pending' AND variant NOT IN ('s10','s50')"
     assert c.execute(q, (S.KIND,)).fetchone()[0] == S.LONG_ACTIVE
     assert S.build(c, date(2026, 11, 11), now, pool)["tickets"] == 0
-    c.execute("UPDATE ticket SET status='lost' WHERE id=(SELECT MIN(id) FROM ticket WHERE variant!='s10')")
+    c.execute("UPDATE ticket SET status='lost' WHERE id=(SELECT MIN(id) FROM ticket WHERE variant NOT IN ('s10','s50'))")
     rep = S.build(c, date(2026, 11, 11), now, pool)
     assert rep["tickets"] == 1 and c.execute(q, (S.KIND,)).fetchone()[0] == S.LONG_ACTIVE
     # meciurile biletelor lungi în joc nu se repetă
-    use = [r[0] for r in c.execute("SELECT COUNT(*) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.status='pending' AND t.variant!='s10' GROUP BY l.match_id")]
+    use = [r[0] for r in c.execute("SELECT COUNT(*) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.status='pending' AND t.variant NOT IN ('s10','s50') GROUP BY l.match_id")]
     assert max(use) == 1
 
 
@@ -156,13 +156,13 @@ def test_fixed_composition_and_separate_extra_set():
         x.kickoff_utc = "2026-11-15T18:00:00Z"
     now = datetime(2026, 11, 14, 8, tzinfo=timezone.utc)
     S.build(c, date(2026, 11, 14), now, pool)
-    rows = c.execute("SELECT variant, notes FROM ticket WHERE kind=? AND status='pending' AND variant!='s10'", (S.KIND,)).fetchall()
+    rows = c.execute("SELECT variant, notes FROM ticket WHERE kind=? AND status='pending' AND variant NOT IN ('s10','s50')", (S.KIND,)).fetchall()
     main = sorted(r[0] for r in rows if not json.loads(r[1]).get("extra"))
     extra = sorted(r[0] for r in rows if json.loads(r[1]).get("extra"))
     assert main == sorted(v for v, n in S.LONG_COMP.items() for _ in range(n))
     assert extra == sorted(v for v, n in S.EXTRA_COMP.items() for _ in range(n))
     # setul principal nu repetă meciuri; variantele în plus au setul lor
-    use = [r[0] for r in c.execute("SELECT COUNT(*) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.variant!='s10' "
+    use = [r[0] for r in c.execute("SELECT COUNT(*) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.variant NOT IN ('s10','s50') "
                                    "AND t.notes NOT LIKE '%\"extra\": true%' GROUP BY l.match_id")]
     assert max(use) == 1
     # se pierde un 100 din setul principal: vine altul tot de 100, doar în setul principal
