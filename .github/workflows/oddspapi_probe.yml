@@ -37,7 +37,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ -d probe_out ] || exit 0
+          ls probe_out/* >/dev/null 2>&1 || exit 0
           [ -f probe_out/report.md ] && cat probe_out/report.md >> "$GITHUB_STEP_SUMMARY"
           gh release view oddspapi-probe >/dev/null 2>&1 || gh release create oddspapi-probe --title "OddsPapi test" --notes "Raport automat"
           gh release upload oddspapi-probe probe_out/* --clobber

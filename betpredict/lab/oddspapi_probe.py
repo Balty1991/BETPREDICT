@@ -53,6 +53,8 @@ def get(path: str, **params) -> Any:
                 raise RuntimeError("cota lunară OddsPapi s-a terminat")
             time.sleep(max(1.0, float(err.get("retryMs", 6000)) / 1000) + 0.5)
             continue
+        if r.status_code == 404 and path == "fixtures":
+            return []  # FIXTURE_NOT_FOUND: fereastra nu are meciuri cu filtrele cerute
         if r.status_code >= 400:
             # mesajul de eroare nu conține cheia; adresa da, deci n-o afișăm
             raise RuntimeError(f"/{path}: HTTP {r.status_code} {r.text[:300]}")
@@ -156,9 +158,10 @@ def main() -> None:
     sub = next((s for s in acc.get("subscriptions") or [] if s.get("is_active")), None) or {}
     books = sorted((sub.get("bookmakers") or {}).keys())
     info = {"request_limit": sub.get("request_limit"), "request_count_before": sub.get("request_count"),
-            "bookmakers_on_plan": len(books), "sport_ids": sub.get("sport_ids")}
-    sb = next((b for b in books if b.startswith("superbet")), None)
-    pin = next((b for b in books if b.startswith("pinnacle")), None)
+            "bookmakers_on_plan": len(books), "sports_on_plan": len(sub.get("sport_ids") or [])}
+    # Superbet România are slug separat; Pinnacle: întâi fluxul fără întârziere, dacă planul îl dă (verificat la primul istoric)
+    sb = "superbet.ro" if "superbet.ro" in books else next((b for b in books if b.startswith("superbet")), None)
+    pin = "pinnacle" if "pinnacle" in books else ("pinnacle+30" if "pinnacle+30" in books else None)
     info.update({"superbet_slug": sb, "pinnacle_slug": pin, "superbet_like": [b for b in books if "superbet" in b],
                  "sharp_like": [b for b in books if any(x in b for x in ("pinnacle", "betfair", "sbobet", "singbet", "polymarket"))]})
     print(json.dumps(info, ensure_ascii=False, indent=1))
@@ -176,7 +179,8 @@ def main() -> None:
     t = now - timedelta(days=days)
     while t < now - timedelta(hours=3):
         t2 = min(t + timedelta(hours=47), now)
-        part = get("fixtures", sportId=10, statusId=2, hasOdds="true", bookmakers=f"{sb},{pin}",
+        # fără hasOdds: după final, meciurile nu mai sunt marcate „cu cote”, dar istoricul rămâne
+        part = get("fixtures", sportId=10, statusId=2,
                    **{"from": t.strftime("%Y-%m-%dT%H:%M:%SZ"), "to": t2.strftime("%Y-%m-%dT%H:%M:%SZ")})
         fixtures += part if isinstance(part, list) else []
         t = t2
@@ -192,8 +196,15 @@ def main() -> None:
         try:
             h = get("historical-odds", fixtureId=f["fixtureId"], bookmakers=f"{sb},{pin}")
         except RuntimeError as e:
-            print("oprit:", e)
-            break
+            if "HTTP 403" in str(e) and pin == "pinnacle" and "pinnacle+30" in books:
+                pin = "pinnacle+30"
+                print("Pinnacle fără întârziere nu e pe plan; folosesc pinnacle+30")
+                h = get("historical-odds", fixtureId=f["fixtureId"], bookmakers=f"{sb},{pin}")
+            else:
+                print("oprit:", e)
+                break
+        if i < 3:
+            print("  case în istoric:", sorted((h.get("bookmakers") or {}).keys()))
         raw.append({"fixtureId": f["fixtureId"], "startTime": f["startTime"], "tournament": f.get("tournamentName"),
                     "category": f.get("categoryName"), "name": f'{f.get("participant1Name")} - {f.get("participant2Name")}', "history": h})
         if i % 25 == 0:
