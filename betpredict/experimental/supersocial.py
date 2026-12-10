@@ -162,6 +162,63 @@ MARKETS: Dict[Tuple[str, str], str] = {
     ("Prima repriză - Total goluri", "Sub 3.5"): "H1U35", ("Prima repriză - Total goluri", "Sub 4.5"): "H1U45",
     ("Total goluri", "Peste 1.5"): "O15",
 }
+# 10.12 (cerut): piețele principale Superbet în generatorul manual (Final, Șansă dublă, GG Nu, Total goluri 0.5–5.5,
+# Șansă dublă & Total goluri 3.5/4.5). Șansa: același model de goluri (λ din piață + robot), decontare din scorul final.
+MAIN: Dict[Tuple[str, str], Tuple[str, str]] = {
+    ("Final", "1"): ("M1", "Final 1"), ("Final", "X"): ("MX", "Final X"), ("Final", "2"): ("M2", "Final 2"),
+    ("Șansă dublă", "1X"): ("DC1X", "Șansă dublă 1X"), ("Șansă dublă", "12"): ("DC12", "Șansă dublă 12"),
+    ("Șansă dublă", "X2"): ("DCX2", "Șansă dublă X2"),
+    ("Ambele echipe marchează (GG)", "Nu"): ("GGN", "Ambele marchează: Nu (NG)"),
+    **{("Total goluri", f"Peste {n}.5"): (f"O{n}5", f"Total goluri Peste {n}.5") for n in range(0, 5)},
+    **{("Total goluri", f"Sub {n}.5"): (f"U{n}5", f"Total goluri Sub {n}.5") for n in range(1, 6)},
+    **{(f"Șansă dublă & Total goluri ({n}.5)", f"{dc} & Sub {n}.5"): (f"DC{dc}_U{n}5", f"Șansă dublă {dc} & Sub {n}.5 goluri")
+       for n in (3, 4) for dc in ("1X", "X2", "12")},
+}
+MAIN_KEYS = frozenset(k for k, _ in MAIN.values())
+MARKETS.update({mk: k for mk, (k, _) in MAIN.items()})
+
+
+def main_p(lh: float, la: float) -> Dict[str, float]:
+    """Șansele piețelor principale din matricea de scor Poisson (gazde λh, oaspeți λa)."""
+    import math as _m
+
+    ph = [_m.exp(-lh) * lh ** i / _m.factorial(i) for i in range(13)]
+    pa = [_m.exp(-la) * la ** j / _m.factorial(j) for j in range(13)]
+    cells = [(i, j, ph[i] * pa[j]) for i in range(13) for j in range(13)]
+    tot = sum(c for _, _, c in cells)
+
+    def P(f) -> float:
+        return sum(c for i, j, c in cells if f(i, j)) / tot
+
+    out = {"M1": P(lambda i, j: i > j), "MX": P(lambda i, j: i == j), "M2": P(lambda i, j: i < j), "GGN": P(lambda i, j: i == 0 or j == 0)}
+    out.update({"DC1X": out["M1"] + out["MX"], "DC12": out["M1"] + out["M2"], "DCX2": out["MX"] + out["M2"]})
+    for n in range(0, 6):
+        under = P(lambda i, j, n=n: i + j <= n)
+        if n <= 4:
+            out[f"O{n}5"] = 1 - under
+        if n >= 1:
+            out[f"U{n}5"] = under
+    for n in (3, 4):
+        out[f"DC1X_U{n}5"] = P(lambda i, j, n=n: i >= j and i + j <= n)
+        out[f"DCX2_U{n}5"] = P(lambda i, j, n=n: i <= j and i + j <= n)
+        out[f"DC12_U{n}5"] = P(lambda i, j, n=n: i != j and i + j <= n)
+    return {k: min(0.995, v) for k, v in out.items()}
+
+
+def main_won(sel: str, h: int, a: int) -> bool:
+    t = h + a
+    if sel in ("M1", "MX", "M2"):
+        return {"M1": h > a, "MX": h == a, "M2": h < a}[sel]
+    if sel.startswith("DC"):
+        dc, _, rest = sel[2:].partition("_U")
+        ok = {"1X": h >= a, "12": h != a, "X2": h <= a}[dc]
+        return ok and (not rest or t <= int(rest[0]))
+    if sel == "GGN":
+        return h == 0 or a == 0
+    n = int(sel[1])
+    return t > n if sel[0] == "O" else t <= n
+
+
 # picioarele fiecărui Bet Builder: toate trebuie să fie în oferta Superbet, altfel combinația nu se poate pune
 BB_LEGS = {"BB_C65_U145": ("C65", "CU145"), "BB_H1C25_U65": ("H1C25", "H1U65"), "BB_H1C25_U75": ("H1C25", "H1U75"), "BB_H13x2_O15": ("H13x2", "O15")}
 LABELS = {"G24": "Interval goluri 2-4", "G25": "Interval goluri 2-5", "G13": "Interval goluri 1-3", "G34": "Interval goluri 3-4",
@@ -222,6 +279,8 @@ GROUP = {"H13x2": "reprize", "R1R2": "reprize", "BB_H13x2_O15": "reprize", "R1O1
          "BB_AG13_U35": "echipe", "BB_HG14_U45": "echipe", "BB_AG14_U45": "echipe",
          "BB_G05_C65": "cornere", "BB_G05_C75": "cornere", "BB_G05_C85": "cornere",
          "BB_G15_C65": "cornere", "BB_G15_C75": "cornere", "BB_G15_C85": "cornere"}
+GROUP.update({k: "principale" for k in MAIN_KEYS})
+LABELS.update({k: lab for k, lab in MAIN.values()})
 # Poarta cartonașelor pe bilete (analiză 18.10 pe ss_track, 1 081 selecții decontate 15–18.10):
 #  - cartonașe pe o echipă (HY*/AY*) ROI −4% … −21%, iar pe biletele decontate au intrat 9/26 → nu mai intră pe bilete;
 #  - pe total, doar când modelul vede clar mai mult decât piața (p − 1/(cotă×1.07) ≥ 0.10): acolo 70.5% câștigate, ROI +18% (n 173);
@@ -638,7 +697,7 @@ def goal_lambdas(lh: Optional[float], la: Optional[float], mkt: Optional[Tuple[f
     return lh, la, "goluri (λ robot)"
 
 
-def candidates(conn: sqlite3.Connection, now: datetime, horizon_h: int = 60, band=(1.01, 50.0)) -> List[Dict[str, Any]]:
+def candidates(conn: sqlite3.Connection, now: datetime, horizon_h: int = 60, band=(1.01, 50.0), main: bool = False) -> List[Dict[str, Any]]:
     from betpredict.experimental.corners import CornerModel
 
     lo, hi = canon_utc(now.isoformat()), canon_utc((now + timedelta(hours=horizon_h)).isoformat())
@@ -660,7 +719,9 @@ def candidates(conn: sqlite3.Connection, now: datetime, horizon_h: int = 60, ban
         lh, la, gsrc = goal_lambdas(r["lh"], r["la"], mkt_lams.get(r["id"]))
         ps: Dict[str, float] = model_p(lh, la, share) if lh is not None else {}
         if ps:
-            ps["BB_H13x2_O15"] = ps["H13x2"]  # 1-3 în fiecare repriză ⇒ ≥ 2 goluri: identic cu H13x2
+            ps["BB_H13x2_O15"] = ps["H13x2"]
+            if main:  # piețele principale: doar pentru generatorul manual (nu intră în rubricile Stil și în urmărire)
+                ps.update(main_p(lh, la))  # 1-3 în fiecare repriză ⇒ ≥ 2 goluri: identic cu H13x2
         mean, src, corner_conf = cm.mean(r["league_id"], r["home_id"], r["away_id"], r["league_name"] or "")
         if src == "prior":
             bsd = _bsd_corner_mean(conn, r["id"])
@@ -1728,6 +1789,8 @@ def won(sel: str, r: Dict[str, Any]) -> bool:
     if sel in ("H1U65", "H1U75", "H1CLT5", "H1C56", "H1C7P"):
         t = r["hc1"] + r["ac1"]
         return {"H1U65": t <= 6, "H1U75": t <= 7, "H1CLT5": t <= 4, "H1C56": 5 <= t <= 6, "H1C7P": t >= 7}[sel]
+    if sel in MAIN_KEYS:
+        return main_won(sel, r["fthg"], r["ftag"])
     if sel in CORNER_KEYS:
         if sel.startswith("H1C"):
             return r["hc1"] + r["ac1"] > {"H1C25": 2, "H1C35": 3}[sel]
@@ -1950,7 +2013,7 @@ def generator_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> D
     lift = key_lift(conn)
     names_by: Dict[int, Dict[str, Any]] = {}
     rows = []
-    for c in candidates(conn, now, 72):
+    for c in candidates(conn, now, 72, main=True):
         if is_robot(c["key"]) or not c.get("odds") or c["odds"] < GEN_MIN_ODDS:
             continue
         p = realistic_p(c, lift)
@@ -2000,7 +2063,7 @@ def _settle_result(sel: str, m: Any, too_old: str) -> Optional[str]:
     finished = (m["status"] or "").lower() in {"finished", "ft", "ended", "aet", "pen"}
     if not finished or m["ft_home"] is None:
         return None
-    ft_only = (sel[:1] == "G" and sel[1:2].isdigit()) or sel in {"GG", "O25", "O15", "HO05", "AO05", "HO15", "AO15", "HG13", "AG13"} or (
+    ft_only = sel in MAIN_KEYS or (sel[:1] == "G" and sel[1:2].isdigit()) or sel in {"GG", "O25", "O15", "HO05", "AO05", "HO15", "AO15", "HG13", "AG13"} or (
         is_robot(sel) and ":over_under:" not in sel and not sel.startswith("R:btts:"))
     if m["ht_home"] is None and not ft_only and not is_robot(sel):
         return None

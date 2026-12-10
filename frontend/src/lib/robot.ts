@@ -412,6 +412,12 @@ const SS_GOALS: Record<string, (h: number, a: number, t1: number) => boolean> = 
   G35: (h, a) => h + a >= 3 && h + a <= 5, G36: (h, a) => h + a >= 3 && h + a <= 6, G45: (h, a) => h + a >= 4 && h + a <= 5,
   G46: (h, a) => h + a >= 4 && h + a <= 6, U15: (h, a) => h + a <= 1, U25: (h, a) => h + a <= 2, U35: (h, a) => h + a <= 3,
   U45: (h, a) => h + a <= 4, O35: (h, a) => h + a > 3,
+  // 10.12: piețele principale din generatorul manual
+  O05: (h, a) => h + a > 0, O45: (h, a) => h + a > 4, U55: (h, a) => h + a <= 5,
+  M1: (h, a) => h > a, MX: (h, a) => h === a, M2: (h, a) => h < a, DC1X: (h, a) => h >= a, DC12: (h, a) => h !== a, DCX2: (h, a) => h <= a,
+  GGN: (h, a) => h === 0 || a === 0,
+  DC1X_U35: (h, a) => h >= a && h + a <= 3, DCX2_U35: (h, a) => h <= a && h + a <= 3, DC12_U35: (h, a) => h !== a && h + a <= 3,
+  DC1X_U45: (h, a) => h >= a && h + a <= 4, DCX2_U45: (h, a) => h <= a && h + a <= 4, DC12_U45: (h, a) => h !== a && h + a <= 4,
 };
 
 const SS_CORNERS: Record<string, (goals: number, corners: number) => boolean> = {
