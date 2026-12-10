@@ -41,7 +41,7 @@ LONG_SPAN = 4.0       # la biletele lungi contează numărul de selecții (bonus
 # replay pe cotele de închidere 13–23.11: 1.000 la 1,1 × țintă în loc de 2,5 × (șansă ×2,2, același EV cu marja reală).
 LONG_SPANS = (1.5, 2.0, LONG_SPAN)
 # 25.11: pe biletele lungi în joc GG −20% (71 selecții) și Peste 1.5 −17% (32); pe Superbet 30 de zile −7.8% / −11%: ies ca la biletul de ~10
-LONG_EXCLUDE = {"YES", "OVER", "H2G13"}
+LONG_EXCLUDE = {"YES", "OVER", "H2G13"}  # „Peste 1.5” intră totuși de la OVER_HI_MIN (filtrată pe formă), vezi long_ok
 # 06.12 (reverificarea pe 3 săptămâni): R2 1–3 goluri la cote ≥1.35 — singurele care pot intra pe biletele lungi — −10,3% /
 # −10,8% / −25,6% în cele trei perioade (13–24.11, 25.11–2.12, 3–5.12; 201 selecții), față de −3,7% sub 1.35 (rămâne pe ~10)
 INTL = re.compile(r"international|nations league|world cup|qualif|friendl|euro 20|copa am|gold cup|africa cup", re.I)
@@ -105,11 +105,19 @@ MARKETS = {"1x2", "double_chance", "over_under", "btts", "draw_no_bet", "ss", "b
 # predicțiile robotului, Bet Builder-ele Superbet, auditul din octombrie): (piața Superbet, selecția) → (piață, selecție,
 # cotă min, cotă max, ROI măsurat micșorat). Șansa folosită = (1 + ROI) / cotă: prețul, cu cât a ieșit de fapt, fără modelul,
 # care unde vedea „valoare” a pierdut −10…−31%.
+# 10.12 (cerut): „Peste 1.5” și la cote mari (1.45–1.65), doar în meciurile fără formă ofensivă. Arhiva (22.793 de meciuri,
+# 7 sezoane): piața o prețuiește corect (69,0% intrate față de 69,2%); când echipele vin după meciuri cu multe goluri
+# (2,8–3,2 pe meci) intră cu 1,5 pp mai rar decât spune cota, după meciuri cu puține goluri (sub 2,4) cu 0,7–1,2 pp mai des.
+# Superbet, ligi cu medie mică: −1,4% (94). Doar pe biletele de ~50 și lungi (bonus de la 1.35), nu pe ~10. Peste 1.65
+# marja Superbet urcă la ~8%, de aceea plafonul (LONG_MAX_ODDS).
+OVER_HI_MIN = 1.45
+OVER_HI_MAX = 1.65
+OVER_COLD_FORM = 2.4   # goluri pe meci (ambele echipe, ultimele 6 meciuri, media celor două)
 REC = {
     ("A doua repriză - Interval goluri", "1-3"): ("ss", "H2G13", 1.25, 1.45, 0.03),
     ("A doua repriză - Interval goluri", "1-2"): ("ss", "H2G12", 1.45, 1.65, 0.0),  # Superbet +6.6% (119), pe ambele jumătăți ale zilelor
     ("Ambele echipe marchează (GG)", "Da"): ("btts", "YES", 1.50, 2.10, 0.015),  # 1.85–2.10 arhivă/Superbet; 1.50–1.80 Robot +2.5% (125)
-    ("Total goluri", "Peste 1.5"): ("over_under", "OVER", 1.30, 1.50, 0.03, 1.5),  # istoricul Robotului: +5% (127 selecții, 78% intrate)
+    ("Total goluri", "Peste 1.5"): ("over_under", "OVER", 1.30, OVER_HI_MAX, 0.03, 1.5),  # istoricul Robotului: +5% (127 selecții, 78% intrate)
     ("Prima repriză - Total goluri", "Sub 1.5"): ("ss", "H1U15", 1.45, 1.70, 0.0),
     ("Final", "1"): ("1x2", "HOME", 1.20, 1.45, 0.0),   # gazdă 1.35–1.45: +0.1% / +0.5% pe cele două perioade
     ("Final", "2"): ("1x2", "AWAY", 1.30, 1.60, 0.01),  # oaspete favorit 1.35–1.60: arhivă +1.9% (2020–24) / +2.5% (2024–26)
@@ -522,6 +530,30 @@ def last_margins(conn: sqlite3.Connection, wanted: Sequence[Tuple[Optional[int],
     return out
 
 
+def cold_form(conn: sqlite3.Connection, rows: Sequence) -> Dict[int, bool]:
+    """Meciurile în care echipele au, în ultimele 6 meciuri terminate (cel puțin 5 fiecare), în medie mai puțin de
+    OVER_COLD_FORM goluri pe meci (media celor două echipe)."""
+    out: Dict[int, bool] = {}
+    for r in rows:
+        avgs = []
+        for t in (r["home_id"], r["away_id"]):
+            if t is None:
+                break
+            g = [x[0] for x in conn.execute(
+                """SELECT ft_home+ft_away FROM match WHERE (home_id=? OR away_id=?) AND ft_home IS NOT NULL AND kickoff_utc<?
+                   ORDER BY kickoff_utc DESC LIMIT 6""", (t, t, r["kickoff_utc"]))]
+            if len(g) < 5:
+                break
+            avgs.append(sum(g) / len(g))
+        out[r["match_id"]] = len(avgs) == 2 and sum(avgs) / 2 < OVER_COLD_FORM
+    return out
+
+
+def long_ok(c) -> bool:
+    """Selecție bună pentru biletele de ~50 și lungi (piețele scoase de acolo, cu excepția „Peste 1.5” la cotă mare)."""
+    return c.selection not in LONG_EXCLUDE or (c.selection == "OVER" and c.odds >= OVER_HI_MIN)
+
+
 def load_recommended(conn: sqlite3.Connection, now: datetime) -> List:
     """Selecțiile din piețele recomandate, din oferta Superbet citită pentru următoarele ``HORIZON_H`` ore."""
     import re
@@ -574,6 +606,8 @@ def load_recommended(conn: sqlite3.Connection, now: datetime) -> List:
         if vals:
             typ[key] = vals[len(vals) // 2]
 
+    cold = cold_form(conn, [r for r in rows if r["market_name"] == "Total goluri" and r["outcome"] == "Peste 1.5"
+                            and float(r["price"] or 0) >= OVER_HI_MIN])
     margins = last_margins(conn, [(r[t], r["kickoff_utc"]) for r in rows if r["market_name"] == "Final" for t in ("home_id", "away_id")])
     try:  # meciurile cu SuperAvantaj Superbet (1/2 câștigă și dacă echipa conduce oricând cu 2 goluri)
         sa_ids = {r[0] for r in conn.execute("SELECT match_id FROM sb_flags WHERE sa=1")}
@@ -620,6 +654,8 @@ def load_recommended(conn: sqlite3.Connection, now: datetime) -> List:
             if (mn, oc) in off:
                 continue
             market, sel, a, b, roi = spec[:5]
+            if sel == "OVER" and price >= OVER_HI_MIN and not cold.get(r["match_id"]):
+                continue  # „Peste 1.5” la cotă mare doar când echipele nu vin după meciuri cu multe goluri
         else:
             sbk = None
             if disc_sb:  # piață generală găsită de Robot (cheie canonică, echipele → {H}/{A})
@@ -772,11 +808,11 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
                                      and not (c.selection == "H1U15" and c.odds < H1U15_MIN_ODDS)],
                                     now, until_utc=day_end, per_match=False),
                 "mid": candidates([c for c in pool if LONG_MIN_ODDS <= c.odds <= LONG_MAX_ODDS and day_hours_ok(c)
-                                   and c.selection not in LONG_EXCLUDE and (c.market != "bb" or not is_intl(c))
+                                   and long_ok(c) and (c.market != "bb" or not is_intl(c))
                                    and not (c.selection == "H1U15" and c.odds < H1U15_MIN_ODDS)],
                                   now, MID_HORIZON_H),
                 "long": candidates([c for c in pool if LONG_MIN_ODDS <= c.odds <= LONG_MAX_ODDS and day_hours_ok(c)
-                                    and c.selection not in LONG_EXCLUDE
+                                    and long_ok(c)
                                     and (c.market != "bb" or not is_intl(c))],
                                    now, LONG_HORIZON_H)}
     # 22.11: „0.5 goluri + 7.5 cornere” intră și pe biletele lungi (doar cluburi, ziua): arhivă +6.7% (354), Superbet 30 de zile

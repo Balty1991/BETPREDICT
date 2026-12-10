@@ -337,3 +337,20 @@ def test_health_report_removes_market_that_loses_for_sure():
     c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status, league_id) VALUES (999, '2026-11-19T15:00:00Z', 'H', 'A', 'notstarted', 1)")
     c.execute("INSERT INTO sb_offer (match_id, market_name, outcome, price, observed_at) VALUES (999, 'A doua repriză - Interval goluri', '1-3', 1.35, '2026-11-19T07:00:00Z')")
     assert not [x for x in S.load_recommended(c, datetime(2026, 11, 19, 8, tzinfo=timezone.utc)) if x.selection == "H2G13"]
+
+
+def test_over15_high_odds_only_in_cold_form_and_on_long_tickets():
+    c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
+    # echipele 1,2: meciuri cu puține goluri; 3,4: cu multe
+    k = 0
+    for t, g in ((1, 1), (2, 2), (3, 4), (4, 5)):
+        for d in range(6):
+            k += 1
+            c.execute("INSERT INTO match (id, kickoff_utc, home_id, away_id, home_name, away_name, status, ft_home, ft_away) "
+                      "VALUES (?, ?, ?, 99, 'h', 'a', 'finished', ?, 0)", (1000 + k, f"2026-11-0{d + 1}T18:00:00Z", t, g))
+    rows = [{"match_id": 1, "home_id": 1, "away_id": 2, "kickoff_utc": "2026-12-01T18:00:00Z"},
+            {"match_id": 2, "home_id": 3, "away_id": 4, "kickoff_utc": "2026-12-01T18:00:00Z"}]
+    assert S.cold_form(c, rows) == {1: True, 2: False}
+    assert S.long_ok(_cand(1, odds=1.50, market="over_under", sel="OVER"))
+    assert not S.long_ok(_cand(1, odds=1.38, market="over_under", sel="OVER"))
+    assert S.REC[("Total goluri", "Peste 1.5")][3] == S.OVER_HI_MAX
