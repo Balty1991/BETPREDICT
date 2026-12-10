@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
-import { Ticket as TicketIcon, Rocket, History, Target, Flag, Dices, BarChart3, ChevronDown, Bot } from 'lucide-react';
+import { Ticket as TicketIcon, Rocket, History, Target, Flag, Dices, BarChart3, ChevronDown, Bot, Plus } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadTicketsHistory } from '@/lib/data';
 import { useSettledTickets, useTodayBoard } from '@/lib/hooks';
@@ -109,7 +109,7 @@ function Group({ icon, title, count, sub, tone = 'primary', agg, last = [], chil
 function Ladder({ tickets, slots, label }: { tickets: Ticket[]; slots: [string, number][]; label: (v: string) => string }) {
   return (
     <div className="grid grid-cols-4 gap-1.5" aria-label="Bilete mari în joc pe țintă">
-      {slots.map(([v, n], i) => {
+      {slots.map(([v, n]) => {
         const have = Math.min(n, tickets.filter((t) => String(t.variant) === v).length);
         return (
           <div key={v} className={cn('relative overflow-hidden rounded-2xl px-2 pb-2 pt-1.5 text-center', have ? 'ladder-on' : 'ladder-off')}>
@@ -117,7 +117,7 @@ function Ladder({ tickets, slots, label }: { tickets: Ticket[]; slots: [string, 
             <div className="mt-1 flex justify-center gap-1">
               {Array.from({ length: n }, (_, k) => <span key={k} className={cn('h-1.5 w-4 rounded-full', k < have ? 'bg-[hsl(var(--acc))]' : 'bg-muted')} />)}
             </div>
-            <div className="num mt-1 text-[9px] font-bold text-muted-foreground">{have}/{n} · treapta {i + 1}</div>
+            <div className="num mt-1 text-[10px] font-bold text-muted-foreground">{have}/{n} în joc</div>
           </div>
         );
       })}
@@ -534,33 +534,72 @@ function RuleCheck({ d }: { d?: RuleDoc | null }) {
   );
 }
 
+const bigLbl = (v: string) => `~${Number(v.replace(/^s/, '')).toLocaleString('ro-RO')}`;
+
+/** Un rând de statistică pentru un set: câștigate din terminate, așteptat, ROI, câte sunt în joc. */
+function AggRow({ icon, title, a }: { icon: string; title: string; a?: Agg }) {
+  if (!a) return null;
+  return (
+    <div className="flex items-center gap-2.5 py-2">
+      <span className="text-lg leading-none">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <div className="text-[12px] font-extrabold leading-tight">{title}</div>
+        <div className="text-[10px] text-muted-foreground">așteptat {a.expected.toFixed(1)}{a.pending ? ` · ${a.pending} în joc` : ''}</div>
+      </div>
+      <div className="text-right leading-tight">
+        <div className="num text-[17px] font-black"><span className={a.won ? 'text-win' : ''}>{a.won}</span><span className="text-[11px] font-bold text-muted-foreground">/{a.n}</span></div>
+        <div className={cn('num text-[10px] font-bold', a.roi == null ? 'text-muted-foreground' : a.roi >= 0 ? 'text-win' : 'text-loss')}>ROI {pct(a.roi)}</div>
+      </div>
+    </div>
+  );
+}
+
 /** „Variante în plus”: al doilea set de bilete mari (2 × 100+, 500+, 1.000+, 10.000+, la lungi și la cornere), pentru când ai
  *  buget mai mare. Robotul le ține mereu la zi; butonul doar le arată (și le urmărește aici) sau le ascunde. */
 function ExtraSet({ on, tickets, superAgg, cornerAgg }: { on: boolean; tickets: Ticket[]; superAgg?: Agg; cornerAgg?: Agg }) {
+  const longX = tickets.filter((t) => t.kind === 'acca_super');
+  const cornX = tickets.filter((t) => t.kind === 'acca_corners');
   return (
-    <section className="card space-y-2.5 p-3" aria-label="Variante în plus">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 leading-tight">
-          <h2 className="text-sm font-extrabold">➕ Variante în plus</h2>
-          <p className="text-[11px] text-muted-foreground">Când ai buget mai mare: încă un set de bilete mari, la lungi și la cornere (2 × 100+, 500+, 1.000+, 10.000+), cu meciurile lui.</p>
+    <section className="fade-up space-y-3" aria-label="Variante în plus" style={{ '--acc': 'var(--info)' } as CSSProperties}>
+      <div className="sec-head">
+        <div className="relative flex items-center gap-3">
+          <span className="sec-icon"><Plus className="h-5 w-5" /></span>
+          <div className="min-w-0 flex-1 leading-tight">
+            <h2 className="font-display flex items-center gap-2 text-[17px] font-black">Variante în plus
+              {on && <span className="whitespace-nowrap rounded-full bg-[hsl(var(--acc)/0.18)] px-2 py-px text-[11px] font-bold text-[hsl(var(--acc))]"><b className="num">{tickets.length}</b> în joc</span>}</h2>
+            <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">Al doilea set de bilete mari, pentru buget mai mare</p>
+          </div>
+          <button type="button" role="switch" aria-checked={on} aria-label="Variante în plus" onClick={() => actions.setSettings({ showExtra: !on })}
+            className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors', on ? 'bg-[hsl(var(--acc))]' : 'bg-muted')}>
+            <span className={cn('absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all', on ? 'left-[22px]' : 'left-0.5')} />
+          </button>
         </div>
-        <button type="button" role="switch" aria-checked={on} aria-label="Variante în plus" onClick={() => actions.setSettings({ showExtra: !on })}
-          className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors', on ? 'bg-primary' : 'bg-muted')}>
-          <span className={cn('absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all', on ? 'left-[22px]' : 'left-0.5')} />
-        </button>
+        {on && (superAgg || cornerAgg) && (
+          <div className="relative mt-3 divide-y divide-[hsl(var(--glass-border))] rounded-2xl bg-background/40 px-3 shadow-[inset_0_0_0_1px_hsl(var(--glass-border))]">
+            <AggRow icon="🚀" title="Lungi în plus" a={superAgg} />
+            <AggRow icon="🚩" title="Cornere în plus" a={cornerAgg} />
+          </div>
+        )}
+        {on && <p className="relative mt-2 text-[10px] leading-snug text-muted-foreground">Șansele la cote de 100+ sunt foarte mici: „așteptat” arată câte ar fi trebuit să iasă până acum. La câteva zeci de bilete, 0 câștigate e normal.</p>}
       </div>
-      {on && (
-        <>
-          {(superAgg || cornerAgg) && (
-            <div className="grid grid-cols-2 gap-2">
-              {superAgg && <TrackTile title="Lungi în plus" emoji="🚀" a={superAgg} note="setul al doilea" />}
-              {cornerAgg && <TrackTile title="Cornere în plus" emoji="🚩" a={cornerAgg} note="setul al doilea" />}
+      {on && (tickets.length ? (
+        <div className="space-y-4">
+          {longX.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">🚀 Lungi în plus</span><span className="num text-[11px] text-muted-foreground">{longX.length} în joc</span></div>
+              <Ladder tickets={longX} slots={[['s100', 2], ['s500', 1], ['s1000', 1], ['s10000', 1]]} label={bigLbl} />
+              <div className="stagger space-y-2">{longX.sort((a, b) => (a.total_odds ?? 0) - (b.total_odds ?? 0)).map((t) => <TicketRow key={t.id} t={t} title={`Cotă ${tierLabel(t)}`} />)}</div>
             </div>
           )}
-          {tickets.length ? <div className="space-y-2">{tickets.map((t) => <TicketRow key={t.id} t={t} title={t.kind === 'acca_super' ? `Cotă ${tierLabel(t)} · în plus` : undefined} />)}</div>
-            : <p className="text-[12px] text-muted-foreground">Robotul le face la următoarea rulare (în ~30 de minute), din meciurile care încap.</p>}
-        </>
-      )}
+          {cornX.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">🚩 Cornere în plus</span><span className="num text-[11px] text-muted-foreground">{cornX.length} în joc</span></div>
+              <Ladder tickets={cornX} slots={[['100', 2], ['500', 1], ['1000', 1], ['10000', 1]]} label={bigLbl} />
+              <div className="stagger space-y-2">{cornX.sort((a, b) => (a.total_odds ?? 0) - (b.total_odds ?? 0)).map((t) => <TicketRow key={t.id} t={t} />)}</div>
+            </div>
+          )}
+        </div>
+      ) : <p className="card px-4 py-3 text-[12px] text-muted-foreground">Robotul le face la următoarea rulare (în ~30 de minute), din meciurile care încap.</p>)}
     </section>
   );
 }
