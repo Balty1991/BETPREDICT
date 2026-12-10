@@ -214,6 +214,8 @@ export interface Ticket {
   p_market?: number | null;
   market_ev?: number | null;
   stuck_reason?: string;
+  /** meciurile fără datele selecției (cornere etc.) nici după 3 zile: selecția e anulată la noi */
+  no_data?: number[];
   target_odds?: number | null;
   total_odds: number;
   /** cota la publicare (folosită în statistici); total_odds = cota jucabilă acum (Superbet) */

@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { actions, getState, useStore } from '@/lib/store';
 import { HELP, valueInfo } from '@/lib/ui';
 import { toast } from 'sonner';
-import { isSafeTicket } from '@/lib/robot';
+import { isSafeTicket, settledOdds } from '@/lib/robot';
 import { stakePct, suggestedLei, budgetLei, weekSpent } from '@/lib/stake';
 import { useNow } from '@/lib/clock';
 import { InsurePanel } from './InsurePanel';
@@ -203,6 +203,11 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
           <span><b>{(t as { calea_tier_label?: string }).calea_tier_label ?? 'Calea 100+'} · șansă onestă ~{(t.p_ticket * 100).toFixed(2)}% (1 din {Math.round(1 / t.p_ticket)}).</b> EV cu SuperBonus {((t.ev ?? 0) * 100).toFixed(0)}%. Miză {Math.round((Number(t.stake_units ?? t.stake) || 0.1) * 10)} lei; reguli înghețate, bilanț separat pe trepte.</span>
         </p>
       ) : null}
+      {!!t.no_data?.length && (
+        <p className="mx-4 mb-1 rounded-lg bg-warn/15 px-2.5 py-1.5 text-[11px] font-medium text-warn">
+          Fără date: {t.legs.filter((l) => t.no_data!.includes(l.match_id)).map((l) => `${l.home} – ${l.away}`).join(', ')}. Nicio sursă n-a publicat statisticile meciului nici după 3 zile, așa că selecția e anulată aici (cota 1). Verifică rezultatul real pe Superbet.
+        </p>
+      )}
       {t.stuck_reason && (
         <p className="mx-4 mb-1 rounded-lg bg-loss/15 px-2.5 py-1.5 text-[11px] font-medium text-loss">Nedecontat: {t.stuck_reason}</p>
       )}
@@ -261,7 +266,8 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
       <div className="slip-sum mx-3 mb-3 grid grid-cols-[1.2fr_1fr_1fr] overflow-hidden rounded-2xl">
         <div className="slip-odds px-3 py-2.5">
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-primary-foreground/75">Cotă</div>
-          <div className="big-num text-[30px] leading-none text-primary-foreground">{fo(t.total_odds)}</div>
+          <div className="big-num text-[30px] leading-none text-primary-foreground">{fo(settledOdds(t) ?? t.total_odds)}</div>
+          {settledOdds(t) != null && <div className="text-[10px] text-primary-foreground/75">recalculată · era <s>{fo(t.total_odds)}</s></div>}
           {t.repriced && t.total_odds_published ? <div className="text-[10px] text-primary-foreground/75">publicat {fo(t.total_odds_published)}</div> : null}
           {t.clv != null && <ClvChip clv={t.clv} />}
         </div>
@@ -400,7 +406,8 @@ export function HeroTicket({ t, eyebrow, stake }: { t: Ticket; eyebrow?: string;
       <div className="relative mx-4 mt-3 grid grid-cols-3 gap-2">
         <div className="slip-odds col-span-1 rounded-2xl px-3 py-2.5">
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-primary-foreground/75">Cotă</div>
-          <div className="big-num text-[30px] leading-none text-primary-foreground">{fo(t.total_odds)}</div>
+          <div className="big-num text-[30px] leading-none text-primary-foreground">{fo(settledOdds(t) ?? t.total_odds)}</div>
+          {settledOdds(t) != null && <div className="text-[10px] text-primary-foreground/75">recalculată · era <s>{fo(t.total_odds)}</s></div>}
         </div>
         <div className="rounded-2xl bg-[hsl(var(--elevated))] px-2.5 py-2.5">
           <div className="flex items-center text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Șansă<InfoTip text={HELP.prudent} label="Ce înseamnă șansa biletului?" /></div>
@@ -505,8 +512,8 @@ export function TicketRow({ t, title }: { t: Ticket; title?: string }) {
           {genAt(t) && <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">🕒 {genAt(t)}</span>}
         </span>
         <span className="flex shrink-0 flex-col items-end">
-          <span className="big-num text-[22px] leading-none">{fo(t.total_odds)}</span>
-          <span className="text-[10px] font-semibold text-muted-foreground">cotă</span>
+          <span className="big-num text-[22px] leading-none">{fo(settledOdds(t) ?? t.total_odds)}</span>
+          <span className="text-[10px] font-semibold text-muted-foreground">{settledOdds(t) != null ? <>cotă · era <s>{fo(t.total_odds)}</s></> : 'cotă'}</span>
         </span>
         <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
       </span>

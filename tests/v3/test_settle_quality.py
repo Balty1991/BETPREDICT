@@ -170,3 +170,18 @@ def test_archive_keeps_detail_price_and_fills_from_bulk_snapshot():
     assert c.execute("SELECT COUNT(*) FROM sb_offer_close").fetchone()[0] == len(rows)
     h = SB.archive_health(c, NOW)
     assert h["archived_finished"] == 2 and h["markets"]["Final"] == 2
+
+
+def test_half_lost_leg_pays_half_and_no_data_leg_is_voided_after_3_days():
+    # 10.12: Sub 3.75 la 4 goluri = jumătate pierdută → selecția valorează 0,5 (Superbet: 11,45 → 4,37), biletul tot câștigă
+    res = S.ticket_outcome([{"odds": 1.31, "result": "half_lost"}, {"odds": 3.0, "result": "won"}, {"odds": 3.0, "result": "won"}], 4.0, None)
+    assert res == ("won", 18.0)
+    c = _db()
+    _match(c, 1, "2026-11-14T15:00:00Z", "finished", 4, 3)   # terminat, dar fără cornere de la nicio sursă
+    _match(c, 2, "2026-11-18T15:00:00Z", "finished", 1, 0)   # sub 3 zile: încă așteptăm datele
+    _ticket(c, 7)
+    c.execute("INSERT INTO ticket_leg (ticket_id, match_id, market, selection, odds) VALUES (7, 1, 'bb', 'Peste 0.5 goluri; Peste 7.5 cornere|x', 1.5)")
+    c.execute("INSERT INTO ticket_leg (ticket_id, match_id, market, selection, odds) VALUES (7, 2, 'bb', 'Peste 0.5 goluri; Peste 7.5 cornere|x', 1.5)")
+    assert S.void_no_data_legs(c, NOW) == 1
+    assert [r[0] for r in c.execute("SELECT result FROM ticket_leg WHERE ticket_id=7 ORDER BY match_id")] == ["void", None]
+    assert json.loads(c.execute("SELECT notes FROM ticket WHERE id=7").fetchone()[0])["no_data"] == [1]

@@ -17,6 +17,7 @@ STALE_VOID_DAYS = 7
 # inițială (contează rezultatul); altfel selecția primește cota 1.00 (pe bilet multiplu). Anulat = cota 1.00 imediat.
 WAIT_STATUSES = {"postponed", "suspended", "interrupted", "delayed"}
 WAIT_HOURS = 48
+NO_DATA_HOURS = 72  # meci terminat, dar fără datele selecției (cornere, cartonașe) nici după 3 zile: selecția se anulează
 
 
 def wait_or_void(status: str, kickoff_utc: Optional[str], now: Optional[datetime] = None) -> Optional[str]:
@@ -395,6 +396,35 @@ def recheck_settled(conn: sqlite3.Connection, now: Optional[datetime] = None, da
     return out
 
 
+def void_no_data_legs(conn: sqlite3.Connection, now: Optional[datetime] = None) -> int:
+    """Selecțiile rămase nedecontate pe un meci terminat de peste ``NO_DATA_HOURS`` ore (de ex. cornerele nu au fost publicate
+    de nicio sursă): biletul nu mai stă blocat. Selecția trece pe anulat (cota 1), iar biletul păstrează meciul în ``no_data``
+    ca aplicația să spună de ce; rezultatul real se verifică pe Superbet."""
+    import json
+    from datetime import timedelta, timezone
+
+    now = now or datetime.now(timezone.utc)
+    limit = canon_utc((now - timedelta(hours=NO_DATA_HOURS)).isoformat())
+    rows = conn.execute(
+        """SELECT tl.rowid AS rid, tl.ticket_id, tl.match_id FROM ticket_leg tl JOIN ticket t ON t.id=tl.ticket_id
+           JOIN match m ON m.id=tl.match_id
+           WHERE tl.result IS NULL AND t.status='pending' AND m.status='finished' AND m.ft_home IS NOT NULL AND m.kickoff_utc < ?""",
+        (limit,)).fetchall()
+    for r in rows:
+        conn.execute("UPDATE ticket_leg SET result='void' WHERE rowid=?", (r["rid"],))
+        t = conn.execute("SELECT notes FROM ticket WHERE id=?", (r["ticket_id"],)).fetchone()
+        try:
+            notes = json.loads(t["notes"] or "{}") if t else {}
+        except (TypeError, ValueError):
+            notes = {}
+        nd = notes.get("no_data") or []
+        if r["match_id"] not in nd:
+            nd.append(r["match_id"])
+        notes["no_data"] = nd
+        conn.execute("UPDATE ticket SET notes=? WHERE id=?", (json.dumps(notes, ensure_ascii=False), r["ticket_id"]))
+    return len(rows)
+
+
 def settle_tickets(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, int]:
     stats = {"tickets": 0, "won": 0, "lost": 0, "void": 0, "partial": 0, "reclassified": 0}
     stamp = repo.now_iso()
@@ -431,6 +461,7 @@ def settle_tickets(conn: sqlite3.Connection, now: Optional[datetime] = None) -> 
             pass
         stats["reclassified"] = reclassify_settled(conn)
         stats["orphan_legs"] = settle_orphan_legs(conn, now)
+        stats["no_data_void"] = void_no_data_legs(conn, now)
         for k, v in recheck_settled(conn, now).items():
             stats[f"recheck_{k}"] = v
         for t in conn.execute("SELECT id, total_odds, stake, notes FROM ticket WHERE status='pending'").fetchall():

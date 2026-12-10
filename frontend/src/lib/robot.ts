@@ -544,20 +544,38 @@ export function settleLeg(leg: TicketLeg, res: MatchResult | undefined): { resul
   return { result: settleSelection(leg.market, leg.line, leg.selection, res.ft[0], res.ft[1]), score };
 }
 
-/** Bilet: pierdut la prima selecție pierdută; void → cota 1.00; câștigat doar când totul e decontat. */
+/** Bilet: pierdut la prima selecție pierdută; void → cota 1.00; jumătate pierdută → 0,5; câștigat doar când totul e decontat. */
+export function legFactor(result: string | null | undefined, odds: number): number | null {
+  return result === 'won' ? odds : result === 'lost' ? 0 : result === 'void' ? 1 : result === 'half_won' ? (1 + odds) / 2 : result === 'half_lost' ? 0.5 : null;
+}
+
+/** Cota reală a unui bilet decontat cu selecții anulate sau pe jumătate (cum o recalculează Superbet); null dacă nu e cazul. */
+export function settledOdds(t: Pick<Ticket, 'legs'>): number | null {
+  if (!t.legs.length || !t.legs.some((l) => l.result === 'void' || l.result === 'half_won' || l.result === 'half_lost')) return null;
+  let m = 1;
+  for (const l of t.legs) {
+    const f = legFactor(l.result, l.odds);
+    if (f == null || f === 0) return null;
+    m *= f;
+  }
+  return Math.round(m * 100) / 100;
+}
+
 export function settleTicket(t: Ticket, results: Map<number, MatchResult>): Ticket {
   let lost = false, pending = false, settled = 0, eff = 1, allVoid = true;
   const legs = t.legs.map((l) => {
     const { result, score } = l.result ? { result: l.result, score: l.score ?? null } : settleLeg(l, results.get(l.match_id));
     if (result) settled++;
-    if (result === 'lost' || result === 'half_lost') lost = true;
+    if (result === 'lost') lost = true;
     if (!result) pending = true;
     if (result === 'won') { eff *= l.odds; allVoid = false; }
     else if (result === 'half_won') { eff *= (1 + l.odds) / 2; allVoid = false; }
+    // linie asiatică pe jumătate pierdută: jumătate din miză merge mai departe la cota 1 (ca la Superbet: selecția valorează 0,5)
+    else if (result === 'half_lost') { eff *= 0.5; allVoid = false; }
     else if (result !== 'void') allVoid = false;
     return { ...l, result, score };
   });
-  const status: TicketStatus = lost ? 'lost' : pending ? 'pending' : allVoid ? 'void' : 'won';
+  const status: TicketStatus = lost ? 'lost' : pending ? 'pending' : allVoid ? 'void' : eff > 1.0001 ? 'won' : eff > 0.9999 ? 'void' : 'partial';
   return { ...t, legs, status, settled_legs: settled, legs_count: legs.length, effective_odds: lost ? 0 : Math.round(eff * 100) / 100 };
 }
 
