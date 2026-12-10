@@ -763,12 +763,21 @@ function GeneratorBody({ date }: { date: string }) {
   }, [quick, days.loading, r]); // eslint-disable-line react-hooks/exhaustive-deps -- run() citește regulile tocmai aplicate
   return (
     <div className="gen space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="gquick" role="group" aria-label="Generează la cota asta">
+      <div className="mk-quick">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-[11px] font-extrabold uppercase tracking-wider">⚡ Generare rapidă</span>
+          <span className="text-[10px] text-muted-foreground">cu piețele alese</span>
+        </div>
+        <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Generează la cota asta">
           {[100, 1000, 5000, 10000].map((v) => (
-            <button key={v} type="button" disabled={days.loading || !groups.size} onClick={() => spot(v)}>{v >= 1000 ? `${v / 1000}k` : v}</button>
+            <button key={v} type="button" className="mk-quick-btn press" disabled={days.loading || !groups.size} onClick={() => spot(v)}>
+              <span className="num text-[17px] font-black leading-none">{v >= 1000 ? `${v / 1000}k` : v}</span><span className="text-[9px] font-bold opacity-75">cotă</span>
+            </button>
           ))}
         </div>
+      </div>
+      <div className="flex items-center justify-end gap-2 px-0.5">
+        <span className="mr-auto text-[11px] font-bold text-muted-foreground">💾 Regulile mele: salvezi setările și le reiei cu un tap</span>
         {Object.keys(presets).length > 0 && (
           <select aria-label="Regulile mele" className="input h-9 min-h-0 w-auto py-0 text-xs" value="" onChange={(e) => { const n = e.target.value; if (!n) return; const pv = presets[n].variants; set({ ...presets[n], groups: normGroups(presets[n].groups), variants: pv === 2 || pv === 3 ? pv : 1, minP: r.minP }); }}>
             <option value="">Regulile mele…</option>{Object.keys(presets).map((n) => <option key={n} value={n}>{n}</option>)}
@@ -832,46 +841,9 @@ function GeneratorBody({ date }: { date: string }) {
       </GenCard>
 
       <GenCard n={3} tone="glow-3" icon={<Layers className="h-5 w-5" />} title="Piețe" summary={`${chosen.length} piețe${r.tag ? ' · ' + (PATTERNS.find((x) => x.r.tag === r.tag)?.label ?? '') : ''}`}>
-        <div className="ghot">
-          {hotOpts.map((o) => (
-            <button key={o.id} type="button" aria-pressed={groups.has(o.id)} onClick={() => toggle(o.id)}
-              className={`ghot-chip ${groups.has(o.id) ? 'on' : ''} ${o.id === 'g05c75' ? 'measured' : ''}`}>
-              {o.id === 'g05c75' && <span className="ghot-tag">măsurat</span>}
-              {o.label}
-            </button>
-          ))}
-        </div>
+        <MarketPicker groups={groups} toggle={toggle} clear={() => set({ groups: [] })} setMany={(ids, on) => set({ groups: on ? [...new Set([...r.groups, ...ids])] : r.groups.filter((g) => !ids.includes(g)) })}
+          hot={hotOpts} mq={mq} setMq={setMq} />
         {groups.has('g05c75') && <RecentMeasured recent={recent} />}
-        <div className="flex flex-wrap gap-1.5">
-          <button type="button" className="ml-auto text-xs font-semibold text-muted-foreground" onClick={() => set({ groups: [] })}>Golește</button>
-        </div>
-        <input className="input h-9 min-h-0 text-sm" placeholder="Caută piață…" value={mq} onChange={(e) => setMq(e.target.value)} />
-        <div className="space-y-1.5">
-          {SECTIONS.map((sec) => {
-            const opts = sec.opts.filter((o) => !mq.trim() || o.label.toLowerCase().includes(mq.trim().toLowerCase()));
-            if (!opts.length) return null;
-            const nOn = sec.opts.filter((o) => groups.has(o.id)).length;
-            const all = nOn === sec.opts.length;
-            return (
-              <details key={sec.title} className="gen-sec group px-3" open={!!mq.trim()}>
-                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold">
-                  <span className="flex-1">{sec.title}</span>
-                  <span className={`num rounded-full px-2 text-[11px] font-bold ${nOn ? 'bg-[hsl(var(--acc)/0.18)] text-[hsl(var(--acc))]' : 'text-muted-foreground'}`}>{nOn}/{sec.opts.length}</span>
-                  <span className="text-xs text-muted-foreground transition-transform group-open:rotate-180">▾</span>
-                </summary>
-                <div className="pb-3">
-                  <button type="button" className="mb-1.5 text-xs font-semibold text-primary" onClick={() => set({ groups: all ? r.groups.filter((g) => !sec.opts.some((o) => o.id === g)) : [...new Set([...r.groups, ...sec.opts.map((o) => o.id)])] })}>{all ? 'Niciuna' : 'Toate'}</button>
-                  <div className="flex flex-wrap gap-1.5">
-                    {opts.map((o) => (
-                      <button key={o.id} type="button" aria-pressed={groups.has(o.id)} onClick={() => toggle(o.id)}
-                        className={`gen-opt press ${groups.has(o.id) ? 'gen-opt-on' : ''}`}>{groups.has(o.id) && <span aria-hidden>✓ </span>}{o.label}</button>
-                    ))}
-                  </div>
-                </div>
-              </details>
-            );
-          })}
-        </div>
         {wantStil && !gen && <p className="text-[11px] text-muted-foreground">Se încarcă oferta Superbet…</p>}
       </GenCard>
 
@@ -1037,6 +1009,73 @@ function DualRange({ label, min, max, step, lo, hi, fmt, onChange }: { label: st
         <input type="range" aria-label={`${label}: minim`} min={min} max={max} step={step} value={lo} onChange={(e) => onChange(Math.min(Number(e.target.value), hi), hi)} />
         <input type="range" aria-label={`${label}: maxim`} min={min} max={max} step={step} value={hi} onChange={(e) => onChange(lo, Math.max(Number(e.target.value), lo))} />
       </div>
+    </div>
+  );
+}
+
+/** Pasul „Piețe”: cele alese sus (se scot cu ×), căutare, categoriile pe file orizontale și piețele categoriei pe plăci. */
+function MarketPicker({ groups, toggle, clear, setMany, hot, mq, setMq }: { groups: Set<string>; toggle: (id: string) => void; clear: () => void;
+  setMany: (ids: string[], on: boolean) => void; hot: Opt[]; mq: string; setMq: (v: string) => void }) {
+  const cats = useMemo(() => [{ title: '🔥 Populare', opts: hot }, ...SECTIONS], [hot]);
+  const [cat, setCat] = useState(cats[0].title);
+  const q = mq.trim().toLowerCase();
+  const chosen = OPTS.filter((o) => groups.has(o.id));
+  const shown = q
+    ? cats.slice(1).map((c) => ({ title: c.title, opts: c.opts.filter((o) => o.label.toLowerCase().includes(q)) })).filter((c) => c.opts.length)
+    : cats.filter((c) => c.title === cat);
+  const Tile = ({ o }: { o: Opt }) => {
+    const on = groups.has(o.id);
+    return (
+      <button type="button" aria-pressed={on} onClick={() => toggle(o.id)} className={`mk-tile press ${on ? 'mk-tile-on' : ''}`}>
+        <span className="min-w-0 flex-1 text-left leading-snug">{o.id === 'g05c75' && <span className="mk-tag">măsurat</span>}{o.label}</span>
+        <span className={`mk-check ${on ? 'on' : ''}`} aria-hidden>{on ? '✓' : '+'}</span>
+      </button>
+    );
+  };
+  return (
+    <div className="space-y-3">
+      <div className="mk-tray">
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Alese · <b className="num text-[hsl(var(--acc))]">{chosen.length}</b></span>
+          {chosen.length > 0 && <button type="button" className="text-[11px] font-bold text-muted-foreground" onClick={clear}>Golește</button>}
+        </div>
+        {chosen.length ? (
+          <div className="flex flex-wrap gap-1.5">
+            {chosen.map((o) => (
+              <button key={o.id} type="button" onClick={() => toggle(o.id)} className="mk-chosen press" aria-label={`Scoate ${o.label}`}>{o.label}<span aria-hidden className="opacity-80">×</span></button>
+            ))}
+          </div>
+        ) : <p className="text-[11px] text-muted-foreground">Nicio piață aleasă. Atinge plăcile de mai jos.</p>}
+      </div>
+      <div className="relative">
+        <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden>⌕</span>
+        <input className="input h-11 min-h-0 rounded-2xl pl-9 text-sm" placeholder="Caută piață (ex: sub 3.5, GG, cornere)…" value={mq} onChange={(e) => setMq(e.target.value)} />
+      </div>
+      {!q && (
+        <div className="mk-rail" role="tablist" aria-label="Categorii de piețe">
+          {cats.map((c) => {
+            const n = c.opts.filter((o) => groups.has(o.id)).length;
+            return (
+              <button key={c.title} type="button" role="tab" aria-selected={cat === c.title} onClick={() => setCat(c.title)} className={`mk-cat press ${cat === c.title ? 'mk-cat-on' : ''}`}>
+                {c.title}{n > 0 && <span className="mk-cat-n num">{n}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {shown.map((c) => {
+        const all = c.opts.length > 0 && c.opts.every((o) => groups.has(o.id));
+        return (
+          <div key={c.title} className="space-y-2">
+            <div className="flex items-center justify-between px-0.5">
+              <span className="text-[12px] font-extrabold">{c.title} <span className="num font-semibold text-muted-foreground">· {c.opts.length}</span></span>
+              <button type="button" className="text-[11px] font-bold text-[hsl(var(--acc))]" onClick={() => setMany(c.opts.map((o) => o.id), !all)}>{all ? 'Niciuna' : 'Toate'}</button>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">{c.opts.map((o) => <Tile key={o.id} o={o} />)}</div>
+          </div>
+        );
+      })}
+      {q && !shown.length && <p className="text-[12px] text-muted-foreground">Nicio piață cu „{mq}”.</p>}
     </div>
   );
 }
