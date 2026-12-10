@@ -151,7 +151,9 @@ def _take(pool: List[Dict[str, Any]], uses: Dict[int, int], made: List[List[Dict
           n: int, use_cap: int, share: int, rng: random.Random) -> Optional[List[Dict[str, Any]]]:
     order = pool[:]
     rng.shuffle(order)
-    order.sort(key=lambda c: (uses.get(c["match_id"], 0), c["kickoff"]))
+    # 10.12: „0.5 goluri + 6.5 cornere” doar după ce se termină meciurile cu 7.5: pe biletele de cornere −16% (368 selecții),
+    # în arhiva Superbet −7.7% (227), față de 7.5: −4.7% (2.890) și −6.7% (314)
+    order.sort(key=lambda c: (c.get("tier", 0), uses.get(c["match_id"], 0), c["kickoff"]))
     take: List[Dict[str, Any]] = []
     for c in order:
         if uses.get(c["match_id"], 0) >= use_cap:
@@ -171,7 +173,7 @@ def _take_to(pool: List[Dict[str, Any]], uses: Dict[int, int], made: List[List[D
     """Selecții pe meciuri nefolosite până se strânge cota țintă (cel mult SHORT_LEGS[1] meciuri)."""
     order = [c for c in pool if not uses.get(c["match_id"])]
     rng.shuffle(order)
-    order.sort(key=lambda c: c["kickoff"])
+    order.sort(key=lambda c: (c.get("tier", 0), c["kickoff"]))
     take: List[Dict[str, Any]] = []
     for c in order:
         if any(x["match_id"] == c["match_id"] for x in take) or _prod(take) * c["odds"] > target * 2:
@@ -337,7 +339,7 @@ def _build_to(pool: List[Dict[str, Any]], target: float, rng_legs: Tuple[int, in
     """Selecții până la ținta biletului: întâi meciurile nefolosite, cele cu șansa cea mai mare (cu puțin noroc la ordine)."""
     order = pool[:]
     rng.shuffle(order)
-    order.sort(key=lambda c: (uses.get(c["match_id"], 0), -round(((c["p"] or 0) + (PREF_2ND if c.get("pref") else 0.0)) * 20), not c.get("pref")))
+    order.sort(key=lambda c: (uses.get(c["match_id"], 0), c.get("tier", 0), -round(((c["p"] or 0) + (PREF_2ND if c.get("pref") else 0.0)) * 20), not c.get("pref")))
     maxo = max((c["odds"] for c in pool), default=1.0)
     take: List[Dict[str, Any]] = []
     total = 1.0

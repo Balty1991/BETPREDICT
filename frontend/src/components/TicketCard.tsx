@@ -234,6 +234,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
               {l.reasons?.[0] ? <div className="mt-0.5 text-[11px] leading-snug text-foreground/80">{l.reasons.slice(0, 2).join(' · ')}</div> : null}
               {l.unavailable && <div className="mt-0.5 text-[11px] font-bold text-loss">Nu se mai poate pune pe Superbet acum</div>}
               {!l.unavailable && l.odds_now ? <div className="mt-0.5 text-[11px] font-bold text-warn">Cota pe Superbet acum: {fo(l.odds_now)}</div> : null}
+              {!l.result && l.super_cota ? <div className="mt-0.5 text-[11px] font-bold text-win">Joacă-l ca Super Cotă: {fo(l.super_cota)} în loc de {fo(l.odds)}</div> : null}
               <div className={cn('mt-0.5 flex-wrap items-center gap-x-3', details ? 'flex' : 'hidden')}>
                 {(l.superbet_url || l.sb_event_id) && <SuperbetLink url={legWebUrl(l)} eventId={l.sb_event_id} bets={legRefs(l)} className="inline-flex min-h-8 items-center gap-1 text-[11px] font-semibold text-primary" />}
                 {!l.result && t.status === 'pending' && (!l.kickoff_utc || Date.parse(l.kickoff_utc) > now) && (() => {

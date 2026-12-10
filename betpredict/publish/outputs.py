@@ -6,7 +6,7 @@ import json
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from betpredict import __version__
 from betpredict.builder.tickets import VARIANTS
@@ -105,6 +105,18 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
             sb = repo.latest_odds(conn, sorted({l["match_id"] for l in legs if l["match_id"] and not l["result"]}), source="superbet")
         except sqlite3.Error:
             sb = {}
+    # Super Cota pe același rezultat 1X2: plătește în medie cu ~4% mai mult decât „Final” (591 decontate, 13.11–10.12:
+    # ROI +0.6% față de −3.5%). Doar un semn pe card: biletul și cota lui rămân cum au fost publicate.
+    sc: Dict[Tuple[int, str], float] = {}
+    if pending:
+        ids = sorted({l["match_id"] for l in legs if l["match_id"] and not l["result"] and (l["market"] or "").startswith("1x2")})
+        if ids:
+            try:
+                for mid, name, price in conn.execute(
+                        f"SELECT match_id, name, price FROM sb_boost WHERE kind='super_cota' AND match_id IN ({','.join('?' * len(ids))})", ids):
+                    sc[(mid, {"SC-1": "HOME", "SC-X": "DRAW", "SC-2": "AWAY"}.get(name, ""))] = float(price)
+            except sqlite3.Error:
+                sc = {}
     play_total = 1.0
     repriced = False
     for l in legs:
@@ -131,6 +143,8 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
             "odds_source": src_play, "bookmaker": BOOKMAKER_LABEL.get(src_play or "bsd_consensus") if o_play else None,
             "closing_odds": l["closing_odds"],
             "score": f"{l['ft_home']}-{l['ft_away']}" if l["ft_home"] is not None else None,
+            **({"super_cota": sc[(l["match_id"], l["selection"])]} if not res and market == "1x2"
+               and sc.get((l["match_id"], l["selection"]), 0) > (o_play or 0) + 0.005 else {}),
         })
     notes = {}
     try:

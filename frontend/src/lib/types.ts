@@ -145,6 +145,8 @@ export interface TicketLeg {
   odds_source?: string | null;
   bookmaker?: string | null;
   closing_odds?: number | null;
+  /** Super Cota Superbet pe același rezultat, când plătește mai mult decât cota selecției */
+  super_cota?: number | null;
   /** Absenți de scurtă durată (API-Football): gazde / oaspeți. */
   absences?: { home: number; away: number } | null;
   /** Selecția nu mai e în oferta Superbet (blocată sau scoasă). */

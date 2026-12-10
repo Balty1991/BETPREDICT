@@ -64,6 +64,9 @@ CUP_CAP = {"short": 1, "long": 3}
 SECOND_DIV = frozenset({12, 34, 38, 88, 89, 94, 97, 100, 106, 107, 108})
 CORNER_2ND_BONUS = 0.05
 SHORT_MAX_ODDS = 1.65  # biletul de ~10: 6–9 selecții mici (structurile scurte cu selecții de 1.6–2.1 au ieșit cel mai prost)
+# 10.12: „Prima repriză sub 1.5” sub cota 1.50 pierde la Superbet (închideri 13.11–10.12: 1.30–1.49 −6.6%, 882 meciuri;
+# 1.50+ −0.1%, 865); pe biletul de ~10 intră doar de la 1.50
+H1U15_MIN_ODDS = 1.50
 SHORT_EXCLUDE = {"YES", "OVER"}  # GG: 36% intrate față de 54% așteptat pe biletele de ~10; Peste 1.5: −11% pe Superbet (30 de zile)
 # Biletul de ~10 se face întâi din piețele „de nivel A”, apoi, dacă nu ajung, din restul (23.11):
 # favoriții 1.10–1.60 sunt aproape de prețul corect în arhivă (7 sezoane din 7: bilete de ~10 din favoriți 9.6% câștigate
@@ -747,7 +750,8 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
     # fără meciurile de noapte (00–10 ora României): biletul zilei se joacă ziua, nu se pierde cât dormi
     from_utc = canon_utc((datetime.fromisoformat(day_start.replace("Z", "+00:00")) + timedelta(hours=SHORT_FROM_HOUR_RO)).isoformat())
     cands_by = {"short": candidates([c for c in pool if getattr(c, "grade", None) != LEAGUE_GRADE and (c.kickoff_utc or "") >= from_utc
-                                     and c.odds <= SHORT_MAX_ODDS and (c.market != "bb" or not is_intl(c)) and c.selection not in SHORT_EXCLUDE],
+                                     and c.odds <= SHORT_MAX_ODDS and (c.market != "bb" or not is_intl(c)) and c.selection not in SHORT_EXCLUDE
+                                     and not (c.selection == "H1U15" and c.odds < H1U15_MIN_ODDS)],
                                     now, until_utc=day_end, per_match=False),
                 "long": candidates([c for c in pool if LONG_MIN_ODDS <= c.odds <= LONG_MAX_ODDS and day_hours_ok(c)
                                     and c.selection not in LONG_EXCLUDE
