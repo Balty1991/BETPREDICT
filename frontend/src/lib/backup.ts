@@ -117,13 +117,13 @@ export async function restoreSnapshot(day: string) {
 }
 
 function fingerprint(json: string): string {
-  // Amprentă ieftină, pe eșantion: scopul e doar „s-a schimbat ceva?”, nu unicitate criptografică.
-  // Varianta veche serializa toată starea încă o dată și o parcurgea caracter cu caracter —
-  // pe o stare mare bloca firul principal exact când utilizatorul naviga.
+  // O singură serializare (făcută la salvare), apoi FNV pe tot șirul: ~ms chiar la 1–2 MB. Pe eșantion nu merge:
+  // o miză 5 → 6 sau un rezultat schimbat pot cădea între caracterele luate și copia n-ar mai fi actualizată.
+  // Sărim antetul (created_at se schimbă la fiecare apel): de la „device” încolo e doar conținutul.
+  const from = Math.max(0, json.indexOf('"device"'));
   let h = 2166136261;
-  const step = Math.max(1, Math.floor(json.length / 4096));
-  for (let i = 0; i < json.length; i += step) { h ^= json.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return `${json.length}:${(h >>> 0).toString(36)}`;
+  for (let i = from; i < json.length; i++) { h ^= json.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return `${json.length - from}:${(h >>> 0).toString(36)}`;
 }
 
 export interface AutoStatus { enabled: boolean; lastAuto: number; lastFile: number; nativePath: string | null; error: string | null }
