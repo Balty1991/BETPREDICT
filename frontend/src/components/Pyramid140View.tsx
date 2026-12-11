@@ -349,7 +349,12 @@ export default function Pyramid140View({ track = '1.40' }: { track?: Track }) {
   const main = d.today?.status === 'pick' ? d.today.main : null;
   const paper = (d.rules as { paper?: boolean } | undefined)?.paper === true;
   // Soldul tău urmează seria Robotului proporțional cu miza personală; starea de hârtie nu modifică miza Robotului.
-  const myStart = myStartRaw;
+  const publishedFrac = (d.rules as { stake_fraction?: number } | undefined)?.stake_fraction;
+  const ruleOdds = Number((d.rules as { target_odds?: number } | undefined)?.target_odds ?? 0);
+  const stakeFrac = publishedFrac != null && publishedFrac > 0 ? Math.min(1, publishedFrac) : (track === '1.20' && ruleOdds >= 1.8 ? 0.5 : 1);
+  // 11.12: câmpul se numește „Miza mea de start” și înseamnă exact miza pasului 1. La piramidele cu jumătate de bancă
+  // banca de start e deci dublul ei (miză 10 lei → bancă 20, pui 10); înainte câmpul era banca și se punea doar 5.
+  const myStart = stakeFrac < 1 ? myStartRaw / stakeFrac : myStartRaw;
   const run = d.run;
   const restart = !run || run.status === 'lost' || run.status === 'completed';
   // treapta biletului de azi (aceeași ca în „Ce faci azi”); fără bilet azi: următoarea treaptă a seriei
@@ -401,9 +406,6 @@ export default function Pyramid140View({ track = '1.40' }: { track?: Track }) {
     || main?.total_odds
     || Number((d.rules as { target_odds?: number } | undefined)?.target_odds)
     || 1.4;
-  const publishedFrac = (d.rules as { stake_fraction?: number } | undefined)?.stake_fraction;
-  const ruleOdds = Number((d.rules as { target_odds?: number } | undefined)?.target_odds ?? 0);
-  const stakeFrac = publishedFrac != null && publishedFrac > 0 ? Math.min(1, publishedFrac) : (track === '1.20' && ruleOdds >= 1.8 ? 0.5 : 1);
   const grow = 1 + stakeFrac * ((main?.total_odds ?? avgOdds) - 1);
   const money = (k: number) => (k < shownStep ? null : mine * Math.pow(grow, k - shownStep + 1));
   const stepChance = main?.p_ticket
@@ -479,7 +481,7 @@ export default function Pyramid140View({ track = '1.40' }: { track?: Track }) {
         </div>
         <StartField value={myStartRaw} onChange={setMyStart} />
         <p className="mt-1 text-center text-[11px] text-muted-foreground">{paper ? 'Pistă experimentală: suma este pentru simularea ta personală și nu schimbă miza regulii Robotului. ' : ''}{stakeFrac < 1
-          ? `Banca ta e ${leiRo(mine)}. Azi pui jumătate, ${leiRo(mine * stakeFrac)}. Cealaltă jumătate rămâne, deci o pierdere nu șterge seria.`
+          ? `Miza ta de start e ${leiRo(myStartRaw)}, deci banca de start e ${leiRo(myStart)}. Acum banca ta e ${leiRo(mine)}; azi pui jumătate, ${leiRo(mine * stakeFrac)}. Cealaltă jumătate rămâne, deci o pierdere nu șterge seria.`
           : `Miza ta de start pentru această pistă este ${leiRo(myStart)}; la treapta ${step} ai ${leiRo(mine)}${step > 1 ? ` (start ${leiRo(myStart)} × ${(bank / ref).toFixed(2)}${withdrawn > 0 ? ', minus ce ai retras' : ''})` : ''}. După o pierdere reiei cu miza de start.`} Piramida are {nSteps} trepte{nSteps > 10 ? ' (glisează treptele de sus ca să le vezi pe toate)' : ''}.</p>
         {!restart && run?.id != null && step > 1 && mine > 0 && <WithdrawField max={mine} onWithdraw={(v) => setMyWd([...myWd.filter((w) => w.run === run.id), { run: run.id!, bank, amount: v, date: d.date }])} />}
         {withdrawn > 0 && <p className="mt-1 text-center text-[11px] text-win">Ai retras {leiRo(withdrawn)} din seria asta{mine > 0 ? `; pe treapta ${step} rămân în joc ${leiRo(mine)}` : ' — ai retras tot, seria ta s-a încheiat'}. <button type="button" className="font-semibold text-primary" onClick={() => setMyWd(myWd.filter((w) => w.run !== run?.id))}>Șterge retragerile</button></p>}
