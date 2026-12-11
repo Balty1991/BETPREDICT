@@ -29,7 +29,7 @@ type BankrollDoc = {
 const ax = { fontSize: 11, fill: 'hsl(var(--muted-foreground))' };
 const WIN = '#2ee6a6';
 const LOSS = '#ff5c7a';
-const LABEL: Record<string, string> = { s10: 'Cotă ~10', long: 'Bilete lungi', pyr2: 'Piramidă cotă 2' };
+const LABEL: Record<string, string> = { s10: 'Cotă ~10', long: 'Bilete lungi', pyr2: 'Piramidă 1,45' };
 
 const p100 = (x: number | null | undefined, d = 0) => (x == null ? '—' : `${(x * 100).toFixed(d).replace('.', ',')}%`);
 const sgn = (x: number | null | undefined, d = 0, suf = '%', mul = 100) => (x == null ? '—' : `${x * mul >= 0 ? '+' : '−'}${Math.abs(x * mul).toFixed(d).replace('.', ',')}${suf}`);

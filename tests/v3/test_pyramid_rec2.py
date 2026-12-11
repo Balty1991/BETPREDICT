@@ -145,3 +145,25 @@ def test_cheap_legs_first_favourites_beat_h2_interval():
     _offer(c2, 2, H2, "1-3", 1.40)
     res2 = pick_rec_2(c2, NOW, RULES_CORNER2, DAY)
     assert res2["status"] == "pick" and {x.match_id for x in res2["main"][0]} == {1, 2}
+
+
+def test_145_single_or_two_small_legs():
+    """11.12: pista trece pe ~1,45: o selecție de 1,38–1,55 sau 2 de 1,15–1,25 din ligi diferite."""
+    from betpredict.builder.pyramid import RULES_145
+
+    c = _db()
+    _match(c, 1, "2026-11-20T15:00:00Z", 1)
+    _match(c, 2, "2026-11-20T17:30:00Z", 2)
+    _offer(c, 1, H2, "1-3", 1.38)
+    _offer(c, 2, H2, "1-3", 1.40)
+    res = pick_rec_2(c, NOW, RULES_145, DAY)
+    if res["status"] == "pick":
+        legs, p = res["main"]
+        odds = 1.0
+        for x in legs:
+            odds *= x.odds
+        assert 1.38 <= odds <= 1.56 and len(legs) in (1, 2)
+        assert p >= 0.58 and "pașii 3, 6 și 9" in res["reason"]
+    else:
+        assert res["status"] == "no_bet" and "seria nu se rupe" in res["reason"]
+    assert RULES_145["withdraw_steps"] == [3, 6, 9] and RULES_145["target_odds"] == 1.45

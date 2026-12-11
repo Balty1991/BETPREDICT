@@ -254,7 +254,7 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         "id": t["id"], "kind": t["kind"], "variant": t["variant"],
         "variant_label": VARIANTS.get(t["variant"], {"principal": "Principal", "alternativa": "Alternativă", "multi_zi": "Multi-zi",
                                                      # piramidele: numele, nu codul intern (apare și în notificările din aplicația Android)
-                                                     "p120": "Piramida cotă 2", "p120_alt": "Piramida cotă 2",
+                                                     "p120": "Piramida 1,45", "p120_alt": "Piramida 1,45",
                                                      "psa": "Piramida SuperAvantaj", "psa_alt": "Piramida SuperAvantaj"}.get(t["variant"], t["variant"])),
         "created_by": t["created_by"], "date": t["day"], "created_at": t["created_at"],
         "generated_label": _generated_label(t["created_at"]), "is_new": False,
@@ -366,7 +366,7 @@ def ticket_bucket(kind: Optional[str], variant: Optional[str], notes: Optional[D
     kind = kind or ""
     if kind == "pyramid":
         v = variant or ""
-        return ("Piramidă Cote mărite" if v.startswith("pboost") else "Piramidă cotă 2" if v.startswith("p120") else "Piramidă 1.60" if v.startswith("p160") else "Piramidă 1.40" if v.startswith("p140") else "Piramidă Ligi mici" if v.startswith("pmici") else "Piramidă Mix 1.40" if v.startswith("pmix140") else "Piramidă Mix 2.5×5" if v.startswith("pmix25") else "Piramidă 1.50–1.70" if v.startswith("pgoal130") else "Piramidă 100+" if v.startswith("pr100") else "Piramidă ~5" if v.startswith("pr5")
+        return ("Piramidă Cote mărite" if v.startswith("pboost") else "Piramidă 1,45" if v.startswith("p120") else "Piramidă 1.60" if v.startswith("p160") else "Piramidă 1.40" if v.startswith("p140") else "Piramidă Ligi mici" if v.startswith("pmici") else "Piramidă Mix 1.40" if v.startswith("pmix140") else "Piramidă Mix 2.5×5" if v.startswith("pmix25") else "Piramidă 1.50–1.70" if v.startswith("pgoal130") else "Piramidă 100+" if v.startswith("pr100") else "Piramidă ~5" if v.startswith("pr5")
             else "Piramidă ~10" if v.startswith("pr10") else "Piramidă")
     if kind == "acca_10000" or (variant or "") == "t10000":
         return "Lung 10.000+ · experimental"
@@ -608,13 +608,13 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
 
 def publish_pyramid(conn: sqlite3.Connection, out_root: Path, today: date) -> None:
     """Publică separat Streak 1.20 și Value 2.00, cu bănci/istorice independente."""
-    from betpredict.builder.pyramid import KEY_120, KEY_VALUE_200, RULES, RULES_CORNER2, RULES_VALUE_200, ensure_track_tables
+    from betpredict.builder.pyramid import KEY_120, KEY_VALUE_200, RULES, RULES_145, RULES_VALUE_200, ensure_track_tables
 
     ensure_track_tables(conn, "pyramid120")
     ensure_track_tables(conn, "pyramidvalue200")
     _publish_pyramid_track(conn, out_root, today, KEY_VALUE_200, "pyramidvalue200_run", "pyramidvalue200_step", RULES_VALUE_200,
                            "state.json", "pyramid.json", "2.00")
-    _publish_pyramid_track(conn, out_root, today, KEY_120, "pyramid120_run", "pyramid120_step", RULES_CORNER2,
+    _publish_pyramid_track(conn, out_root, today, KEY_120, "pyramid120_run", "pyramid120_step", RULES_145,
                            "state_120.json", "pyramid_120.json", "1.20")
     try:  # Piramida SuperAvantaj
         from betpredict.builder.pyramid import KEY_SA, RULES_SA
@@ -824,7 +824,7 @@ def publish_stats(conn: sqlite3.Connection, out_root: Path) -> None:
         publish_settled_csv(conn, out_root)
     except Exception:  # noqa: BLE001
         pass
-    try:  # bancă și performanță: ~10, bilete lungi, piramida cotă 2 + simulator
+    try:  # bancă și performanță: ~10, bilete lungi, piramida 1,45 + simulator
         from betpredict.publish.bankroll import publish_bankroll
 
         publish_bankroll(conn, out_root)

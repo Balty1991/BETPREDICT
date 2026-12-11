@@ -390,6 +390,18 @@ RULES_CORNER2: Dict[str, Any] = {
 }
 KEY_120 = "pyramid120.day."
 
+# 11.12.2026 (cerut): pista „cotă 2” trece pe ~1,45 pe pas. La cota ~1,90 un pas iese cam o dată din două, deci 3 pași la rând
+# ies în ~12% din serii; pe cota 2 seria a ajuns de 15 ori la cel mult 2 pași (11 din 26 pași câștigați). La ~1,45 cu selecțiile
+# sigure (piramida SuperAvantaj, ~1,39: 11 din 14) seriile merg mai departe: la 70% pe pas, 3 la rând ~34%, 5 la rând ~17%.
+# 1 selecție de 1,38–1,55 sau 2 de 1,15–1,25 (produs 1,32–1,56), din ligi diferite; cea mai mare șansă.
+# Retragerea: jumătate din bancă la pașii 3, 6 și 9 (ca la SuperAvantaj). Calibrarea se judecă doar pe biletele noi.
+RULES_145: Dict[str, Any] = {
+    **RULES_CORNER2, "target_odds": 1.45, "band": [1.38, 1.56], "max_legs": 2, "min_leg_p": 0.6, "min_p": 0.58,
+    "leg_odds": [1.15, 1.55], "rec_legs": [[1, [1.38, 1.55]], [2, [1.15, 1.25]]],
+    "withdraw_steps": [3, 6, 9], "withdraw_pct": 0.5, "suggest_at": 6, "calib_since": "2026-12-12",
+    "label": "Piramida 1,45",
+}
+
 # Value 2.00: pornește cu piețele principale din ligi non-top (regula testată), apoi
 # extinde controlat la toate ligile dacă oferta zilei nu permite un bilet eligibil.
 # Folosește numai predicțiile standard cu cote reale; piețele experimentale rămân paper.
@@ -888,7 +900,7 @@ def calibration_pause(conn: sqlite3.Connection, rules: Dict[str, Any], day: date
         rows = conn.execute(
             """SELECT status, p_ticket FROM ticket WHERE kind='pyramid' AND variant=? AND status IN ('won','lost')
                AND day>=? AND day<? AND p_ticket IS NOT NULL ORDER BY day DESC, id DESC LIMIT ?""",
-            (rules.get("variant") or "p120", CORNER2_SINCE, day.isoformat(), n)).fetchall()
+            (rules.get("variant") or "p120", rules.get("calib_since") or CORNER2_SINCE, day.isoformat(), n)).fetchall()
     except sqlite3.Error:
         return None
     if len(rows) < n:
@@ -897,7 +909,7 @@ def calibration_pause(conn: sqlite3.Connection, rules: Dict[str, Any], day: date
     p_mean = sum(float(r[1]) for r in rows) / n
     _lo, hi = wilson(won, n)
     if hi is not None and hi < p_mean:
-        return (f"Pauză azi: din ultimele {n} bilete de cotă 2 au intrat doar {won}, iar șansa estimată era ~{_ro_pct(p_mean)}. "
+        return (f"Pauză azi: din ultimele {n} bilete ale piramidei au intrat doar {won}, iar șansa estimată era ~{_ro_pct(p_mean)}. "
                 "Diferența e prea mare ca să fie doar ghinion: verificăm piețele înainte de un nou pas. Banca rămâne pe loc.")
     return None
 
@@ -921,7 +933,8 @@ def pick_rec_2(conn: sqlite3.Connection, now: Optional[datetime], rules: Dict[st
     except sqlite3.Error:
         played = set()
     weak = weak_club_markets(conn, now, rules)
-    by_n: Dict[int, Dict[Tuple[int, str, str], Cand]] = {2: {}, 3: {}}
+    spec = [(int(n), (float(r[0]), float(r[1]))) for n, r in (rules.get("rec_legs") or [[2, REC2_LEG], [3, REC3_LEG]])]
+    by_n: Dict[int, Dict[Tuple[int, str, str], Cand]] = {n: {} for n, _ in spec}
     dropped = 0
     for c in S.load_recommended(conn, now):
         if not (lo_ko <= (c.kickoff_utc or "") < end) or c.match_id in played or c.match_id in (exclude or set()):
@@ -932,7 +945,7 @@ def pick_rec_2(conn: sqlite3.Connection, now: Optional[datetime], rules: Dict[st
             dropped += 1
             continue
         # toate selecțiile potrivite ale meciului (nu doar cea mai sigură, care are cota cea mai mică); pe bilet meciul apare o dată
-        for n, (a, b) in ((2, REC2_LEG), (3, REC3_LEG)):
+        for n, (a, b) in spec:
             k = (c.match_id, c.market, c.selection)
             if a <= c.odds <= b and (k not in by_n[n] or c.p_honest > by_n[n][k].p_honest):
                 by_n[n][k] = c
@@ -942,24 +955,44 @@ def pick_rec_2(conn: sqlite3.Connection, now: Optional[datetime], rules: Dict[st
     # piețele găsite de Robot ≤ 1,45). Cotele de închidere Superbet, cluburi, meciuri de zi, pas câștigat 66% / 52% / 58%
     # (13–24.11, 25.11–2.12, 3.12+) față de 51% / 47% / 50% cu orice selecție recomandată. Abia apoi regula veche (rezervă).
     tier_a = {id(c) for c in S.tier_a([c for d in by_n.values() for c in d.values()])}
-    plan = ((2, True), (3, True), (2, False), (3, False))
-    for n, only_a in plan:
-        cands = sorted((c for c in by_n[n].values() if not only_a or id(c) in tier_a), key=lambda c: c.p_honest,
-                       reverse=True)[:400 if n == 2 else 30]
-        for combo in itertools.combinations(cands, n):
-            odds = math.prod(c.odds for c in combo)
-            if not lo <= odds <= hi or len({c.league_id for c in combo}) < n or len({c.match_id for c in combo}) < n:
-                continue
-            raw = math.prod(min(0.97, c.p_honest) for c in combo)
-            # alegem după șansa selecțiilor; afișăm cel mult prețul corect al biletului (marja e reală, plusul istoric nu e garantat)
-            p = min(raw, 1.0 / odds)
-            if p < float(rules.get("min_p") or 0):
-                continue
-            key = (round(raw, 3), -abs(odds - 1.90))
-            if pick is None or key > pick[3]:
-                pick = (list(combo), p, odds, key)
+    target = float(rules.get("target_odds") or 1.90)
+    if rules.get("rec_legs"):
+        # ~1,45: toate formele deodată (1 sau 2 selecții), întâi doar nivelul A, apoi orice selecție recomandată
+        plan = [(tuple(n for n, _ in spec), True), (tuple(n for n, _ in spec), False)]
+    else:
+        plan = [((2,), True), ((3,), True), ((2,), False), ((3,), False)]
+    for ns, only_a in plan:
+        for n in ns:
+            cands = sorted((c for c in by_n[n].values() if not only_a or id(c) in tier_a), key=lambda c: c.p_honest,
+                           reverse=True)[:400 if n <= 2 else 30]
+            for combo in itertools.combinations(cands, n):
+                odds = math.prod(c.odds for c in combo)
+                if not lo <= odds <= hi or len({c.league_id for c in combo}) < n or len({c.match_id for c in combo}) < n:
+                    continue
+                raw = math.prod(min(0.97, c.p_honest) for c in combo)
+                # alegem după șansa selecțiilor; afișăm cel mult prețul corect al biletului (marja e reală, plusul istoric nu e garantat)
+                p = min(raw, 1.0 / odds)
+                if p < float(rules.get("min_p") or 0):
+                    continue
+                key = (round(raw, 3), -abs(odds - target))
+                if pick is None or key > pick[3]:
+                    pick = (list(combo), p, odds, key)
         if pick:
             break
+    if not pick and rules.get("rec_legs"):
+        extra = f" {dropped} selecții au stat pe bară: piața lor a ieșit sub cotă pe meciurile de cluburi în ultimele 30 de zile." if dropped else ""
+        return {"status": "no_bet", "main": None, "alternatives": [],
+                "reason": f"Azi pauză: din predicțiile recomandate pentru meciurile de cluburi de azi (10:00–24:00) nu iese nici o selecție "
+                          f"sigură de {_ro_num(lo)}–{_ro_num(hi)}, nici 2 mici din ligi diferite. Nu forțăm biletul; seria nu se rupe.{extra}"}
+    if pick and rules.get("rec_legs"):
+        legs, p, odds, _key = pick
+        names = ", ".join(sorted({S.SEL_LABEL.get(c.selection, c.selection.replace("SB:", "").replace("|", ": ")) for c in legs}))
+        ws = rules.get("withdraw_steps") or []
+        wtxt = ", ".join(str(x) for x in ws[:-1]) + f" și {ws[-1]}" if len(ws) > 1 else (str(ws[0]) if ws else "")
+        return {"status": "pick", "main": (legs, p), "alternatives": [],
+                "reason": f"Cotă {_ro_num(odds)} din {len(legs)} {'selecție' if len(legs) == 1 else 'meciuri din ligi diferite'} de azi, "
+                          f"din predicțiile recomandate ({names}). Șansă estimată ~{_ro_pct(p)}. Miza e jumătate din bancă"
+                          + (f"; la pașii {wtxt} retragi jumătate din bancă, iar seria continuă cu restul." if wtxt else ".")}
     if not pick:
         extra = f" {dropped} selecții au stat pe bară: piața lor a ieșit sub cotă pe meciurile de cluburi în ultimele 30 de zile." if dropped else ""
         return {"status": "no_bet", "main": None, "alternatives": [],
@@ -987,7 +1020,7 @@ def build_pyramid_120_day(conn: sqlite3.Connection, day: date, now: Optional[dat
     fresh = reset_corner2_series(conn, day)
     split_corner_lost_series(conn)
     replace_offday_corner_ticket(conn)
-    return _build_track_day(conn, day, now, replace or fresh, "pyramid120", KEY_120, RULES_CORNER2, picker, "p120")
+    return _build_track_day(conn, day, now, replace or fresh, "pyramid120", KEY_120, RULES_145, picker, "p120")
 
 
 def pick_pyramid_155(pool: List[Cand], rules: Dict[str, Any] = RULES_155, rel: Optional[Dict] = None) -> Dict[str, Any]:

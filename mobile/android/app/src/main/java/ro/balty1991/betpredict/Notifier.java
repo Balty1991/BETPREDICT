@@ -26,7 +26,7 @@ final class Notifier {
         nm.createNotificationChannel(channel(NotifyPrefs.TICKETS_NEW, "Bilete noi", "Robotul a publicat bilete noi", NotificationManager.IMPORTANCE_DEFAULT));
         nm.createNotificationChannel(channel(NotifyPrefs.TICKETS_WON, "Bilete câștigătoare", "Un bilet al Robotului a intrat", NotificationManager.IMPORTANCE_HIGH));
         nm.createNotificationChannel(channel(NotifyPrefs.TICKETS_LOST, "Bilete pierdute", "Un bilet al Robotului a pierdut", NotificationManager.IMPORTANCE_DEFAULT));
-        nm.createNotificationChannel(channel(NotifyPrefs.PYRAMID, "Piramida zilei", "Alegerea zilnică pentru piramidă (cota ~2)", NotificationManager.IMPORTANCE_DEFAULT));
+        nm.createNotificationChannel(channel(NotifyPrefs.PYRAMID, "Piramida zilei", "Alegerea zilnică pentru piramidă (cota ~1,45)", NotificationManager.IMPORTANCE_DEFAULT));
         nm.createNotificationChannel(channel(NotifyPrefs.DAILY, "Ponturile zilei", "Recomandările zilei, o dată pe zi", NotificationManager.IMPORTANCE_LOW));
         nm.createNotificationChannel(channel(NotifyPrefs.WEEKLY, "Raportul săptămânii", "Bilanțul săptămânal al Robotului (ROI, rată de câștig)", NotificationManager.IMPORTANCE_DEFAULT));
     }

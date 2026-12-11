@@ -28,7 +28,7 @@ from betpredict.timeutil import canon_utc
 PRODUCTS: Tuple[Tuple[str, str, str, Tuple[str, ...]], ...] = (
     ("s10", "Cotă ~10", "acca_super", ("s10",)),
     ("long", "Bilete lungi", "acca_super", ("s50", "s100", "s500", "s1000", "s5000", "s10000")),
-    ("pyr2", "Piramidă cotă 2", "pyramid", ("p120",)),
+    ("pyr2", "Piramidă 1,45", "pyramid", ("p120",)),
 )
 # Valori de pornire când nu există încă bilete (din analizele anterioare, nu din dorințe):
 # ~10: P(câștig) realist 8–9%; lungi: cotă ~3.000 cu bonus ~+80% și 22 de selecții la 0.97 din prețul corect (~−45%); piramida: 2 selecții 1.30–1.55 ≈ cotă 2, ~47%.
@@ -318,9 +318,9 @@ def bankroll_doc(conn: sqlite3.Connection, now: Optional[datetime] = None, paths
         products.append(d)
         inputs[pid] = sim_in
     try:
-        from betpredict.builder.pyramid import RULES_CORNER2
+        from betpredict.builder.pyramid import RULES_145
 
-        pyr_cfg = {"stake_fraction": float(RULES_CORNER2.get("stake_fraction") or 0.5), "suggest_at": int(RULES_CORNER2.get("suggest_at") or 6)}
+        pyr_cfg = {"stake_fraction": float(RULES_145.get("stake_fraction") or 0.5), "suggest_at": int(RULES_145.get("suggest_at") or 6)}
     except Exception:  # noqa: BLE001
         pyr_cfg = {"stake_fraction": 0.5, "suggest_at": 6}
     sims = [simulate(inputs, plan, paths=paths, pyr_cfg=pyr_cfg) for plan in PLANS] if inputs else []

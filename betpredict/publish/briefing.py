@@ -163,9 +163,9 @@ def _short_streak(conn: sqlite3.Connection, now: datetime) -> int:
     return n
 
 
-# ---------------------------------------------------------------- piramida cotă 2
+# ---------------------------------------------------------------- piramida 1,45
 def pyramid_state(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
-    from betpredict.builder.pyramid import CORNER2_SINCE, KEY_120, RULES_CORNER2
+    from betpredict.builder.pyramid import CORNER2_SINCE, KEY_120, RULES_145 as RULES_CORNER2
     from betpredict.store import repo
 
     frac = float(RULES_CORNER2.get("stake_fraction") or 0.5)
@@ -301,7 +301,7 @@ def bankroll_advice(quality: Dict[str, Any], markets: Dict[str, Any], pyr: Dict[
            {"key": "long", "title": "Bilete lungi (1.000+)", "pct": PCT["long"],
             "text": f"{_pct(PCT['long'], 1)} pe bilet, cel mult 5 în joc ({_pct(PCT['long'] * 5, 1)} expunere). Sunt loterie cu SuperBonus: "
                     "rar ies, miza trebuie să fie una pe care o poți pierde liniștit."},
-           {"key": "pyramid", "title": "Piramida cotă 2", "pct": None,
+           {"key": "pyramid", "title": "Piramida 1,45", "pct": None,
             "text": f"Bancă separată (~{_pct(PCT['pyramid_bank'])} din banca totală, 100 de unități la start). Pe fiecare pas jumătate din banca "
                     f"piramidei: azi pasul {pyr['step']}, miza {_num(pyr['stake'])} din {_num(pyr['bank'])} unități. "
                     "După o pierdere se repornește de la 100, nu se dublează."},

@@ -219,7 +219,7 @@ export function Layout() {
       <main className="mx-auto max-w-6xl px-4 pb-8 pt-4 md:px-6 md:py-6">
         <div className="min-h-[60vh]"><ErrorBoundary key={loc.pathname}><Suspense fallback={<Loading />}><div key={`${loc.pathname}-${gen}`} className={`page-enter page-${dir}`}><Outlet /></div></Suspense></ErrorBoundary></div>
         <footer className="casa-foot">
-          Biletul de cotă ~10, biletele lungi și piramida de cotă 2. Estimări, nu garanții. Marja casei e reală. 18+
+          Biletul de cotă ~10, biletele lungi și piramida de 1,45. Estimări, nu garanții. Marja casei e reală. 18+
         </footer>
       </main>
       </div>

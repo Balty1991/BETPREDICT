@@ -484,7 +484,7 @@ def build_multi_day(conn: sqlite3.Connection, today: date, days: Sequence[date],
     return {"tickets": made, "pool": len(pool), "positive_ev_pool": sum(1 for c in pool if c.ev_adj > 0), "skipped": skipped}
 
 
-# Doar produsele de bază: biletul zilnic de ~10, biletele lungi (super_tickets), piramida cotă 2 și Egalurile.
+# Doar produsele de bază: biletul zilnic de ~10, biletele lungi (super_tickets), piramida 1,45 și Egalurile.
 # Rubricile vechi (Cote mari 100/1.000/10.000, Interval 26, piramida Value 2.00, Cornere) nu mai fac bilete noi;
 # biletele lor deja făcute se decontează în continuare. Pune False ca să le repornești.
 CORE_ONLY = True

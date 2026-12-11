@@ -36,7 +36,7 @@ function countLine(won: number, lost: number, pending: number) {
   return bits.join(' · ');
 }
 
-/** Istoric: ziua, piramida de cotă 2 și rubricile de predicții. Fără bilete. */
+/** Istoric: ziua, piramida de 1,45 și rubricile de predicții. Fără bilete. */
 export default function HistoryPage() {
   const today = todayRo();
   const [sp, setSp] = useSearchParams();
@@ -115,7 +115,7 @@ export default function HistoryPage() {
       </div>
 
       <Link to="/piramida" className={cn('watch watch-wide', !before && step?.result === 'won' && 'watch-won', !before && step?.result === 'lost' && 'watch-lost')}>
-        <span className="watch-k">01 · Piramida cotă 2</span>
+        <span className="watch-k">01 · Piramida 1,45</span>
         <strong>{stepTxt}</strong>
         <span>{stepSub}</span>
       </Link>

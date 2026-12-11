@@ -5,7 +5,7 @@ import { PyrSelector, type PyrId } from '@/components/PyrSelector';
 const Pyramid140View = lazy(() => import('@/components/Pyramid140View'));
 const ManualPyramid = lazy(() => import('@/components/ManualPyramid'));
 
-/** Piramida cotă 2 (seria principală) sus; celelalte piste vechi stau într-un pliu „Alte piramide”. */
+/** Piramida 1,45 (seria principală) sus; celelalte piste vechi stau într-un pliu „Alte piramide”. */
 export default function PyramidPage() {
   const [other, setOther] = useState<PyrId | null>(null);
   return (
@@ -19,7 +19,7 @@ export default function PyramidPage() {
       </Suspense>
       <details className="card group px-4 py-3" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open && !other) setOther('2.00'); }}>
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
-          <span className="min-w-0"><span className="block text-sm font-semibold">Alte piramide</span><span className="block text-[11px] text-muted-foreground">Value 2.00 și piramida ta manuală. Piste vechi, separate de cotă 2.</span></span>
+          <span className="min-w-0"><span className="block text-sm font-semibold">Alte piramide</span><span className="block text-[11px] text-muted-foreground">Value 2.00 și piramida ta manuală. Piste vechi, separate de piramida 1,45.</span></span>
           <span className="shrink-0 text-xs font-semibold text-primary group-open:hidden">Arată</span><span className="hidden shrink-0 text-xs font-semibold text-primary group-open:inline">Ascunde</span>
         </summary>
         {other && (

@@ -106,7 +106,7 @@ export function AnalystBrief() {
         <p className="mt-1.5 text-xs text-muted-foreground">{data.tickets.long_note}</p>
       </Block>
 
-      <Block title="Piramida cotă 2">
+      <Block title="Piramida 1,45">
         <p className="text-xs">{data.pyramid.text}</p>
         {data.pyramid.ticket && <Legs legs={data.pyramid.ticket.legs} />}
       </Block>

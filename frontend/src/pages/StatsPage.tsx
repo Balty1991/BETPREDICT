@@ -45,15 +45,15 @@ export default function StatsPage() {
       <header className="desk-hero">
         <p className="dash-kicker">Performanță și bancă</p>
         <h1>Rezultate</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Biletul de ~10, biletele lungi și piramida de cotă 2: cât au câștigat față de cât se aștepta, ROI cu SuperBonus, prețuri față de închidere și unde poate ajunge banca.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Biletul de ~10, biletele lungi și piramida de 1,45: cât au câștigat față de cât se aștepta, ROI cu SuperBonus, prețuri față de închidere și unde poate ajunge banca.</p>
       </header>
 
       <BankrollPanel />
 
       <HealthReport />
 
-      <section className="space-y-2" aria-label="Piramidă cotă 2">
-        <h2 className="text-base font-semibold">Piramida cotă 2 · seria în curs</h2>
+      <section className="space-y-2" aria-label="Piramidă 1,45">
+        <h2 className="text-base font-semibold">Piramida 1,45 · seria în curs</h2>
         <Pyramid140Stats track="1.20" />
       </section>
 

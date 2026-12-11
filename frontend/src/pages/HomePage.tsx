@@ -95,7 +95,7 @@ export default function HomePage() {
       </Section>
     ),
     pyramid: (
-      <Section key="pyramid" tone="glow-2" icon={<Layers className="h-5 w-5" />} title="Piramida cotă 2" aside={stepNo ? `pasul ${stepNo}` : undefined} to="/piramida" link="Deschide piramida">
+      <Section key="pyramid" tone="glow-2" icon={<Layers className="h-5 w-5" />} title="Piramida 1,45" aside={stepNo ? `pasul ${stepNo}` : undefined} to="/piramida" link="Deschide piramida">
         <div className="hb-card">
           <dl className="hb-pyr-grid">
             <div><dt>Azi</dt><dd>{pyrState}</dd></div>
@@ -135,7 +135,7 @@ export default function HomePage() {
         <div className="tk-hero-glow" aria-hidden />
         <p className="dash-kicker"><span className="hb-live-dot" aria-hidden />{longDay(today)}{meta.data?.generated_at ? ` · actualizat ${roTime(meta.data.generated_at)}` : ''}</p>
         <h1 className="mt-2">Brief-ul zilei</h1>
-        <p className="hb-lede">Cotă ~10, bilete lungi și piramida de cotă 2. Probabilități estimate, nu promisiuni.</p>
+        <p className="hb-lede">Cotă ~10, bilete lungi și piramida de 1,45. Probabilități estimate, nu promisiuni.</p>
         <div className="hb-kpis">
         <Link to="/bilete" className="hb-kpi" style={{ '--acc': 'var(--glow-1)' } as CSSProperties}><span className="hb-kpi-k"><Target className="h-3.5 w-3.5" />Cotă ~10</span><strong className="num">{loading ? '…' : s10Best ? fo(s10Best.total_odds) : '—'}</strong><span className="hb-kpi-s">{loading ? '' : s10.length ? `${s10.length} bilet${s10.length > 1 ? 'e' : ''} azi` : 'fără bilet azi'}</span></Link>
         <Link to="/piramida" className="hb-kpi" style={{ '--acc': 'var(--glow-2)' } as CSSProperties}><span className="hb-kpi-k"><Layers className="h-3.5 w-3.5" />Piramidă</span><strong className="num">{stepNo ? `Pas ${stepNo}` : '—'}</strong><span className="hb-kpi-s">{pyrState}</span></Link>

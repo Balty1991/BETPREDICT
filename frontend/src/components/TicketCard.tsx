@@ -97,7 +97,7 @@ function legRefs(l: Ticket['legs'][number]) {
 }
 
 export function ticketTitle(t: Ticket) {
-  if (t.kind === 'pyramid') return 'Piramida cotă 2';
+  if (t.kind === 'pyramid') return 'Piramida 1,45';
   if (t.kind === 'acca_corners') {
     const names: Record<string, string> = { '4': 'Cornere · 4 meciuri', '6': 'Cornere · 6 meciuri', '10': 'Cornere ~10', '50': 'Cornere ~50' };
     const v = Number(t.variant);

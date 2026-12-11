@@ -6,7 +6,7 @@ import { Sheet } from './kit';
 export type HomeSection = 'brief' | 's10' | 'pyramid' | 'long' | 'bank';
 const DEFAULT: HomeSection[] = ['brief', 's10', 'pyramid', 'long', 'bank'];
 const LABEL: Record<HomeSection, string> = {
-  brief: 'Rezumatul analistului', s10: 'Biletul de cotă ~10', pyramid: 'Piramida cotă 2', long: 'Bilete lungi', bank: 'Banca',
+  brief: 'Rezumatul analistului', s10: 'Biletul de cotă ~10', pyramid: 'Piramida 1,45', long: 'Bilete lungi', bank: 'Banca',
 };
 const KEY = 'bp.home.order.v3'; // v3: Acasă = brief-ul zilei (cele trei produse de bază)
 
