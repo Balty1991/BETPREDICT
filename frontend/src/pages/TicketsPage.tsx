@@ -8,6 +8,7 @@ import { actions, useStore } from '@/lib/store';
 import { isLostTicket, pickBoard } from '@/lib/board';
 import { todayRo } from '@/lib/format';
 import { HeroTicket, TicketRow, tierLabel } from '@/components/TicketCard';
+import { BudgetBar } from '@/components/BudgetBar';
 import { Empty, Segmented, Skeleton } from '@/components/kit';
 import type { Ticket } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -301,6 +302,9 @@ export default function TicketsPage() {
             <Dots last={recent} max={10} />
           </div>
         )}
+        <div className="relative mt-3 rounded-2xl bg-background/35 px-3 py-2.5">
+          <BudgetBar compact />
+        </div>
       </section>
       <nav className="filter-bar sticky top-0 z-20 -mx-4 px-4 py-2" aria-label="File bilete">
         <div className="tk-tabs" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>

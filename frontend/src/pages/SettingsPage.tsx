@@ -57,6 +57,8 @@ export default function SettingsPage() {
         <BudgetBar />
         <div className="flex flex-wrap gap-2">{[20, 50, 100, 200].map((v) => <button key={v} type="button" className={`chip ${(s.weeklyBudget ?? 50) === v ? 'chip-on' : ''}`} onClick={() => actions.setSettings({ weeklyBudget: v })}>{v} lei</button>)}</div>
         <label className="block text-sm">Buget săptămânal (lei)<input type="number" min={0} className="input mt-1 w-32" value={s.weeklyBudget ?? 50} onChange={(e) => actions.setSettings({ weeklyBudget: Math.max(0, Number(e.target.value) || 0) })} /></label>
+        <label className="block text-sm">Plafon pe zi (lei, pe toate biletele)<input type="number" min={0} className="input mt-1 w-32" placeholder={String(Math.max(1, Math.round((s.weeklyBudget ?? 50) * 0.3)))} value={s.dailyCap ?? ''} onChange={(e) => { const v = Math.max(0, Number(e.target.value) || 0); actions.setSettings({ dailyCap: v > 0 ? v : undefined }); }} /></label>
+        <Notice>Un singur plafon, pe toată banca: Robot, cornere, piramidă și biletele tale. Gol = 30% din bugetul săptămânii. Miza sugerată nu trece de ce a rămas azi, iar „Îl joc” te întreabă dacă depășești.</Notice>
         <Notice>Robotul sugerează mize din buget (la 50 lei: Pontul zilei ~8, cote mărite cu EV ≥ 0 ~4, piramidă 5 la start, lanț 3, 100+/500+/1000+ 1–2 — după rezultate) și nu trece niciodată de ce a rămas în săptămâna curentă (luni–duminică). 0 = folosește banca de mai jos.</Notice>
       </Card>
       <NotificationSettings />

@@ -1,4 +1,5 @@
 import type { Ticket } from './types';
+import { roDay } from './format';
 
 /** Miza sugerată ca procent din bancă, după cât de des iese un astfel de bilet.
  *  Ideea: biletele care ies rar (cotă 80–200) primesc o miză mică, ca o serie lungă de pierderi să nu golească banca
@@ -91,4 +92,19 @@ export function budgetLei(t: Ticket, budget: number, spent: number): number | nu
   if (b == null || !budget) return null;
   const left = Math.max(0, budget - spent);
   return left >= 1 ? Math.min(b, Math.floor(left)) : null;
+}
+
+/** Plafonul zilnic (un singur plafon, pe toată banca: Robot, cornere, piramidă, bilete manuale).
+ *  Implicit 30% din bugetul săptămânii, ca o zi proastă să nu golească săptămâna. */
+export function dailyCapLei(s: { weeklyBudget?: number; dailyCap?: number }): number {
+  if (s.dailyCap != null && s.dailyCap > 0) return s.dailyCap;
+  const w = s.weeklyBudget ?? 50;
+  return w > 0 ? Math.max(1, Math.round(w * 0.3)) : 0;
+}
+
+/** Cât ai jucat azi (ora României): biletele marcate „Îl joc” azi, cu aceleași reguli ca bugetul săptămânii. */
+export function daySpent(mine: Ticket[], now = new Date(), budget?: number): number {
+  const today = roDay(now);
+  return Math.round(mine.filter((t) => t.followed && roDay((t as { played_at?: string }).played_at ?? t.date ?? t.created_at ?? '') === today)
+    .reduce((a, t) => a + budgetCost(t, budget).lei, 0) * 100) / 100;
 }

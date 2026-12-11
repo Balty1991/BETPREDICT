@@ -231,6 +231,11 @@ export interface Ticket {
   bookmakers?: string[];
   p_ticket?: number | null;
   ev?: number | null;
+  /** șansa biletului cu Monte Carlo (incertitudine + factor comun pe ligă/oră), doar afișată; interval 10–90% */
+  p_mc?: number | null;
+  p_mc_lo?: number | null;
+  p_mc_hi?: number | null;
+  ev_mc?: number | null;
   status?: TicketStatus;
   settled_legs?: number;
   legs_count?: number;

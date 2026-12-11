@@ -12,9 +12,35 @@ import { actions, getState, useStore } from '@/lib/store';
 import { HELP, valueInfo } from '@/lib/ui';
 import { toast } from 'sonner';
 import { isSafeTicket, settledOdds } from '@/lib/robot';
-import { stakePct, suggestedLei, budgetLei, weekSpent } from '@/lib/stake';
+import { stakePct, suggestedLei, budgetLei, weekSpent, daySpent, dailyCapLei } from '@/lib/stake';
 import { useNow } from '@/lib/clock';
 import { InsurePanel } from './InsurePanel';
+
+const pctTxt = (p: number) => (p < 0.001 ? `1/${Math.round(1 / p).toLocaleString('ro-RO')}` : `${(p * 100).toLocaleString('ro-RO', { maximumFractionDigits: p < 0.1 ? 1 : 0 })}%`);
+
+/** Intervalul Monte Carlo (10–90%) al șansei biletului, când Robotul l-a calculat. */
+function McRange({ t }: { t: Ticket }) {
+  if (!t.p_mc_lo || !t.p_mc_hi) return null;
+  return <div className="text-[9.5px] leading-tight text-muted-foreground" title="Simulare Monte Carlo: șansa fiecărei selecții poate fi greșită, iar meciurile din aceeași ligă și oră se mișcă împreună. 8 din 10 simulări cad în intervalul ăsta.">între {pctTxt(t.p_mc_lo)} și {pctTxt(t.p_mc_hi)}</div>;
+}
+
+/** Bilet al Robotului cu valoare așteptată negativă: se joacă doar ca distracție. */
+export function isFunTicket(t: Ticket): boolean {
+  const ev = t.ev_mc ?? t.ev;
+  return t.created_by !== 'user' && t.kind !== 'pyramid' && ev != null && ev < -0.005;
+}
+
+function FunBanner({ t }: { t: Ticket }) {
+  if (!isFunTicket(t) || (t.status && t.status !== 'pending')) return null;
+  const ev = (t.ev_mc ?? t.ev ?? 0) * 100;
+  const p = t.p_mc ?? t.p_ticket;
+  return (
+    <p className="mx-4 mb-1 rounded-xl border border-[hsl(var(--warn)/0.35)] bg-[hsl(var(--warn)/0.08)] px-3 py-2 text-[11px] leading-snug text-muted-foreground">
+      <b className="text-warn">🎟️ Doar de distracție.</b> Pe termen lung pierzi cam {Math.abs(ev).toLocaleString('ro-RO', { maximumFractionDigits: 0 })}% din ce pui pe astfel de bilete
+      {p ? <> (iese ~{pctTxt(p)}{p < 0.5 ? `, cam 1 din ${Math.max(1, Math.round(1 / p)).toLocaleString('ro-RO')}` : ''})</> : null}. Pune doar bani pe care îi dai oricum pe distracție.
+    </p>
+  );
+}
 
 function LegIcon({ r }: { r?: string | null }) {
   if (r === 'won' || r === 'half_won') return <CheckCircle2 className="h-4 w-4 shrink-0 text-win" aria-label="câștigat" />;
@@ -101,7 +127,10 @@ export function useTicketPlay(t: Ticket) {
   const bank = useStore((s) => s.settings.bank ?? 0);
   const budget = useStore((s) => s.settings.weeklyBudget ?? 50);
   const spent = useStore((s) => weekSpent(s.myTickets, new Date(), s.settings.weeklyBudget ?? 50));
-  const sugg = t.status === 'pending' || !t.status ? (budget > 0 ? budgetLei(t, budget, placed ? Math.max(0, spent - (Number(t.stake) || 0)) : spent) : suggestedLei(t, bank)) : null;
+  const dayLeft = useStore((s) => Math.max(0, dailyCapLei(s.settings) - daySpent(s.myTickets, new Date(), s.settings.weeklyBudget ?? 50)));
+  const rawSugg = t.status === 'pending' || !t.status ? (budget > 0 ? budgetLei(t, budget, placed ? Math.max(0, spent - (Number(t.stake) || 0)) : spent) : suggestedLei(t, bank)) : null;
+  // plafonul zilnic: miza sugerată nu trece de ce a mai rămas azi (pe toate biletele)
+  const sugg = rawSugg != null && budget > 0 && !placed ? (dayLeft >= 1 ? Math.min(rawSugg, Math.floor(dayLeft)) : null) : rawSugg;
   const copy = () => {
     const txt = [`BETPREDICT · ${ticketTitle(t)} · cotă ${fo(t.total_odds)}`, ...t.legs.map((l) => `${roKickoff(l.kickoff_utc)} ${l.home} – ${l.away}: ${plainPick(l.market, l.line, l.selection, l.label)} @ ${fo(l.odds)}`)].join('\n');
     navigator.clipboard?.writeText(txt).then(() => toast.success('Bilet copiat'), () => toast.error('Nu am putut copia'));
@@ -116,6 +145,8 @@ export function useTicketPlay(t: Ticket) {
     const stake = (t.created_by === 'user' ? t.stake : undefined) ?? sugg ?? suggestedLei(t, getState().settings.bank ?? 0) ?? getState().settings.defaultStake;
     const st = getState(), weeklyBudget = st.settings.weeklyBudget ?? 50, spentNow = weekSpent(st.myTickets, new Date(), weeklyBudget);
     const cost = Number(sugg ?? stake) || 0, left = Math.max(0, weeklyBudget - spentNow);
+    const dLeft = Math.max(0, dailyCapLei(st.settings) - daySpent(st.myTickets, new Date(), weeklyBudget));
+    if (weeklyBudget && cost > dLeft && cost <= left && !window.confirm(`Plafonul de azi: mai ai ${dLeft.toLocaleString('ro-RO')} lei din ${dailyCapLei(st.settings).toLocaleString('ro-RO')}, iar biletul costă ${cost.toLocaleString('ro-RO')} lei. Îl joci totuși?`)) return;
     if (weeklyBudget && cost > left && !window.confirm(`Bugetul săptămânii: mai ai ${left.toLocaleString('ro-RO')} lei din ${weeklyBudget}, iar biletul costă ${cost.toLocaleString('ro-RO')} lei. Îl joci totuși?`)) return;
     actions.saveTicket({ ...t, id: `${t.id}`, created_by: t.created_by ?? 'robot', followed: true, played_at: new Date().toISOString(), stake_lei: sugg ?? undefined, stake } as Ticket);
     const after = left - cost;
@@ -261,6 +292,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
         </button>
       )}
       <InsurePanel t={t} />
+      <FunBanner t={t} />
 
       <div className="perforation my-2" aria-hidden />
 
@@ -275,7 +307,8 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
         <div className="flex flex-col items-center justify-center px-1.5 py-2 text-center">
           <div className="flex items-center text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Șansă<InfoTip text={HELP.prudent} label="Ce înseamnă șansa biletului?" /></div>
           <div className="num text-[18px] font-extrabold leading-tight">{t.p_ticket != null && t.p_ticket > 0 && t.p_ticket < 0.001 ? `1/${Math.round(1 / t.p_ticket).toLocaleString('ro-RO')}` : pct(t.p_ticket, (t.p_ticket ?? 1) < 0.1 ? 1 : 0)}</div>
-          {v && <div className={cn('text-[10px] font-semibold', v.tone === 'win' ? 'text-win' : v.tone === 'loss' ? 'text-loss' : 'text-muted-foreground')}>{v.text}</div>}
+          {v && <div className={cn('text-[10px] font-semibold', v.tone === 'win' ? 'text-win' : v.tone === 'loss' ? 'text-loss' : 'text-muted-foreground')}>EV {v.text}</div>}
+          <McRange t={t} />
         </div>
         <div className="flex flex-col items-center justify-center px-1.5 py-2 text-center">
           <div className="flex items-center text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Miză<InfoTip text={HELP.stake} label="Ce înseamnă miza sugerată?" /></div>
@@ -414,6 +447,8 @@ export function HeroTicket({ t, eyebrow, stake }: { t: Ticket; eyebrow?: string;
           <div className="flex items-center text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Șansă<InfoTip text={HELP.prudent} label="Ce înseamnă șansa biletului?" /></div>
           <div className="num text-[20px] font-extrabold leading-tight">{pct(p, (p ?? 1) < 0.1 ? 1 : 0)}</div>
           {oneIn && <div className="text-[10px] text-muted-foreground">cam 1 din {oneIn}</div>}
+          {t.ev != null && <div className={cn('text-[10px] font-semibold', t.ev > 0.005 ? 'text-win' : t.ev < -0.005 ? 'text-loss' : 'text-muted-foreground')}>EV {valueInfo(t.ev)?.text}</div>}
+          <McRange t={t} />
         </div>
         <div className="rounded-2xl bg-[hsl(var(--elevated))] px-2.5 py-2.5">
           <div className="flex items-center text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Miză<InfoTip text={HELP.stake} label="Ce înseamnă miza sugerată?" /></div>
@@ -511,6 +546,13 @@ export function TicketRow({ t, title }: { t: Ticket; title?: string }) {
               t.superbonus ? `SuperBonus ${Math.round(t.superbonus * 100)}%` : null].filter(Boolean).join(' · ')}
           </span>
           {genAt(t) && <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">🕒 {genAt(t)}</span>}
+          {(t.p_mc ?? t.p_ticket) ? (
+            <span className="mt-1 flex flex-wrap items-center gap-1 text-[10px] font-semibold">
+              <span className="rounded-full bg-muted px-1.5 py-px text-muted-foreground">șansă {pctTxt((t.p_mc ?? t.p_ticket)!)}</span>
+              {t.ev != null && <span className={cn('rounded-full px-1.5 py-px', t.ev > 0.005 ? 'bg-win text-win' : t.ev < -0.005 ? 'bg-loss text-loss' : 'bg-muted text-muted-foreground')}>EV {valueInfo(t.ev)?.text}</span>}
+              {isFunTicket(t) && (!t.status || t.status === 'pending') && <span className="rounded-full bg-warn px-1.5 py-px text-warn">🎟️ distracție</span>}
+            </span>
+          ) : null}
         </span>
         <span className="flex shrink-0 flex-col items-end">
           <span className="big-num text-[22px] leading-none">{fo(settledOdds(t) ?? t.total_odds)}</span>

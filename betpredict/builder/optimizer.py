@@ -216,6 +216,22 @@ def ticket_eval(legs: Sequence, n_sims: int = 20000, seed: int = 11, s: Optional
             "ev": ev, "var": var, "sd": math.sqrt(var), "odds": odds}
 
 
+def mc_display(probs: Sequence[float], odds: Sequence[float], leagues: Sequence[Any], kickoffs: Sequence[Optional[str]],
+               bonus: float = 0.0, n_sims: int = 20000) -> Dict[str, float]:
+    """Doar pentru afișare: șansa biletului cu Monte Carlo (incertitudine pe fiecare selecție + factor comun pe ligă și oră),
+    lângă produsul simplu. Nu schimbă alegerea selecțiilor. ``bonus`` = SuperBonus ca fracție din profit."""
+    from types import SimpleNamespace
+    probs = [min(0.999, max(1e-4, float(x or 0))) for x in probs]
+    if not probs:
+        return {}
+    legs = [SimpleNamespace(odds=float(o), league_id=lg, kickoff_utc=k) for o, lg, k in zip(odds, leagues, kickoffs)]
+    r = ticket_eval(legs, n_sims=n_sims, probs=probs)
+    total = r["odds"]
+    back = total + bonus * (total - 1)
+    return {"p_mc": round(r["p"], 8), "p_mc_lo": round(r["p_lo"], 8), "p_mc_hi": round(r["p_hi"], 8),
+            "ev_mc": round(r["p"] * back - 1, 4)}
+
+
 def ticket_probability(legs: Sequence, adjusted: bool = True) -> float:
     """Compatibil cu ``pool.ticket_probability`` (folosit și de piramidă): Monte Carlo rapid."""
     if not legs:

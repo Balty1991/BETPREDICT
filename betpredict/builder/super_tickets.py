@@ -941,6 +941,16 @@ def leg_reasons(c) -> List[str]:
     return out
 
 
+def _mc(legs: Sequence, bonus: float) -> Dict[str, Any]:
+    """Șansa Monte Carlo, doar afișată (p_ticket rămâne produsul folosit la alegere)."""
+    from betpredict.builder.optimizer import mc_display
+    try:
+        return mc_display([shown_p(c.p_honest) for c in legs], [c.odds for c in legs],
+                          [getattr(c, "league_id", None) for c in legs], [c.kickoff_utc for c in legs], bonus)
+    except Exception:  # afișarea nu are voie să oprească biletele
+        return {}
+
+
 def _insert(conn: sqlite3.Connection, variant: str, target: float, legs: Sequence, day: date, created: str,
             extra: bool = False) -> Dict[str, Any]:
     total = math.prod(c.odds for c in legs)
@@ -954,6 +964,7 @@ def _insert(conn: sqlite3.Connection, variant: str, target: float, legs: Sequenc
     notes = {"label": f"Robot {int(target):,}+".replace(",", "."), "super": True, "paper": True, "risk_acknowledged": True,
              **({"extra": True} if extra else {}),
              "rules": RULES_V, "superbonus": bonus, "payout_bonus": round(total + (total - 1) * bonus, 2),
+             **_mc(legs, bonus),
              "leg_p": {f"{c.match_id}|{c.selection}": round(shown_p(c.p_honest), 4) for c in legs},
              "leg_reasons": [{"m": c.match_id, "s": c.selection, "r": leg_reasons(c)} for c in legs],
              "reasons": [f"{len(legs)} selecții din piețele recomandate, din {leagues} ligi, " + ("din meciurile de azi (10–24)" if variant in SHORT else f"din meciurile următoarelor {MID_HORIZON_H} de ore, altele decât pe celelalte bilete de ~50" if variant in MID else f"din meciurile următoarelor {LONG_HORIZON_H // 24} zile")

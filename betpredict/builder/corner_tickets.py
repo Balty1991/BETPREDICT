@@ -467,6 +467,16 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     return {"pool": len(pool), "free": free, "active_before": len(active), "inserted": len(inserted), "made": inserted}
 
 
+def _mc(legs: List[Dict[str, Any]], bonus: float) -> Dict[str, Any]:
+    """Șansa Monte Carlo, doar afișată."""
+    from betpredict.builder.optimizer import mc_display
+    try:
+        return mc_display([c["p"] or 0.0 for c in legs], [c["odds"] for c in legs],
+                          [c.get("league_id") for c in legs], [c.get("kickoff") for c in legs], bonus)
+    except Exception:
+        return {}
+
+
 def _insert(conn, shape: str, legs: List[Dict[str, Any]], today: date, created: str, extra: bool = False) -> Dict[str, Any]:
     total = _prod(legs)
     p = 1.0
@@ -478,7 +488,7 @@ def _insert(conn, shape: str, legs: List[Dict[str, Any]], today: date, created: 
     notes = {
         "paper": True, "experimental": True, "risk_acknowledged": True,
         "tier": shape, "label": label, "fp": _fp(shape, legs), "superbonus": round(bonus * 100),
-        "payout_bonus": round(back, 2), **({"extra": True} if extra else {}),
+        "payout_bonus": round(back, 2), **({"extra": True} if extra else {}), **_mc(legs, bonus),
         "reasons": [why, overlap,
                     f"Superbonus {round(bonus * 100)}% din profit. La 2 lei, plata cu bonus e cam {round(2 * back)} lei.",
                     "Nu e marcat plasat. Îl pui tu, dacă vrei."],
