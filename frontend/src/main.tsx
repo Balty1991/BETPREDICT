@@ -5,6 +5,7 @@ import './index.css'
 import './casa.css'
 import App from './App.tsx'
 import { startCloudSync } from './lib/cloudSync'
+import { startAutoBackup } from './lib/backup'
 
 // tema se aplică înainte de primul render (fără „flash” alb)
 try {
@@ -14,6 +15,8 @@ try {
 
 // sincronizarea biletelor prin Gist (doar dacă utilizatorul a pus un token pe acest dispozitiv)
 startCloudSync()
+// copie de rezervă automată (IndexedDB + Descărcări/BetPredict în aplicația Android)
+startAutoBackup()
 
 // splash animat: o dată pe sesiune (vezi index.html, plafon 1.1 s); dispare după primul frame randat,
 // dar nu mai devreme de ~700 ms de la deschidere ca animația logo-ului să se termine. Nu blochează datele.

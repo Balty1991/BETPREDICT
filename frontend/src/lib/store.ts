@@ -87,10 +87,12 @@ function load(): State {
   const empty: State = { settings: DEFAULT_SETTINGS, slip: [], myTickets: [], robotLog: {}, pyramidLog: {}, withdrawals: [], robotArchive: [] };
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return empty;
+    const reset = 'bp.stats.reset.2026-11-08';
+    // dispozitiv nou / date șterse: resetarea din 08.11 nu mai are ce curăța — o marcăm ca făcută,
+    // altfel la a doua pornire ar goli biletele salvate între timp (sau importate dintr-un backup)
+    if (!raw) { try { localStorage.setItem(reset, '1'); } catch { /* fără stocare */ } return empty; }
     const s = JSON.parse(raw) as Partial<State>;
     const budget = s.settings?.weeklyBudget ?? 50;
-    const reset = 'bp.stats.reset.2026-11-08';
     if (!localStorage.getItem(reset)) {
       s.myTickets = [];
       s.robotArchive = [];
@@ -127,6 +129,8 @@ export function setState(fn: (s: State) => State) {
   listeners.forEach((l) => l());
 }
 function subscribe(l: () => void) { listeners.add(l); return () => listeners.delete(l); }
+/** Pentru salvarea automată: anunță orice schimbare a stării. */
+export function subscribeState(l: () => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; }
 
 export function useStore<T>(sel: (s: State) => T): T {
   return useSyncExternalStore(subscribe, () => sel(state), () => sel(state));
@@ -177,6 +181,7 @@ export const actions = {
   importState(json: string) {
     const parsed = JSON.parse(json) as Partial<State>;
     if (!parsed || typeof parsed !== 'object') throw new Error('format invalid');
+    try { localStorage.setItem('bp.stats.reset.2026-11-08', '1'); } catch { /* fără stocare */ }
     setState((s) => mergeState(s, parsed));
   },
 };

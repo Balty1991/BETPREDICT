@@ -1,19 +1,19 @@
 import { SuperbetModeSetting } from '@/components/SuperbetLink';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Download, Upload, Trash2, RefreshCcw, Copy, Share2 } from 'lucide-react';
-import { useStore, actions, exportState, exportSyncCode, importSyncCode, DEFAULT_SETTINGS } from '@/lib/store';
+import { Upload, Trash2, RefreshCcw, Copy, Share2 } from 'lucide-react';
+import { useStore, actions, exportSyncCode, importSyncCode, DEFAULT_SETTINGS } from '@/lib/store';
 import { Card, Notice } from '@/components/kit';
 import { NotificationSettings } from '@/components/NotificationSettings';
 import { BudgetBar } from '@/components/BudgetBar';
 import { CloudSyncCard } from '@/components/CloudSyncCard';
+import { BackupCard } from '@/components/BackupCard';
 import { clearCache } from '@/lib/fetcher';
 import { toast } from 'sonner';
 
 export default function SettingsPage() {
   const s = useStore((x) => x.settings);
   const nTickets = useStore((x) => x.myTickets.length);
-  const file = useRef<HTMLInputElement>(null);
   const nArchive = useStore((x) => x.robotArchive.length);
   const [code, setCode] = useState('');
   const [sp, setSp] = useSearchParams();
@@ -37,14 +37,6 @@ export default function SettingsPage() {
     else { try { await navigator.clipboard?.writeText(url); toast.success('Link copiat — deschide-l pe celălalt dispozitiv'); } catch { toast.error('Copiază manual linkul din bara de adrese'); } }
   };
   const importCode = async () => { try { await importSyncCode(code); toast.success('Date sincronizate (îmbinate)'); setCode(''); } catch { toast.error('Cod invalid'); } };
-  const exp = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([exportState()], { type: 'application/json' }));
-    a.download = `betpredict-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
-  };
-  const imp = async (f: File) => {
-    try { actions.importState(await f.text()); toast.success('Date importate'); } catch { toast.error('Fișier invalid'); }
-  };
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <section className="page-hero">
@@ -105,15 +97,10 @@ export default function SettingsPage() {
         <button className="btn btn-outline w-full" disabled={!code.trim().startsWith('BP')} onClick={importCode}><Upload className="h-4 w-4" />Importă codul</button>
         <p className="text-[11px] text-muted-foreground">Atenție: oricine are codul/linkul îți poate vedea biletele locale. Nu conține parole sau chei.</p>
       </Card>
+      <BackupCard />
       <Card className="space-y-3 p-4">
-        <h2 className="font-semibold">Date locale</h2>
-        <p className="text-sm text-muted-foreground">Biletele tale ({nTickets}), jurnalul local al Robotului, piramida și setările stau pe acest dispozitiv. Backup ca fișier (importul îmbină datele, nu le suprascrie).</p>
-        <div className="flex flex-wrap gap-2">
-          <button className="btn btn-outline" onClick={exp}><Download className="h-4 w-4" />Export backup</button>
-          <button className="btn btn-outline" onClick={() => file.current?.click()}><Upload className="h-4 w-4" />Import backup</button>
-          <input ref={file} type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && imp(e.target.files[0])} />
-          <button className="btn btn-outline" onClick={() => { if (!window.confirm('Resetezi toate setările (buget, bancă, mize)?')) return; actions.setSettings(DEFAULT_SETTINGS); toast.success('Setări resetate'); }}><Trash2 className="h-4 w-4" />Resetează setările</button>
-        </div>
+        <h2 className="font-semibold">Setări</h2>
+        <button className="btn btn-outline" onClick={() => { if (!window.confirm('Resetezi toate setările (buget, bancă, mize)?')) return; actions.setSettings(DEFAULT_SETTINGS); toast.success('Setări resetate'); }}><Trash2 className="h-4 w-4" />Resetează setările</button>
       </Card>
       <Notice>Securitate: aplicația citește doar fișiere JSON publice, generate în GitHub Actions. Cheia API BSD nu ajunge niciodată în browser.</Notice>
       <Notice tone="warn">Joc responsabil: stabilește-ți o limită de pierdere lunară și respect-o. Niciun model nu garantează profit.</Notice>

@@ -171,6 +171,23 @@ public class BetPredictNativePlugin extends Plugin {
      * Deschide un link extern cu handlerul implicit (ACTION_VIEW fără package forțat), ex. rosuperbetsport://… sau https://….
      * Dacă nicio aplicație nu-l poate deschide → `fallback` (https) în browser.
      */
+    /** Copia de rezervă automată din site → fișier JSON în Descărcări/BetPredict (vezi Backup). */
+    @PluginMethod
+    public void saveBackup(PluginCall call) {
+        String json = call.getString("json");
+        if (json == null || json.isEmpty()) { call.reject("fără date"); return; }
+        String day = call.getString("day", "");
+        new Thread(() -> {
+            try {
+                JSObject o = new JSObject();
+                o.put("path", Backup.save(ctx(), json, day));
+                call.resolve(o);
+            } catch (Exception e) {
+                call.reject(e.getMessage() == null ? "eroare la scriere" : e.getMessage());
+            }
+        }).start();
+    }
+
     @PluginMethod
     public void openExternal(PluginCall call) {
         String url = call.getString("url");

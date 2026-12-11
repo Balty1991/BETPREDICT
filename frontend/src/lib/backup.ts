@@ -1,0 +1,186 @@
+/**
+ * Copie de rezervă completă + salvare automată.
+ *
+ * - Fișierul de backup (v2) conține starea aplicației (biletele tale, „Îl joc”, arhiva, piramida, retragerile,
+ *   setările) PLUS cheile locale ale ecranelor (piramidele tale, presetările generatorului, ordinea paginii).
+ *   Tokenul de sincronizare (bp-cloud-*) nu intră niciodată în backup.
+ * - Salvare automată: la fiecare schimbare (după 20 s de liniște) și la pornire, o copie pe zi în IndexedDB
+ *   (ultimele 7 zile), restaurabilă din Setări. În aplicația Android, aceeași copie se scrie și ca fișier în
+ *   Descărcări/BetPredict (rămâne și după dezinstalare), ca s-o poți importa pe orice dispozitiv.
+ * - Importul îmbină (nu șterge nimic); cheile locale se completează doar unde lipsesc pe acest dispozitiv.
+ */
+import { actions, getState, subscribeState, type State } from './store';
+import { isNativeApp } from './native';
+import { roDay } from './format';
+
+export const SCHEMA = 'betpredict.backup.v2';
+const EXTRA_RE = /^(bp[._]|BB_)/;
+const K_LAST_FILE = 'bp.backup.lastFile';
+const K_LAST_AUTO = 'bp.backup.lastAuto';
+const K_AUTO_OFF = 'bp.backup.autoOff';
+const KEEP_DAYS = 7;
+
+export interface BackupFile {
+  schema: typeof SCHEMA;
+  created_at: string;
+  device: string;
+  state: Omit<State, 'slip'>;
+  extra: Record<string, string>;
+}
+
+function ls(k: string): string | null { try { return localStorage.getItem(k); } catch { return null; } }
+function lsSet(k: string, v: string | null) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* plin */ } }
+
+function device(): string {
+  const ua = navigator.userAgent;
+  return isNativeApp() ? 'Aplicația Android' : /Android|iPhone|iPad/.test(ua) ? 'Telefon (browser)' : 'PC';
+}
+
+function extras(): Record<string, string> {
+  const out: Record<string, string> = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !EXTRA_RE.test(k) || k.startsWith('bp.backup.')) continue;
+      const v = localStorage.getItem(k);
+      if (v != null) out[k] = v;
+    }
+  } catch { /* fără stocare */ }
+  return out;
+}
+
+export function buildBackup(): BackupFile {
+  const { slip: _slip, ...state } = getState(); void _slip;
+  return { schema: SCHEMA, created_at: new Date().toISOString(), device: device(), state, extra: extras() };
+}
+
+export const backupJson = () => JSON.stringify(buildBackup());
+
+/** Importă un backup v2 sau unul vechi (starea brută). Întoarce câte chei locale s-au completat. */
+export function restoreBackup(json: string): { extras: number } {
+  const p = JSON.parse(json) as Partial<BackupFile> & Partial<State>;
+  if (!p || typeof p !== 'object') throw new Error('format invalid');
+  if (p.schema === SCHEMA) {
+    if (!p.state || typeof p.state !== 'object') throw new Error('backup fără date');
+    actions.importState(JSON.stringify(p.state));
+    let n = 0;
+    for (const [k, v] of Object.entries(p.extra ?? {})) {
+      if (!EXTRA_RE.test(k) || k.startsWith('bp-cloud') || typeof v !== 'string') continue;
+      if (ls(k) == null) { lsSet(k, v); n++; }
+    }
+    return { extras: n };
+  }
+  actions.importState(json);
+  return { extras: 0 };
+}
+
+export function downloadBackup() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(buildBackup(), null, 1)], { type: 'application/json' }));
+  a.download = `betpredict-backup-${roDay(new Date())}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  lsSet(K_LAST_FILE, String(Date.now()));
+}
+
+// ── instantanee automate (IndexedDB) ──────────────────────────────────────────
+interface Snap { day: string; at: number; tickets: number; json: string }
+
+function db(): Promise<IDBDatabase> {
+  return new Promise((res, rej) => {
+    if (typeof indexedDB === 'undefined') { rej(new Error('IndexedDB indisponibil')); return; }
+    const r = indexedDB.open('betpredict-backup', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('snaps', { keyPath: 'day' }); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return db().then((d) => new Promise<T>((res, rej) => {
+    const t = d.transaction('snaps', mode); const rq = fn(t.objectStore('snaps'));
+    t.oncomplete = () => { d.close(); res(rq.result); };
+    t.onerror = () => { d.close(); rej(t.error); };
+  }));
+}
+
+export async function listSnapshots(): Promise<Omit<Snap, 'json'>[]> {
+  try {
+    const all = await tx<Snap[]>('readonly', (s) => s.getAll() as IDBRequest<Snap[]>);
+    return all.map(({ json: _j, ...r }) => { void _j; return r; }).sort((a, b) => b.day.localeCompare(a.day));
+  } catch { return []; }
+}
+
+export async function restoreSnapshot(day: string) {
+  const s = await tx<Snap | undefined>('readonly', (st) => st.get(day) as IDBRequest<Snap | undefined>);
+  if (!s) throw new Error('copia nu mai există');
+  return restoreBackup(s.json);
+}
+
+function fingerprint(b: BackupFile): string {
+  const t = JSON.stringify({ s: b.state, e: b.extra }); let h = 2166136261;
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return `${t.length}:${(h >>> 0).toString(36)}`;
+}
+
+export interface AutoStatus { enabled: boolean; lastAuto: number; lastFile: number; nativePath: string | null; error: string | null }
+let status: AutoStatus = {
+  enabled: ls(K_AUTO_OFF) !== '1', lastAuto: Number(ls(K_LAST_AUTO) || 0), lastFile: Number(ls(K_LAST_FILE) || 0), nativePath: ls('bp.backup.nativePath'), error: null,
+};
+const subs = new Set<(s: AutoStatus) => void>();
+const emit = (p: Partial<AutoStatus>) => { status = { ...status, ...p }; subs.forEach((f) => f(status)); };
+export const autoStatus = () => status;
+export function onAutoStatus(f: (s: AutoStatus) => void) { subs.add(f); return () => { subs.delete(f); }; }
+export function setAutoBackup(on: boolean) { lsSet(K_AUTO_OFF, on ? null : '1'); emit({ enabled: on }); if (on) void autoSaveNow(); }
+
+let lastPrint = '';
+let saving: Promise<void> | null = null;
+
+/** Salvează instantaneul zilei (și fișierul din Descărcări în aplicația Android) dacă s-a schimbat ceva. */
+export function autoSaveNow(force = false): Promise<void> {
+  if (!status.enabled && !force) return Promise.resolve();
+  if (saving) return saving;
+  saving = (async () => {
+    try {
+      const b = buildBackup();
+      const nTickets = b.state.myTickets.length + b.state.robotArchive.length + (b.state.manualPyr?.length ?? 0);
+      const empty = nTickets === 0 && !Object.keys(b.state.pyramidLog).length && !b.state.withdrawals.length;
+      const fp = fingerprint(b);
+      if (!force && (fp === lastPrint || empty)) return; // nu suprascriem o copie bună cu una goală
+      const day = roDay(new Date());
+      const json = JSON.stringify(b);
+      await tx('readwrite', (s) => s.put({ day, at: Date.now(), tickets: nTickets, json } satisfies Snap));
+      const days = (await listSnapshots()).map((x) => x.day);
+      for (const d of days.slice(KEEP_DAYS)) await tx('readwrite', (s) => s.delete(d));
+      let nativePath = status.nativePath;
+      if (isNativeApp()) {
+        try {
+          const r = await nativeSave(json, day);
+          nativePath = r.path; lsSet('bp.backup.nativePath', r.path);
+        } catch (e) { emit({ error: `Fișierul din telefon: ${String((e as Error)?.message ?? e)}` }); }
+      }
+      lastPrint = fp;
+      lsSet(K_LAST_AUTO, String(Date.now()));
+      emit({ lastAuto: Date.now(), nativePath, error: isNativeApp() && nativePath == null ? status.error : null });
+    } catch (e) {
+      emit({ error: String((e as Error)?.message ?? e) });
+    } finally { saving = null; }
+  })();
+  return saving;
+}
+
+function nativeSave(json: string, day: string): Promise<{ path: string }> {
+  const c = (window as unknown as { Capacitor?: { nativePromise?: (p: string, m: string, o?: unknown) => Promise<unknown> } }).Capacitor;
+  if (!c?.nativePromise) return Promise.reject(new Error('indisponibil'));
+  return c.nativePromise('BetPredictNative', 'saveBackup', { json, day }) as Promise<{ path: string }>;
+}
+
+let started = false;
+export function startAutoBackup() {
+  if (started || typeof window === 'undefined') return;
+  started = true;
+  let t: ReturnType<typeof setTimeout> | null = null;
+  const later = () => { if (t) clearTimeout(t); t = setTimeout(() => { t = null; void autoSaveNow(); }, 20_000); };
+  subscribeState(later);
+  setTimeout(() => void autoSaveNow(), 8_000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && t) { clearTimeout(t); t = null; void autoSaveNow(); } });
+}
