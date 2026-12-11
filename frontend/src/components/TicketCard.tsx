@@ -1,4 +1,5 @@
 import { PlayOnSuperbet, legWebUrl } from './PlayOnSuperbet';
+import { isBigTicket } from '@/lib/fun';
 import { SuperbetLink } from './SuperbetLink';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -26,6 +27,7 @@ function McRange({ t }: { t: Ticket }) {
 
 /** Bilet al Robotului cu valoare așteptată negativă: se joacă doar ca distracție. */
 export function isFunTicket(t: Ticket): boolean {
+  if (isBigTicket(t)) return true;
   const ev = t.ev_mc ?? t.ev;
   return t.created_by !== 'user' && t.kind !== 'pyramid' && ev != null && ev < -0.005;
 }
@@ -34,6 +36,11 @@ function FunBanner({ t }: { t: Ticket }) {
   if (!isFunTicket(t) || (t.status && t.status !== 'pending')) return null;
   const ev = (t.ev_mc ?? t.ev ?? 0) * 100;
   const p = t.p_mc ?? t.p_ticket;
+  if (isBigTicket(t) && ev >= -0.5) return (
+    <p className="mx-4 mb-1 rounded-xl border border-[hsl(var(--warn)/0.35)] bg-[hsl(var(--warn)/0.08)] px-3 py-2 text-[11px] leading-snug text-muted-foreground">
+      <b className="text-warn">🎟️ Doar de distracție.</b> Biletele mari ies foarte rar{p ? <> (~{pctTxt(p)}, cam 1 din {Math.max(1, Math.round(1 / p)).toLocaleString('ro-RO')})</> : null}: din ~480 jucate până acum n-a ieșit niciunul. Pune doar bani pe care îi dai oricum pe distracție; nu intră în totalul de la Monitorizare.
+    </p>
+  );
   return (
     <p className="mx-4 mb-1 rounded-xl border border-[hsl(var(--warn)/0.35)] bg-[hsl(var(--warn)/0.08)] px-3 py-2 text-[11px] leading-snug text-muted-foreground">
       <b className="text-warn">🎟️ Doar de distracție.</b> Pe termen lung pierzi cam {Math.abs(ev).toLocaleString('ro-RO', { maximumFractionDigits: 0 })}% din ce pui pe astfel de bilete

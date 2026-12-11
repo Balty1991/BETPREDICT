@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from betpredict.softwarn import soft as _soft
+
 import json
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
@@ -560,31 +562,31 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
 
         write_json(out_root / "api" / "stats" / "health.json", health_doc(conn))
     except Exception as exc:  # noqa: BLE001
-        print(f"raport sănătate: {exc}")
+        _soft("raport sănătate", exc)
     try:  # verificarea regulilor de clasare pe meciurile noi
         from betpredict.builder.rule_check import doc as rule_doc
 
         write_json(out_root / "api" / "stats" / "rule_check.json", rule_doc(conn))
     except Exception as exc:  # noqa: BLE001
-        print(f"verificarea regulilor: {exc}")
+        _soft("verificarea regulilor", exc)
     try:  # urmărirea rubricii Cornere
         from betpredict.builder.corner_tickets import stats_doc as corner_stats
 
         write_json(out_root / "api" / "stats" / "corner_tickets.json", corner_stats(conn))
     except Exception as exc:  # noqa: BLE001
-        print(f"cornere stats: {exc}")
+        _soft("cornere stats", exc)
     try:
         from betpredict.builder.super_tickets import recommended_doc
 
         write_json(out_root / "api" / "recommended.json", recommended_doc(conn))
     except Exception as exc:  # noqa: BLE001 — lista recomandată nu oprește publicarea biletelor
-        print(f"recomandate: {exc}")
+        _soft("recomandate", exc)
     try:  # analiza pe meci: api/match/<id>.json (ofertă Superbet, următoarele 3 zile)
         from betpredict.publish.match_analysis import publish_match_analysis
 
         publish_match_analysis(conn, out_root)
     except Exception as exc:  # noqa: BLE001
-        print(f"analiza meciurilor: {exc}")
+        _soft("analiza meciurilor", exc)
     upcoming_days = [d for d in days if d >= today]
     if upcoming_days:
         rows = conn.execute(
@@ -623,7 +625,7 @@ def publish_pyramid(conn: sqlite3.Connection, out_root: Path, today: date) -> No
         _publish_pyramid_track(conn, out_root, today, KEY_SA, "pyramidsa_run", "pyramidsa_step", RULES_SA,
                                "state_sa.json", "pyramid_sa.json", "sa")
     except Exception as exc:  # noqa: BLE001
-        print(f"piramida SuperAvantaj: {exc}")
+        _soft("piramida SuperAvantaj", exc)
 
 
 def _publish_pyramid_track(conn, out_root: Path, today: date, key: str, run_t: str, step_t: str, rules: Dict[str, Any],

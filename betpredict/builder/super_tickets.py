@@ -10,6 +10,8 @@ o singură dată în toată ziua (o selecție foarte sigură, de cel mult ``MAX_
 
 from __future__ import annotations
 
+from betpredict.softwarn import soft as _soft
+
 import json
 import re
 import math
@@ -67,6 +69,15 @@ SHORT_MAX_ODDS = 1.65  # biletul de ~10: 6–9 selecții mici (structurile scurt
 # 10.12: „Prima repriză sub 1.5” sub cota 1.50 pierde la Superbet (închideri 13.11–10.12: 1.30–1.49 −6.6%, 882 meciuri;
 # 1.50+ −0.1%, 865); pe biletul de ~10 intră doar de la 1.50
 H1U15_MIN_ODDS = 1.50
+# 11.12 (măsurat pe toate biletele Robotului din 19.11): GG 47 sel. promis 63% / intrat 49% (−22,5%), oaspete favorit 39 sel.
+# 62% / 46% (−30,5%), Peste 1.5 26 sel. 71% / 58% (−19,3%) — ies de pe TOATE biletele Robotului (nu doar de pe ~10)
+ROBOT_EXCLUDE = {"YES", "AWAY", "OVER"}
+
+
+def robot_ok(c) -> bool:
+    return c.selection not in ROBOT_EXCLUDE
+
+
 SHORT_EXCLUDE = {"YES", "OVER"}  # GG: 36% intrate față de 54% așteptat pe biletele de ~10; Peste 1.5: −11% pe Superbet (30 de zile)
 # Biletul de ~10 se face întâi din piețele „de nivel A”, apoi, dacă nu ajung, din restul (23.11):
 # favoriții 1.10–1.60 sunt aproape de prețul corect în arhivă (7 sezoane din 7: bilete de ~10 din favoriți 9.6% câștigate
@@ -589,7 +600,7 @@ def load_recommended(conn: sqlite3.Connection, now: datetime) -> List:
         off |= HR.blocked_keys(conn, now)
         corr = HR.corrections(conn)
     except Exception as exc:  # noqa: BLE001
-        print(f"raport sănătate: {exc}")
+        _soft("raport sănătate", exc)
         corr = {}
     from betpredict.ingest.corners import blind_leagues
 
@@ -744,7 +755,7 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
         RULES_OFF.clear()
         RULES_OFF.update(rule_check.off_rules(conn))
     except Exception as exc:  # noqa: BLE001 — verificarea nu oprește biletele
-        print(f"verificarea regulilor: {exc}")
+        _soft("verificarea regulilor", exc)
     start = canon_utc(now.isoformat())
     with conn:
         # nou început: biletele de dinainte de reset ies din joc (rămân în bază, nu mai apar și nu se numără)
@@ -791,12 +802,13 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
             if ch and any(ch.values()):
                 print(f"piețe noi: {ch}")
         except Exception as exc:  # noqa: BLE001 — scanarea nu oprește biletele
-            print(f"piețe noi: {exc}")
+            _soft("piețe noi", exc)
         pool = load_recommended(conn, now)
     if pool is None:
         from betpredict.builder.pool import load_pool
 
         pool = load_pool(conn, today, now) + load_pool(conn, today + timedelta(days=1), now)
+    pool = [c for c in pool if robot_ok(c)]
     # biletele de ~10: doar meciurile zilei (ora României), ca să se încheie azi (piramidă cu reinvestire în 2 pași)
     from betpredict.timeutil import ro_day_bounds_utc
 

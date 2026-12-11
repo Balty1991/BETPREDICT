@@ -42,6 +42,8 @@ jobs:
         run: python -m pytest -q tests
       - name: Cheia API nu ajunge în browser
         run: python -m betpredict scan-secrets frontend/src
+      - name: Fără chei / tokenuri în data/ (11.12)
+        run: python scripts/secret_scan.py data frontend/public
 
   frontend:
     runs-on: ubuntu-24.04   # fixat: ubuntu-latest trece pe Ubuntu 26 din 19.10.2026

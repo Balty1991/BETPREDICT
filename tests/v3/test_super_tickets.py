@@ -21,7 +21,7 @@ def test_many_tickets_per_tier_with_limited_reuse_and_stats(monkeypatch):
     c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
     for i in range(1, 161):
         c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?, '2026-11-14T18:00:00Z', 'h', 'a', 'notstarted')", (i,))
-    kinds = [("ss", "H1U15", 0.0), ("1x2", "AWAY", 0.0), ("1x2", "HOME", 0.0)]  # pe un bilet cel mult MAX_PER_SEL de același tip
+    kinds = [("ss", "H1U15", 0.0), ("ss", "H2G12", 0.0), ("1x2", "HOME", 0.0)]  # 11.12: AWAY nu mai intră pe biletele Robotului  # pe un bilet cel mult MAX_PER_SEL de același tip
     pool = [_cand(i, odds=1.36 + (i % 7) * 0.03, p=0.74, market=kinds[i % 3][0], sel=kinds[i % 3][1], line=kinds[i % 3][2]) for i in range(1, 161)]
     pool += [_cand(100 + i, market="btts", sel="NO", odds=1.9, p=0.6) for i in range(5)]  # NG nu intră
     now = datetime(2026, 11, 14, 8, tzinfo=timezone.utc)
@@ -52,7 +52,7 @@ def test_long_tickets_are_kept_at_five_and_replaced_when_lost(monkeypatch):
     c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
     for i in range(1, 201):
         c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?, '2026-11-15T18:00:00Z', 'h', 'a', 'notstarted')", (i,))
-    kinds = [("ss", "H1U15", 0.0), ("1x2", "AWAY", 0.0), ("1x2", "HOME", 0.0)]
+    kinds = [("ss", "H1U15", 0.0), ("ss", "H2G12", 0.0), ("1x2", "HOME", 0.0)]  # 11.12: AWAY nu mai intră pe biletele Robotului
     pool = [_cand(i, odds=1.36 + (i % 7) * 0.02, p=0.74, market=kinds[i % 3][0], sel=kinds[i % 3][1], line=kinds[i % 3][2]) for i in range(1, 201)]
     for x in pool:
         x.kickoff_utc = "2026-11-15T18:00:00Z"
@@ -149,7 +149,7 @@ def test_fixed_composition_and_separate_extra_set():
     c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
     for i in range(1, 301):
         c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?, '2026-11-15T18:00:00Z', 'h', 'a', 'notstarted')", (i,))
-    kinds = [("ss", "H1U15", 0.0), ("1x2", "AWAY", 0.0), ("1x2", "HOME", 0.0)]
+    kinds = [("ss", "H1U15", 0.0), ("ss", "H2G12", 0.0), ("1x2", "HOME", 0.0)]  # 11.12: AWAY nu mai intră pe biletele Robotului
     pool = [_cand(i, odds=1.36 + (i % 7) * 0.03, p=0.74, market=kinds[i % 3][0], sel=kinds[i % 3][1], line=kinds[i % 3][2], league=i % 40)
             for i in range(1, 301)]
     for x in pool:
@@ -354,3 +354,15 @@ def test_over15_high_odds_only_in_cold_form_and_on_long_tickets():
     assert S.long_ok(_cand(1, odds=1.50, market="over_under", sel="OVER"))
     assert not S.long_ok(_cand(1, odds=1.38, market="over_under", sel="OVER"))
     assert S.REC[("Total goluri", "Peste 1.5")][3] == S.OVER_HI_MAX
+
+
+def test_robot_excludes_gg_away_over_everywhere():
+    c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
+    for i in list(range(120)) + list(range(500, 560)):
+        c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?, '2026-11-14T18:00:00Z', 'h', 'a', 'notstarted')", (i,))
+    bad = [_cand(i, odds=1.5, p=0.7, market=m, sel=sel, line=0.0) for i, (m, sel) in enumerate([("btts", "YES"), ("1x2", "AWAY"), ("over_under", "OVER")] * 40)]
+    good = [_cand(500 + i, odds=1.5, p=0.7, market="ss", sel="H2G12", line=0.0, league=500 + i) for i in range(60)]
+    now = datetime(2026, 11, 14, 8, tzinfo=timezone.utc)
+    S.build(c, date(2026, 11, 14), now, bad + good)
+    sels = {r[0] for r in c.execute("SELECT l.selection FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.kind=?", (S.KIND,))}
+    assert sels and not sels & S.ROBOT_EXCLUDE

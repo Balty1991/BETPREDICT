@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+from betpredict.softwarn import soft as _soft
+
 import json
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
@@ -199,13 +201,13 @@ def publish_all(conn: sqlite3.Connection, out_root: Path, today: date, days_back
 
             _wj(out_root / "api" / "calea100.json", calea_doc(conn, today))
         except Exception as exc:  # noqa: BLE001
-            print(f"calea100: {exc}")
+            _soft("calea100", exc)
         try:  # Biletele lui Ștefan (data/stefan_tickets.json), decontate din datele noastre
             from betpredict.experimental.stefan import report as stefan_report
 
             _wj(out_root / "api" / "stefan.json", stefan_report(conn))
         except Exception as exc:  # noqa: BLE001
-            print(f"stefan: {exc}")
+            _soft("stefan", exc)
         try:  # Piramida manuală: oferta zilei + rezultatele selecțiilor oferite (decontare în aplicație)
             from betpredict.publish import manual_pyramid as MP
 
@@ -213,7 +215,7 @@ def publish_all(conn: sqlite3.Connection, out_root: Path, today: date, days_back
             _wj(out_root / "api" / "pyramid" / "manual_pool.json", MP.pool_doc(conn, today))
             _wj(out_root / "api" / "pyramid" / "manual_results.json", MP.results_doc(conn))
         except Exception as exc:  # noqa: BLE001
-            print(f"manual_pyramid: {exc}")
+            _soft("manual_pyramid", exc)
         from betpredict.experimental.supersocial import results_doc as ss_results
 
         _wj(out_root / "api" / "supersocial" / "results.json", ss_results(conn))
@@ -269,6 +271,9 @@ def publish_all(conn: sqlite3.Connection, out_root: Path, today: date, days_back
         EXP.publish(conn, out_root, [today + timedelta(days=o) for o in range(-2, 3)])
     except Exception as exc:  # noqa: BLE001
         report.setdefault("warnings", []).append({"step": "experimental_publish", "error": str(exc)})
+    from betpredict.softwarn import drain as _drain_soft
+
+    report.setdefault("warnings", []).extend(_drain_soft())  # pașii opționali căzuți (altfel doar în log)
     publish_meta(conn, out_root, today, report.get("quota"), report.get("warnings", []), step)
 
 

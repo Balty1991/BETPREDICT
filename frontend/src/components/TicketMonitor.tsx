@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, Target, Trophy } from 'lucide-react';
 import type { Ticket } from '@/lib/types';
+import { isBigTicket } from '@/lib/fun';
 import { cn } from '@/lib/utils';
 
 type Period = '1' | '7' | '30' | 'all';
@@ -147,10 +148,14 @@ export function TicketMonitor({ tickets, kinds, kindOf, today }: {
   const pickPeriod = (p: Period) => { setPeriod(p); try { localStorage.setItem('bp.tm.period', p); } catch { /* fără stocare */ } };
   const d = useMemo(() => {
     const from = period === 'all' ? '' : new Date(Date.parse(today) - (Number(period) - 1) * 86400000).toISOString().slice(0, 10);
-    const ts = tickets.filter((t) => dayOf(t) >= from);
+    const all = tickets.filter((t) => dayOf(t) >= from);
+    // 11.12: biletele mari (cotă ≥ 80) sunt „distracție” — categorie separată, în afara totalului și a curbei de profit
+    const ts = all.filter((t) => !isBigTicket(t));
+    const fun = stat('fun', '🎟️ Distracție (bilete mari)', all.filter(isBigTicket));
     const total = stat('toate', 'Toate biletele', ts);
     const cats = kinds.filter(([k]) => k !== 'toate').map(([k, label]) => stat(k, label, ts.filter((t) => kindOf(t) === k || (k === 'mine' && t.followed))))
       .filter((s) => s.n || s.active).sort((a, b) => (b.roi ?? -9) - (a.roi ?? -9) || b.n - a.n);
+    if (fun.n || fun.active) cats.push(fun);
     const byDay = new Map<string, Ticket[]>();
     for (const t of ts.filter(isDone)) byDay.set(dayOf(t), [...(byDay.get(dayOf(t)) ?? []), t]);
     const points: Array<{ d: string; v: number; n: number }> = [];
@@ -177,7 +182,7 @@ export function TicketMonitor({ tickets, kinds, kindOf, today }: {
             <span className="num"><b className="text-win">{t.won}</b>–<b className="text-loss">{t.lost}</b></span>
           </span>
         )}
-        {open && <span className="flex-1 text-[11px] text-muted-foreground">la 1 unitate pe bilet</span>}
+        {open && <span className="flex-1 text-[11px] text-muted-foreground">la 1 unitate pe bilet · fără biletele mari (distracție)</span>}
         <ChevronDown className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
       </button>
       {open && <>

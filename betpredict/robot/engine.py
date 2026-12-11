@@ -135,6 +135,22 @@ LONGSHOT_ODDS = 4.0
 # selecțiile a căror cotă crește > 5% au ROI −7.1% (1X2, n=8,292) / −8.7% (O/U, n=12,033) vs −4.1% / −6.2% stabile;
 # confirmat pe jurnalul 09–10.10 (−35% vs −6%). Nu le mai recomandăm și nu intră în bilete (rămân afișate).
 DRIFT_BLOCK = 0.05
+# 11.12: EV doar cu probabilitatea trasă spre piață. Măsurat 24.11–10.12: selecțiile cu EV ≥ 0 au promis 0,538 și au intrat
+# 0,461 (n=1.815, ROI −12,8% ± 4,8), iar pe rândurile cu piață combinația optimă model/piață dă modelului greutate ~0.
+# Șansa afișată rămâne cea calibrată (raport 0,994); doar „valoarea” cere acum ca modelul să bată piața de departe.
+EV_MODEL_W = 0.25
+SB_OVERROUND = 1.06  # marja obișnuită a unei selecții Superbet (când lipsește piața fără marjă)
+
+
+def ev_prob(p: float, p_mkt: Optional[float], odds: Optional[float]) -> float:
+    """Probabilitatea folosită DOAR pentru EV: 25% model, 75% piață fără marjă (sau cota jucabilă fără marja obișnuită)."""
+    ref = p_mkt if p_mkt is not None and 0 < p_mkt < 1 else (1 / (odds * SB_OVERROUND) if odds else None)
+    if ref is None:
+        return p
+    ref = min(0.995, max(0.005, ref))
+    return _sig(EV_MODEL_W * _logit(min(0.995, max(0.005, p))) + (1 - EV_MODEL_W) * _logit(ref))
+
+
 EV_CAP = 0.25  # v4: EV afișat plafonat (peste ~25% e aproape sigur zgomot de model, nu valoare reală)
 SHRINK_GROUP = {"top": 0.30, "second": 0.45, "other": 0.60}
 
@@ -547,7 +563,7 @@ class Robot:
                 wm = market_shrink(m["league_id"], o)
                 p = round(_sig(wm * _logit(p_mkt) + (1 - wm) * _logit(p)), 4)
             p, nudge = context_nudge(p, sel, ctx)
-            ev_raw = round(p * o - 1, 4) if o else None
+            ev_raw = round(ev_prob(p, p_mkt, o) * o - 1, 4) if o else None
             ev = min(EV_CAP, ev_raw) if ev_raw is not None else None
             sa_bonus = 0.0
             if ev is not None and o_src == "superbet" and sel in (("1x2", 0.0, "HOME"), ("1x2", 0.0, "AWAY")) and v2 is not None:
@@ -591,7 +607,7 @@ class Robot:
             x["recommended"] = is_recommended(x["p_calibrated"], x["odds_shown"], x["ev"], x["grade"], x["healthy"])
         rec = [x for x in out if x["recommended"]]
         if rec:
-            best = max(rec, key=lambda x: (x["p_calibrated"] + 0.5 * (x["ev"] or 0), x["confidence"]))
+            best = max(rec, key=lambda x: (x["p_calibrated"], x["confidence"]))  # 11.12: doar șansa (EV ≥ 0 a promis prea mult)
             best["is_pick"] = 1
         else:
             safe = [x for x in out if x["odds_shown"] and REC_MIN_ODDS <= x["odds_shown"] <= REC_MAX_ODDS

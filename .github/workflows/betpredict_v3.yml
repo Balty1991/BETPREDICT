@@ -204,6 +204,18 @@ jobs:
           if [ "$(date -u +%H)" = "03" ] || ! gh release view betpredict-db --json assets -q '.assets[].name' | grep -qx 'data-backup.db.gz'; then
             cp .betpredict/data.db.gz .betpredict/data-backup.db.gz && gh release upload betpredict-db .betpredict/data-backup.db.gz --clobber || true
           fi
+          # copie datată, una pe zi, ultimele 7 zile (11.12): o greșeală observată după câteva zile se poate încă repara
+          d=$(date -u +%F)
+          names=$(gh release view betpredict-db --json assets -q '.assets[].name' || true)
+          if [ -n "$names" ] && ! echo "$names" | grep -qx "data-$d.db.gz"; then
+            cp .betpredict/data.db.gz ".betpredict/data-$d.db.gz" && gh release upload betpredict-db ".betpredict/data-$d.db.gz" --clobber || true
+            rm -f ".betpredict/data-$d.db.gz"
+            cutoff=$(date -u -d '7 days ago' +%F)
+            echo "$names" | grep -E '^data-[0-9]{4}-[0-9]{2}-[0-9]{2}\.db\.gz$' | while read -r n; do
+              dd=${n#data-}; dd=${dd%.db.gz}
+              if [[ "$dd" < "$cutoff" ]]; then gh release delete-asset betpredict-db "$n" -y || true; fi
+            done
+          fi
           gh release upload betpredict-db .betpredict/data.db.gz --clobber
           [ -f .betpredict/site_api.tar.gz ] && gh release upload betpredict-db .betpredict/site_api.tar.gz --clobber || true
 
@@ -234,6 +246,7 @@ jobs:
         run: |
           python -m betpredict site-assemble --dist frontend/dist --out _site --api .betpredict/site_api/api
           python -m betpredict scan-secrets _site/assets _site/api
+          python scripts/secret_scan.py _site/api
 
       - name: Deploy pe gh-pages
         if: github.ref == 'refs/heads/main' && (steps.mode.outputs.mode != 'closing' || steps.run.outputs.publish == '1')

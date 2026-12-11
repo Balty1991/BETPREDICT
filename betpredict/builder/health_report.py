@@ -249,7 +249,7 @@ def doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, A
 
 
 # ------------------------------------------------------------------ intervenția (cerută 08.12)
-CORR_MIN_N = 100     # selecții decontate pe piață înainte de orice corecție
+CORR_MIN_N = 40      # selecții decontate pe piață înainte de orice corecție (11.12: de la 40, nu 100 — micșorarea spre 1 cu CORR_K ține loc de prudență)
 CORR_K = 60.0        # câștiguri virtuale „exact cum promitem” (micșorare spre 1)
 CORR_FLOOR = 0.85    # cel mult −15% din șansă
 
