@@ -37,7 +37,8 @@ function offer(eventId: string): Promise<SbOdd[]> {
 /** Găsește cota Superbet (uuid + preț) pentru selecția noastră (aceeași mapare ca ingestia din backend). */
 export interface SbResolved { uuid: string; price: number; outcomeId: number; sbv: string; fromRef?: boolean }
 export async function resolveOdd(l: SbLegRef): Promise<SbResolved | null> {
-  const odds = (await offer(l.eventId)).filter((o) => (o.status ?? 'active') === 'active' && o.uuid);
+  const all = await offer(l.eventId);
+  const odds = all.filter((o) => (o.status ?? 'active') === 'active' && o.uuid);
   const pick = (mid: number, name: string) => odds.find((o) => o.marketId === mid && (o.name ?? '').trim() === name);
   let o: SbOdd | undefined;
   const s = l.selection;
@@ -60,11 +61,17 @@ export async function resolveOdd(l: SbLegRef): Promise<SbResolved | null> {
   else if (l.market === 'over_under' && l.line != null) o = pick(M.total, `${s === 'OVER' ? 'Peste' : 'Sub'} ${l.line}`);
   else if (l.market === 'draw_no_bet') { const d = odds.filter((x) => x.marketId === M.dnb); o = d[s === 'HOME' ? 0 : 1]; }
   if (o?.uuid && o.price && o.outcomeId != null) return { uuid: o.uuid, price: o.price, outcomeId: o.outcomeId, sbv: o.specialBetValue ?? '' };
-  // oferta nu s-a putut citi din telefon: id-urile publicate de Robot („outcomeId,sbv,uuid”) ajung pentru bilet
   const ref = (l.pick?.ref ?? named?.ref)?.split(',');
-  if (ref && ref.length >= 3 && /^\d+$/.test(ref[0]) && ref[ref.length - 1]) {
-    return { outcomeId: Number(ref[0]), sbv: ref.slice(1, -1).join(','), uuid: ref[ref.length - 1], price: 0, fromRef: true };
+  const refOk = !!ref && ref.length >= 3 && /^\d+$/.test(ref[0]) && !!ref[ref.length - 1];
+  if (refOk && all.length) {
+    // oferta s-a citit: id-ul Robotului contează doar dacă selecția e încă ACTIVĂ (11.12: o linie suspendată sau mutată,
+    // ex. Sub 3.75 → Sub 3.5, era trimisă oricum, iar Superbet o arunca în tăcere: 10 din 12 pe bilet)
+    const live = odds.find((x) => x.uuid === ref![ref!.length - 1]);
+    if (live?.price && live.outcomeId != null) return { uuid: live.uuid!, price: live.price, outcomeId: live.outcomeId, sbv: live.specialBetValue ?? '' };
+    return null;
   }
+  // oferta nu s-a putut citi din telefon: id-urile publicate de Robot („outcomeId,sbv,uuid”) ajung pentru bilet
+  if (refOk) return { outcomeId: Number(ref![0]), sbv: ref!.slice(1, -1).join(','), uuid: ref![ref!.length - 1], price: 0, fromRef: true };
   return null;
 }
 

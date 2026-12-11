@@ -84,7 +84,10 @@ export function PlayOnSuperbet({ t, open, onClose }: { t: Ticket; open: boolean;
   const ready = legBets.flat();
   const nReady = legBets.filter((b) => b.length).length;
   const loading = open && (res.length !== legs.length || bb.length !== legs.length);
-  const total = legs.reduce((a, l, i) => (started(i) ? a : a * (res[i]?.price || l.odds || 1)), 1);
+  // selecțiile pe care Superbet nu le mai are acum (suspendate / linie mutată): nu intră pe biletul precompletat
+  const missing = loading ? [] : legs.filter((l, i) => !started(i) && !!l.sb_event_id && !legBets[i].length);
+  // cota = exact ce ajunge pe biletul Superbet (fără selecțiile lipsă)
+  const total = legs.reduce((a, l, i) => (started(i) || (!loading && l.sb_event_id && !legBets[i].length) ? a : a * (res[i]?.price || l.odds || 1)), 1);
   const begun = legs.filter((_, i) => started(i));
   const totalTxt = total >= 100 ? String(Math.round(total)) : total.toFixed(2);
   const openLeg = (e: MouseEvent, i: number) => {
@@ -103,6 +106,13 @@ export function PlayOnSuperbet({ t, open, onClose }: { t: Ticket; open: boolean;
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}
           Deschide biletul precompletat ({nReady}/{legs.length - begun.length}) · cotă {totalTxt}
         </button>
+        {missing.length > 0 && (
+          <div className="rounded-lg bg-loss px-2.5 py-1.5 text-[11px] text-loss">
+            <p className="font-semibold">{missing.length === 1 ? 'O selecție nu mai e' : `${missing.length} selecții nu mai sunt`} acum în oferta Superbet (piață suspendată sau linie schimbată) și nu {missing.length === 1 ? 'intră' : 'intră'} pe bilet. Biletul se deschide cu {nReady}, la cota de mai sus:</p>
+            <ul className="mt-0.5 list-disc pl-4">{missing.map((l) => <li key={`${l.match_id}-${l.selection}`}>{l.home} – {l.away}: {plainPick(l.market, l.line, l.selection, l.label)}</li>)}</ul>
+            <p className="mt-0.5">Poți căuta meciul în Superbet (atinge selecția de mai jos) și pune ce e disponibil, sau joci biletul fără {missing.length === 1 ? 'ea' : 'ele'}.</p>
+          </div>
+        )}
         {begun.length > 0 && (
           <div className="rounded-lg bg-warn px-2.5 py-1.5 text-[11px] text-warn">
             <p className="font-semibold">{begun.length === 1 ? 'Un meci a început' : `${begun.length} meciuri au început`} și nu mai intră pe bilet (Superbet nu le mai primește înainte de start). Biletul se deschide cu celelalte {legs.length - begun.length}, la cota de mai sus:</p>
@@ -135,7 +145,7 @@ export function PlayOnSuperbet({ t, open, onClose }: { t: Ticket; open: boolean;
                 </span>
                 <span className="text-right">
                   <span className="num block text-sm font-extrabold">{fo(res[i]?.price || l.odds)}</span>
-                  <span className={cn('block text-[10px]', res[i] ? 'text-[hsl(0_75%_55%)]' : 'text-muted-foreground')}>{started(i) ? 'început' : !l.sb_event_id ? 'nu e în Superbet' : res[i] ? (res[i]!.fromRef ? 'pe bilet' : 'Superbet acum') : l.market === 'boost' ? 'cotă mărită' : bb[i] ? 'Bet Builder' : l.bb_steps?.length ? 'Bet Builder manual' : loading ? '…' : 'negăsit'}</span>
+                  <span className={cn('block text-[10px]', res[i] ? 'text-[hsl(0_75%_55%)]' : 'text-muted-foreground')}>{started(i) ? 'început' : !l.sb_event_id ? 'nu e în Superbet' : res[i] ? (res[i]!.fromRef ? 'pe bilet' : 'Superbet acum') : l.market === 'boost' ? 'cotă mărită' : bb[i] ? 'Bet Builder' : l.bb_steps?.length ? 'Bet Builder manual' : loading ? '…' : 'nu e acum în ofertă'}</span>
                 </span>
               </a>
             </li>
