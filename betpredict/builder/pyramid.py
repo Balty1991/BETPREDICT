@@ -939,7 +939,9 @@ def pick_rec_2(conn: sqlite3.Connection, now: Optional[datetime], rules: Dict[st
     for c in S.load_recommended(conn, now):
         if not (lo_ko <= (c.kickoff_utc or "") < end) or c.match_id in played or c.match_id in (exclude or set()):
             continue
-        if S.is_intl(c) or c.market == "bb" or c.selection in S.SHORT_EXCLUDE or not S.leg_ok(c):
+        # 11.12: aceleași excluderi ca la biletele Robotului (GG, oaspete favorit, Peste 1.5); pe piramidă oaspetele a avut un
+        # singur pas (pierdut), deci decide măsurarea de pe biletele super (39 sel., promis 62% / intrat 46%)
+        if S.is_intl(c) or c.market == "bb" or c.selection in S.SHORT_EXCLUDE or not S.robot_ok(c) or not S.leg_ok(c):
             continue
         if (c.market, c.selection) in weak:
             dropped += 1
@@ -951,7 +953,7 @@ def pick_rec_2(conn: sqlite3.Connection, now: Optional[datetime], rules: Dict[st
                 by_n[n][k] = c
     lo, hi = rules["band"]
     pick = None
-    # 09.12: întâi doar selecțiile „ieftine” (nivelul A al biletelor de ~10: favorit gazdă/oaspete, orice selecție ≤ 1,35,
+    # 09.12: întâi doar selecțiile „ieftine” (nivelul A al biletelor de ~10: favorit gazdă (oaspetele exclus din 11.12), orice selecție ≤ 1,35,
     # piețele găsite de Robot ≤ 1,45). Cotele de închidere Superbet, cluburi, meciuri de zi, pas câștigat 66% / 52% / 58%
     # (13–24.11, 25.11–2.12, 3.12+) față de 51% / 47% / 50% cu orice selecție recomandată. Abia apoi regula veche (rezervă).
     tier_a = {id(c) for c in S.tier_a([c for d in by_n.values() for c in d.values()])}

@@ -866,6 +866,10 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
                     if not cand_legs:
                         continue
                     total = math.prod(c.odds for c in cand_legs)
+                    # Poarta folosește p_honest, NU shown_p (decis 11.12 pe date): pe biletele de ~10 de la 24.11 au intrat 7 din 55
+                    # față de 3,26 așteptate cu shown_p (×0,95 pe fiecare selecție se compune: 0,95^8 = 0,66; selecțiile din aceeași
+                    # seară sunt și corelate). Cu poarta pe shown_p ar fi trecut 7 bilete de ~10 din 58. Pragul e un filtru relativ
+                    # (ce structură de bilet alegem), nu o promisiune de EV; EV-ul afișat rămâne cel prudent, din shown_p.
                     p_t = math.prod(min(0.99, c.p_honest) for c in cand_legs)
                     if p_t * (total + (total - 1) * superbonus(cand_legs)) - 1 >= MIN_TICKET_EV and p_t > best_p:
                         legs, best_p = cand_legs, p_t
