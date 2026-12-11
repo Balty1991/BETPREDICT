@@ -1,6 +1,6 @@
 """Cote JUCABILE Superbet (RO) → ``odds_snapshot`` (source='superbet').
 
-Endpoint public (fără cont/cookie), găsit în ``src/superbet_recon.py`` / ``src/superbet_live_odds.py``:
+Endpoint public (fără cont/cookie), găsit în ``legacy/src/superbet_recon.py`` / ``legacy/src/superbet_live_odds.py``:
 
 * ``/v2/ro-RO/events/by-date?offerState=prematch&sportId=5&startDate&endDate`` — toate meciurile
   de fotbal din fereastră, dar DOAR piața preselectată (1X2);
