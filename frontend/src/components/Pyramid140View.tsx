@@ -514,11 +514,19 @@ type PyrDoc = NonNullable<ReturnType<typeof useP140>['data']>;
 const DOT: Record<string, string> = { won: 'bg-[hsl(var(--win))] text-white', lost: 'bg-[hsl(var(--loss))] text-white', pending: 'bg-primary/20 text-primary ring-1 ring-primary', no_bet: 'bg-muted text-muted-foreground' };
 const dm = (iso?: string | null) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString('ro-RO', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
 
+/** Piramida 1,45 a pornit pe 11.12 (seria 17 a vechii piramide de cotă 2): e o piramidă nouă, deci seriile,
+ *  recordul și pașii se numără de la zero de atunci. Istoricul de cotă 2 rămâne în DB, doar nu se mai amestecă aici. */
+const ERA_START: Partial<Record<Track, string>> = { '1.20': '2026-12-11' };
+
 /** Recordul și istoricul seriilor: fiecare serie cu zilele ei (✓ pas câștigat, × pierdut, · pauză), cea curentă sus. */
 function SeriesTimeline({ d, track }: { d: PyrDoc; track: Track }) {
-  const runs = [...(d.runs ?? [])].sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
-  const hist = [...(d.history ?? [])].sort((a, b) => a.date.localeCompare(b.date));
-  const rec = d.record?.steps ?? 0;
+  const era = ERA_START[track] ?? '';
+  const eraRuns = (d.runs ?? []).filter((r) => (r.start_date ?? '') >= era);
+  const firstId = Math.min(...eraRuns.map((r) => r.id ?? 0));
+  const no = (r: { id?: number | null }) => (era ? (r.id ?? 0) - firstId + 1 : r.id);  // numerotare de la 1 în piramida nouă
+  const runs = [...eraRuns].sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
+  const hist = [...(d.history ?? [])].filter((h) => h.date >= era).sort((a, b) => a.date.localeCompare(b.date));
+  const rec = era ? 0 : d.record?.steps ?? 0;
   const best = Math.max(0, ...runs.map((r) => r.steps ?? 0));
   const settled = hist.filter((h) => h.result === 'won' || h.result === 'lost');
   const won = settled.filter((h) => h.result === 'won').length;
@@ -549,7 +557,7 @@ function SeriesTimeline({ d, track }: { d: PyrDoc; track: Track }) {
               <li key={r.id} className="relative">
                 <span className={cn('absolute -left-[22px] top-1 h-3 w-3 rounded-full ring-4 ring-[hsl(var(--card))]', on ? 'bg-primary' : r.status === 'lost' ? 'bg-[hsl(var(--loss))]' : 'bg-[hsl(var(--win))]')} aria-hidden />
                 <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                  <span className="text-[13px] font-extrabold">Seria {r.id}{on && <span className="ml-1.5 rounded-full bg-primary/15 px-1.5 py-px text-[10px] font-bold uppercase text-primary">în curs</span>}</span>
+                  <span className="text-[13px] font-extrabold">Seria {no(r)}{on && <span className="ml-1.5 rounded-full bg-primary/15 px-1.5 py-px text-[10px] font-bold uppercase text-primary">în curs</span>}</span>
                   <span className="num text-[11px] text-muted-foreground">{dm(r.start_date)}{r.end_date && r.end_date !== r.start_date ? ` → ${dm(r.end_date)}` : !r.end_date ? ' → azi' : ''}</span>
                 </div>
                 <div className="text-[11px] text-muted-foreground">
@@ -583,7 +591,7 @@ export function Pyramid140Stats({ track = '1.40' }: { track?: Track }) {
   const expected = track;
   if (api.loading || (d?.track && d.track !== expected)) return <Loading />;
   if (!d) return <Notice>Încă nu există date pentru {COPY[track].title}.</Notice>;
-  const start = track === '1.20' ? '2026-11-15' : null;
+  const start = ERA_START[track] ?? null;
   const h = (d.history ?? []).filter((x) => !start || x.date >= start);
   const runs = (d.runs ?? []).filter((x) => !start || (x.start_date ?? '') >= start);
   const won = h.filter((x) => x.result === 'won').length, lost = h.filter((x) => x.result === 'lost').length;

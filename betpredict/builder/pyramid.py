@@ -398,7 +398,7 @@ KEY_120 = "pyramid120.day."
 RULES_145: Dict[str, Any] = {
     **RULES_CORNER2, "target_odds": 1.45, "band": [1.38, 1.56], "max_legs": 2, "min_leg_p": 0.6, "min_p": 0.58,
     "leg_odds": [1.15, 1.55], "rec_legs": [[1, [1.38, 1.55]], [2, [1.15, 1.25]]],
-    "withdraw_steps": [3, 6, 9], "withdraw_pct": 0.5, "suggest_at": 6, "calib_since": "2026-12-12",
+    "withdraw_steps": [3, 6, 9], "withdraw_pct": 0.5, "suggest_at": 6, "calib_since": "2026-12-11",
     "label": "Piramida 1,45",
 }
 
