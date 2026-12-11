@@ -173,6 +173,13 @@ def ticket_roi(conn: sqlite3.Connection, since: str) -> List[Dict[str, Any]]:
               ("Cornere · ~10", [r for r in cor if r[0] == "10"]),
               ("Cornere · ~50", [r for r in cor if r[0] == "50"]),
               ("Cornere · mari", [r for r in cor if r[0] not in ("10", "50")])]
+    try:  # piramida 1,45: fiecare pas ca pariu la miză egală, doar pe regulile noi
+        from betpredict.builder.pyramid import RULES_145
+
+        pyr = [r for r in _ticket_series(conn, "pyramid", str(RULES_145.get("calib_since") or since)) if r[0] == "p120"]
+        groups.append(("Piramida 1,45 · pași", pyr))
+    except Exception:  # noqa: BLE001
+        pass
     return [roi_block(k, v) for k, v in groups if v]
 
 
