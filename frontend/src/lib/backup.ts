@@ -116,10 +116,14 @@ export async function restoreSnapshot(day: string) {
   return restoreBackup(s.json);
 }
 
-function fingerprint(b: BackupFile): string {
-  const t = JSON.stringify({ s: b.state, e: b.extra }); let h = 2166136261;
-  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return `${t.length}:${(h >>> 0).toString(36)}`;
+function fingerprint(json: string): string {
+  // Amprentă ieftină, pe eșantion: scopul e doar „s-a schimbat ceva?”, nu unicitate criptografică.
+  // Varianta veche serializa toată starea încă o dată și o parcurgea caracter cu caracter —
+  // pe o stare mare bloca firul principal exact când utilizatorul naviga.
+  let h = 2166136261;
+  const step = Math.max(1, Math.floor(json.length / 4096));
+  for (let i = 0; i < json.length; i += step) { h ^= json.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return `${json.length}:${(h >>> 0).toString(36)}`;
 }
 
 export interface AutoStatus { enabled: boolean; lastAuto: number; lastFile: number; nativePath: string | null; error: string | null }
@@ -144,10 +148,10 @@ export function autoSaveNow(force = false): Promise<void> {
       const b = buildBackup();
       const nTickets = b.state.myTickets.length + b.state.robotArchive.length + (b.state.manualPyr?.length ?? 0);
       const empty = nTickets === 0 && !Object.keys(b.state.pyramidLog).length && !b.state.withdrawals.length;
-      const fp = fingerprint(b);
+      const json = JSON.stringify(b);
+      const fp = fingerprint(json);
       if (!force && (fp === lastPrint || empty)) return; // nu suprascriem o copie bună cu una goală
       const day = roDay(new Date());
-      const json = JSON.stringify(b);
       await tx('readwrite', (s) => s.put({ day, at: Date.now(), tickets: nTickets, json } satisfies Snap));
       const days = (await listSnapshots()).map((x) => x.day);
       for (const d of days.slice(KEEP_DAYS)) await tx('readwrite', (s) => s.delete(d));
@@ -181,6 +185,9 @@ export function startAutoBackup() {
   let t: ReturnType<typeof setTimeout> | null = null;
   const later = () => { if (t) clearTimeout(t); t = setTimeout(() => { t = null; void autoSaveNow(); }, 20_000); };
   subscribeState(later);
-  setTimeout(() => void autoSaveNow(), 8_000);
+  // Prima salvare nu concurează cu pornirea și primele navigări: așteaptă un moment liber al firului principal.
+  const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+  if (ric) ric(() => { void autoSaveNow(); }, { timeout: 30_000 });
+  else setTimeout(() => { void autoSaveNow(); }, 25_000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && t) { clearTimeout(t); t = null; void autoSaveNow(); } });
 }

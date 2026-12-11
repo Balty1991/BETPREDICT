@@ -602,6 +602,11 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
     since = max((today - timedelta(days=90)).isoformat(), STATS_SINCE)  # doar Robotul 3.0
     hist = conn.execute("SELECT * FROM ticket WHERE day >= ? AND status!='replaced' ORDER BY day DESC, target_odds, id", (since,)).fetchall()
     hist_json = [x for x in (ticket_json(conn, t, with_reasons=False) for t in hist) if not x.get("below_label")]
+    for x in hist_json:  # istoric: pe biletele încheiate, câmpurile „live” de pe selecții (linkuri și date de plasare)
+        if x.get("status") != "pending":  # nu mai sunt folosite de interfață, dar umflă history.json (MB întregi la parsare)
+            for leg in x.get("legs") or []:
+                for k in ("superbet_url", "sb_event_id", "sb_pick", "bb_steps", "bb_picks", "odds_now", "unavailable", "super_cota"):
+                    leg.pop(k, None)
     seen |= stamp_freshness(conn, hist_json, prev)
     write_json(out_root / "api" / "tickets" / "history.json",
                {"schema": "betpredict.tickets_history.v1", "tickets": hist_json})

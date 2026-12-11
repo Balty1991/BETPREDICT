@@ -4,12 +4,14 @@ import { useEffect, useState, useCallback } from 'react';
 export const BASE = import.meta.env.BASE_URL || './';
 
 const cache = new Map<string, Promise<unknown>>();
-const STALE_MS = 5 * 60 * 1000;
+const STALE_MS = 30 * 60 * 1000;
 const stamps = new Map<string, number>();
 
 /**
  * Citește un JSON static publicat de pipeline. Fără autentificare, fără chei:
- * browserul nu vorbește niciodată cu API-ul BSD. Rezultatul e ținut în memorie 5 min.
+ * browserul nu vorbește niciodată cu API-ul BSD. Rezultatul e ținut în memorie 30 min
+ * (datele se actualizează de câteva ori pe zi; fișierele mari, ex. istoricul biletelor,
+ * nu se mai descarcă și parsează la fiecare câteva minute de navigare).
  * Întoarce `null` dacă fișierul lipsește (404) sau nu e JSON valid.
  */
 export function getJSON<T>(path: string, opts: { fresh?: boolean } = {}): Promise<T | null> {
