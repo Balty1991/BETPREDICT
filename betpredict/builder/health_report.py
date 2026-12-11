@@ -119,6 +119,106 @@ def market_roi(conn: sqlite3.Connection, now: datetime, days: int = DAYS) -> Lis
     return out
 
 
+def _ticket_series(conn: sqlite3.Connection, kind: str, since: str) -> List[Tuple[str, str, float, int, float]]:
+    """(variant, day, plată la 1 leu cu bonus, câștigat?, șansa promisă) pe biletele terminate, în ordine cronologică."""
+    out = []
+    for v, st, odds, notes, day, extra, pt in conn.execute(
+            "SELECT variant, status, total_odds, notes, COALESCE(settled_at, created_at), notes LIKE '%\"extra\": true%', p_ticket FROM ticket "
+            "WHERE kind=? AND status IN ('won','lost') AND created_at>=? ORDER BY COALESCE(settled_at, created_at)", (kind, since)):
+        if extra:
+            continue
+        try:
+            pay = float(json.loads(notes or "{}").get("payout_bonus") or odds or 0)
+        except ValueError:
+            pay = float(odds or 0)
+        out.append((str(v), str(day)[:10], pay, 1 if st == "won" else 0, float(pt or 0)))
+    return out
+
+
+def roi_block(label: str, rows: List[Tuple[str, str, float, int, float]]) -> Dict[str, Any]:
+    """ROI la miză egală cu eroarea standard și interval 95% (aproximare normală), plus cea mai mare scădere
+    (în mize) de la un vârf. Cu sub 5 bilete câștigate intervalul nu e de încredere și nu se dă."""
+    import math
+
+    n = len(rows)
+    won = sum(r[3] for r in rows)
+    if not n:
+        return {"label": label, "n": 0, "won": 0}
+    ret = [(r[2] - 1) if r[3] else -1.0 for r in rows]
+    m = sum(ret) / n
+    sd = math.sqrt(sum((x - m) ** 2 for x in ret) / (n - 1)) if n > 1 else 0.0
+    se = sd / math.sqrt(n) if n else 0.0
+    cum = peak = dd = 0.0
+    for x in ret:
+        cum += x
+        peak = max(peak, cum)
+        dd = max(dd, peak - cum)
+    ok = won >= 5
+    return {"label": label, "n": n, "won": won, "expected": round(sum(r[4] for r in rows), 2), "roi": round(m, 4), "se": round(se, 4) if ok else None,
+            "ci95": [round(m - 1.96 * se, 4), round(m + 1.96 * se, 4)] if ok else None,
+            "drawdown_u": round(dd, 2), "profit_u": round(cum, 2),
+            "first": rows[0][1], "last": rows[-1][1]}
+
+
+def ticket_roi(conn: sqlite3.Connection, since: str) -> List[Dict[str, Any]]:
+    """ROI cu interval și scădere maximă pe fiecare tip de bilet al Robotului și al cornerelor."""
+    from betpredict.builder import corner_tickets as CT
+    from betpredict.builder import super_tickets as ST
+
+    sup = _ticket_series(conn, ST.KIND, since)
+    cor = _ticket_series(conn, CT.KIND, since)
+    groups = [("Robot · cotă ~10", [r for r in sup if r[0] in ST.SHORT]),
+              ("Robot · cotă ~50", [r for r in sup if r[0] in ST.MID]),
+              ("Robot · bilete mari", [r for r in sup if r[0] not in ST.DAILY]),
+              ("Cornere · ~10", [r for r in cor if r[0] == "10"]),
+              ("Cornere · ~50", [r for r in cor if r[0] == "50"]),
+              ("Cornere · mari", [r for r in cor if r[0] not in ("10", "50")])]
+    return [roi_block(k, v) for k, v in groups if v]
+
+
+def corner_calibration(conn: sqlite3.Connection, since: str) -> Optional[Dict[str, Any]]:
+    """Selecțiile de pe biletele de cornere: șansa de la construire vs cât a intrat (fiecare selecție o singură dată)."""
+    import re
+
+    from betpredict.builder.corner_tickets import KIND
+
+    seen: Dict[Tuple[int, str], Tuple[float, int]] = {}
+    for notes, m, sel, res in conn.execute(
+            "SELECT t.notes, l.match_id, l.selection, l.result FROM ticket t JOIN ticket_leg l ON l.ticket_id=t.id "
+            "WHERE t.kind=? AND t.status!='replaced' AND t.created_at>=? AND l.result IN ('won','lost')", (KIND, since)):
+        try:
+            n = json.loads(notes or "{}")
+        except ValueError:
+            continue
+        p = (n.get("leg_p") or {}).get(f"{m}|{sel}")
+        if p is None:
+            for x in n.get("leg_reasons") or []:
+                if x.get("m") == m and x.get("s") == sel:
+                    mm = re.search(r"Șansă (\d+)%", " ".join(x.get("r") or []))
+                    p = int(mm.group(1)) / 100 if mm else None
+        if p is not None:
+            seen[(m, sel)] = (float(p), 1 if res == "won" else 0)
+    if not seen:
+        return None
+    v = list(seen.values())
+    n = len(v)
+    pm = sum(p for p, _ in v) / n
+    hit = sum(y for _, y in v) / n
+    return {"n": n, "promis": round(pm, 4), "intrat": round(hit, 4), "raport": round(hit / pm, 3) if pm else None,
+            "brier": round(sum((p - y) ** 2 for p, y in v) / n, 4)}
+
+
+def engine_status(conn: sqlite3.Connection, now: datetime, days: int = 3) -> Dict[str, Any]:
+    """Ce motor a făcut predicțiile din ultimele zile (v2 = LightGBM + Dixon-Coles; robot-v1 = rezerva Poisson + ELO)."""
+    since = _fmt_day(now - timedelta(days=days))
+    rows = conn.execute("SELECT COALESCE(json_extract(reasons_json, '$.engine'), model_version), COUNT(*) FROM prediction "
+                        "WHERE created_at>=? GROUP BY 1", (since,)).fetchall()
+    by = {str(k): int(c) for k, c in rows}
+    tot = sum(by.values())
+    v1 = by.get("robot-v1", 0)
+    return {"days": days, "by_engine": by, "v1_share": round(v1 / tot, 4) if tot else None, "fallback": bool(tot and v1 / tot > 0.2)}
+
+
 def doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, Any]:
     from betpredict.builder.super_tickets import TICKETS_RESET_AT
 
@@ -129,7 +229,15 @@ def doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, A
     alerts += [f"Șansa promisă la „{m['label']}” e prea mare: intră {m['raport']:.0%} din cât promitem ({m['n']} selecții)"
                for m in cal.get("markets", []) if m["n"] >= 100 and (m["raport"] or 1) < CALIB_ALERT]
     corr = corrections(conn)
+    bil = ticket_roi(conn, TICKETS_RESET_AT)
+    ccal = corner_calibration(conn, TICKETS_RESET_AT)
+    eng = engine_status(conn, now)
+    if eng["fallback"]:
+        alerts.insert(0, f"Modelul principal (v2) n-a rulat: {eng['v1_share']:.0%} din predicțiile ultimelor {eng['days']} zile vin din rezerva v1")
+    if ccal and ccal["n"] >= 100 and (ccal["raport"] or 1) < CALIB_ALERT:
+        alerts.append(f"Cornere: intră {ccal['raport']:.0%} din cât promitem ({ccal['n']} selecții)")
     return {"generated_at": _fmt_day(now), "days": DAYS, "calibrare": cal, "piete": mk, "alerte": alerts,
+            "bilete": bil, "cornere_calibrare": ccal, "motor": eng,
             "interventii": {"corectii": corr, "scoase": [m["label"] for m in mk if m["alerta"]]}}
 
 

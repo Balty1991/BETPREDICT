@@ -175,6 +175,9 @@ final class Checker {
                             String name = "p140".equals(v) ? "Piramida 1.40" : "p120".equals(v) ? "Piramida 1.20" : "p160".equals(v) ? "Piramida 1.60" : "pboost".equals(v) ? "Piramida Cote mărite"
                                 : "pmici".equals(v) ? "Piramida Ligi mici"
                                 : "pr5".equals(v) ? "Piramida ~5" : "pr10".equals(v) ? "Piramida ~10" : "Piramida 2.00";
+                            // numele afișat de server are prioritate: codul intern „p120” e acum Piramida cotă 2
+                            String vl = p.optString("variant_label", "");
+                            if (!vl.isEmpty()) name = vl.startsWith("Piramid") ? vl : "Piramida " + vl;
                             String act = p.optString("pyr_action", "");
                             String txt = p.optString("pyr_action_text", "");
                             Notifier.show(c, NotifyPrefs.PYRAMID, nid++, name + ": " + (act.isEmpty() ? "" : act + " · ") + "cota " + odds(p.optDouble("total_odds", 0)),

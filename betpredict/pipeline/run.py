@@ -471,6 +471,10 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
         robot = Robot(conn, now=now)
         report["steps"]["robot"] = robot.run(today - timedelta(days=0), today + timedelta(days=days_ahead))
         report["steps"]["robot"]["history_matches"] = robot.n_history
+        if report["steps"]["robot"].get("matches") and robot.v2 is None and (robot.art is not None or robot.n_history >= 5000):
+            # modelul principal (v2) n-a rulat: predicțiile vin din rezerva v1 → se vede ca „date parțiale” în aplicație
+            report["warnings"].append({"step": "robot", "error": "FallbackV1",
+                                       "detail": "modelul v2 n-a rulat; predicțiile vin din rezerva v1 (Poisson + ELO)"})
         tick("robot")
         sa_settle()
         report["steps"]["settle"] = settle_all(conn, now)
