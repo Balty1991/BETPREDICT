@@ -1007,6 +1007,35 @@ def pick_rec_2(conn: sqlite3.Connection, now: Optional[datetime], rules: Dict[st
                       "retragi jumătate din bancă, iar seria continuă cu restul."}
 
 
+SWITCH145_ID = "switch145-2026-12-11"
+
+
+def switch_to_145_once(conn: sqlite3.Connection, day: date, now: Optional[datetime] = None) -> bool:
+    """O dată (cerut 11.12, biletul de cotă 2 al zilei nu era pus): biletul pending de cotă ~2 care n-a început încă
+    se înlocuiește cu unul pe regulile ~1,45. Seria și banca rămân; pasul neînceput se șterge, ca noul bilet să fie același pas."""
+    key = f"pyramid.switch.pyramid120.{SWITCH145_ID}"
+    ensure_track_tables(conn, "pyramid120")
+    if repo.get_state(conn, key):
+        return False
+    now_s = canon_utc((now or datetime.now(timezone.utc)).isoformat()) or ""
+    changed = []
+    with conn:
+        for t in conn.execute("SELECT id, total_odds FROM ticket WHERE kind='pyramid' AND variant='p120' AND status='pending'").fetchall():
+            if float(t["total_odds"] or 0) < 1.7:
+                continue  # deja pe regulile noi
+            legs = conn.execute("SELECT m.kickoff_utc, tl.result FROM ticket_leg tl JOIN match m ON m.id=tl.match_id WHERE tl.ticket_id=?",
+                                (t["id"],)).fetchall()
+            if any(r["result"] for r in legs) or any((r["kickoff_utc"] or "") <= now_s for r in legs):
+                continue  # a început: rămâne
+            conn.execute("UPDATE ticket SET status='replaced' WHERE id=?", (t["id"],))
+            conn.execute("DELETE FROM pyramid120_step WHERE ticket_id=? AND result IS NULL", (t["id"],))
+            changed.append(t["id"])
+        if changed:
+            conn.execute("DELETE FROM ingest_state WHERE key=?", (f"{KEY_120}{day.isoformat()}",))
+        repo.set_state(conn, key, json.dumps({"at": repo.now_iso(), "replaced": changed}))
+    return bool(changed)
+
+
 def build_pyramid_120_day(conn: sqlite3.Connection, day: date, now: Optional[datetime] = None, replace: bool = False,
                           exclude: Optional[set] = None) -> Dict[str, Any]:
     """Cota 2 a zilei: doar predicțiile recomandate. Rezerva cu cornere (−3…−7% la Superbet) nu mai intră: mai bine pauză."""
@@ -1020,6 +1049,7 @@ def build_pyramid_120_day(conn: sqlite3.Connection, day: date, now: Optional[dat
     fresh = reset_corner2_series(conn, day)
     split_corner_lost_series(conn)
     replace_offday_corner_ticket(conn)
+    switch_to_145_once(conn, day, now)
     return _build_track_day(conn, day, now, replace or fresh, "pyramid120", KEY_120, RULES_145, picker, "p120")
 
 
