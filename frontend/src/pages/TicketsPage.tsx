@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router';
-import { Ticket as TicketIcon, Rocket, History, Target, Flag, Dices, BarChart3, ChevronDown, Bot, Plus } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router';
+import { Ticket as TicketIcon, Rocket, History, Target, Flag, Dices, BarChart3, ChevronDown, ChevronRight, Bot, Plus } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadTicketsHistory } from '@/lib/data';
 import { useSettledTickets, useTodayBoard } from '@/lib/hooks';
@@ -240,10 +240,12 @@ export default function TicketsPage() {
   const tabParam = params.get('fila') as Tab | null;
   const tab: Tab = tabParam ?? (focusT ? (finished(focusT) && !shownTop.has(focus) ? 'istoric' : isCorner(focusT) ? 'cornere' : mine(focusT) && focusT.kind !== 'acca_super' ? 'mele' : 'robot') : 'robot');
   const setTab = (t: Tab) => { const p = new URLSearchParams(params); p.set('fila', t); p.delete('bilet'); setParams(p, { replace: true }); };
+  const focusIdx = focus && tab === 'istoric' ? doneShown.findIndex((t) => String(t.id) === focus) : -1;
+  const shownLimit = Math.max(limit, focusIdx + 5);
   useEffect(() => {
     if (!focus || busy) return;
     document.getElementById(`bilet-${focus}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [focus, busy]);
+  }, [focus, busy, shownLimit]);
   const ts = track.data?.today_short;
   const robotLive = todayShort.filter((t) => !finished(t)).length + mids.length + longs.length + shortOther.length;
   const cornerLive = todayC10.filter((t) => !finished(t)).length + cActive.length;
@@ -395,9 +397,9 @@ export default function TicketsPage() {
             </div>
           </div>
           {busy ? <Skeleton className="h-24 w-full rounded-2xl" />
-            : doneShown.length ? <div className="space-y-2">{doneShown.slice(0, limit).map((t) => <TicketRow key={t.id} t={t} title={rowTitle(t)} />)}</div>
+            : doneShown.length ? <div className="space-y-2">{doneShown.slice(0, shownLimit).map((t) => <TicketRow key={t.id} t={t} title={rowTitle(t)} />)}</div>
             : <p className="card px-4 py-3 text-[12px] text-muted-foreground">Nimic aici încă.</p>}
-          {doneShown.length > limit && <button type="button" className="btn btn-outline w-full" onClick={() => setLimit((n) => n + 20)}>Mai multe ({doneShown.length - limit} rămase)</button>}
+          {doneShown.length > shownLimit && <button type="button" className="btn btn-outline w-full" onClick={() => setLimit(shownLimit + 20)}>Mai multe ({doneShown.length - shownLimit} rămase)</button>}
         </Group>
       )}
     </div>
@@ -408,7 +410,15 @@ export default function TicketsPage() {
 type Agg = { n: number; won: number; lost: number; pending: number; expected: number; roi: number | null; best: number | null };
 type TrackDoc = { since: string | null; short: Agg; mid?: Agg; long: Agg; all: Agg; extra?: Agg; leg_hit: number | null; legs: number;
   last: { variant: string; status: string; odds: number; day: string }[]; today_short?: { made: number; matches: number } | null; near?: Near };
-type Near = { lost: number; one: number; two: number; by_market: { label: string; n: number }[] };
+type NearT = { id: number; variant: string | null; odds: number | null; day: string; missed: number; legs: number; by: string[] };
+type Near = { lost: number; one: number; two: number; by_market: { label: string; n: number }[]; tickets?: NearT[] };
+
+const nearTitle = (t: NearT) => {
+  const v = String(t.variant ?? '');
+  const n = Number(v.replace(/^s/, ''));
+  const tier = Number.isFinite(n) && n > 0 ? `~${n.toLocaleString('ro-RO')}` : v;
+  return v.startsWith('s') ? `Cotă ${tier}` : `Cornere ${tier}`;
+};
 
 /** Biletele pierdute la limită: la o singură selecție / la două, și piața care le-a picat. */
 function NearMiss({ n }: { n?: Near }) {
@@ -418,6 +428,28 @@ function NearMiss({ n }: { n?: Near }) {
       <div className="flex justify-between"><span className="text-muted-foreground">Pierdute la limită</span>
         <b>{n.one} la o selecție · {n.two} la două <span className="font-normal text-muted-foreground">din {n.lost}</span></b></div>
       {n.by_market.length > 0 && <div className="mt-1 text-muted-foreground">Le-a picat: {n.by_market.map((m) => `${m.label} (${m.n})`).join(', ')}</div>}
+      {!!n.tickets?.length && (
+        <details className="group mt-2">
+          <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg bg-background/50 px-2.5 py-2 font-bold text-primary">
+            <span>Vezi biletele ({n.tickets.length})</span><ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+          </summary>
+          <ul className="mt-1.5 space-y-1.5">
+            {n.tickets.map((t) => (
+              <li key={t.id}>
+                <Link to={`/bilete?fila=istoric&bilet=${t.id}`} className="press flex items-center gap-2.5 rounded-xl bg-background/50 px-2.5 py-2 shadow-[inset_0_0_0_1px_hsl(var(--glass-border))]">
+                  <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-black text-white', t.missed === 1 ? 'bg-[hsl(var(--warn))]' : 'bg-[hsl(var(--loss)/0.85)]')}>−{t.missed}</span>
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block text-[12px] font-bold text-foreground">{nearTitle(t)} <span className="num font-semibold text-muted-foreground">· {t.legs - t.missed}/{t.legs} intrate</span></span>
+                    <span className="block truncate text-[10.5px]">{new Date(t.day).toLocaleDateString('ro-RO', { day: 'numeric', month: 'short' })} · a picat: {t.by.join(', ')}</span>
+                  </span>
+                  {t.odds != null && <span className="num shrink-0 text-[13px] font-black text-foreground">{t.odds >= 100 ? Math.round(t.odds).toLocaleString('ro-RO') : t.odds.toFixed(2)}</span>}
+                  <ChevronRight className="h-4 w-4 shrink-0" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }

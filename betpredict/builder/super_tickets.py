@@ -1023,14 +1023,18 @@ def stats_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[
 def near_miss(conn: sqlite3.Connection, kind: str, since: str) -> Dict[str, Any]:
     """Biletele pierdute la limită (de la noul început): câte au căzut la o singură selecție / la două și pe ce piață
     a căzut selecția unică. Arată ce „strică” biletele aproape câștigate."""
-    rows = conn.execute("""SELECT t.id, l.market, l.selection, l.result FROM ticket t JOIN ticket_leg l ON l.ticket_id=t.id
+    rows = conn.execute("""SELECT t.id, l.market, l.selection, l.result, t.variant, t.total_odds, COALESCE(t.settled_at, t.created_at)
+                           FROM ticket t JOIN ticket_leg l ON l.ticket_id=t.id
                            WHERE t.kind=? AND t.status='lost' AND t.created_at>=?""", (kind, since)).fetchall()
     per: Dict[int, List[Tuple[str, str, Optional[str]]]] = {}
-    for tid, mk, sel, res in rows:
+    meta: Dict[int, Tuple[Any, Any, str]] = {}
+    for tid, mk, sel, res, var, odds, at in rows:
         per.setdefault(tid, []).append((mk or "", sel or "", res))
+        meta[tid] = (var, odds, at or "")
     one = two = 0
     by: Dict[str, int] = {}
-    for legs in per.values():
+    near: List[Dict[str, Any]] = []
+    for tid, legs in per.items():
         lost = [x for x in legs if x[2] == "lost"]
         if len(lost) == 1:
             one += 1
@@ -1038,8 +1042,14 @@ def near_miss(conn: sqlite3.Connection, kind: str, since: str) -> Dict[str, Any]
             by[lab] = by.get(lab, 0) + 1
         elif len(lost) == 2:
             two += 1
+        if 1 <= len(lost) <= 2:
+            var, odds, at = meta[tid]
+            near.append({"id": tid, "variant": var, "odds": round(float(odds), 2) if odds else None, "day": at[:10],
+                         "missed": len(lost), "legs": len(legs), "by": [leg_market_label(*x[:2]) for x in lost]})
+    near.sort(key=lambda x: (x["day"], x["id"]), reverse=True)
     return {"lost": len(per), "one": one, "two": two,
-            "by_market": [{"label": k, "n": v} for k, v in sorted(by.items(), key=lambda kv: -kv[1])][:6]}
+            "by_market": [{"label": k, "n": v} for k, v in sorted(by.items(), key=lambda kv: -kv[1])][:6],
+            "tickets": near[:60]}
 
 
 def leg_market_label(market: str, selection: str) -> str:
