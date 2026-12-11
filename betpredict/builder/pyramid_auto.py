@@ -17,7 +17,7 @@ from betpredict.store import repo
 
 TRACKS: Dict[str, Dict[str, Any]] = {
     "2.00": {"prefix": "pyramidvalue200", "key": P.KEY_VALUE_200, "rules": P.RULES_VALUE_200, "name": "Piramida Value 2.00"},
-    "1.20": {"prefix": "pyramid120", "key": P.KEY_120, "rules": P.RULES_CORNER2, "name": "Piramida 1,45"},
+    "1.20": {"prefix": "pyramid120", "key": P.KEY_120, "rules": P.RULES_145, "name": "Piramida 1,45"},
     "1.55": {"prefix": "pyramid155", "key": P.KEY_155, "rules": P.RULES_155, "name": "Piramida 1.40–1.70"},
     "1.40": {"prefix": "pyramid140", "key": P.KEY_140, "rules": P.RULES_140, "name": "Piramida 1.40"},
     "1.60": {"prefix": "pyramid160", "key": P.KEY_160, "rules": P.RULES_160, "name": "Piramida 1.60"},
