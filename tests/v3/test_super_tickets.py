@@ -15,7 +15,8 @@ def _cand(i, odds=1.6, p=0.62, market="over_under", sel="OVER", line=2.5, league
 
 
 def test_many_tickets_per_tier_with_limited_reuse_and_stats(monkeypatch):
-    monkeypatch.setattr(S, "EXTRA_COMP", {})  # fără variantele în plus (testate separat)
+    monkeypatch.setattr(S, "EXTRA_COMP", {})
+    monkeypatch.setattr(S, "TEST_COMP", {})  # fără variantele în plus (testate separat)
     monkeypatch.setattr(S, "LONG_MAX", S.LONG_ACTIVE)
     monkeypatch.setattr(S, "SEL_CAP", {"YES": 4})  # bazinul de test are doar 3 tipuri de selecții  # fără bilete în plus de zi bogată: a doua rulare nu adaugă nimic
     c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
@@ -48,6 +49,7 @@ def test_many_tickets_per_tier_with_limited_reuse_and_stats(monkeypatch):
 def test_long_tickets_are_kept_at_five_and_replaced_when_lost(monkeypatch):
     monkeypatch.setattr(S, "RICH_MATCHES", 10**6)  # zi obișnuită (miercuri, ofertă normală): exact 5
     monkeypatch.setattr(S, "EXTRA_COMP", {})
+    monkeypatch.setattr(S, "TEST_COMP", {})
     monkeypatch.setattr(S, "SEL_CAP", {"YES": 4})  # bazinul de test are doar 3 tipuri de selecții
     c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
     for i in range(1, 201):
@@ -145,7 +147,8 @@ def test_legs_diversified_and_explained_in_romanian():
     assert max(slots.count(s) for s in slots) <= 3
 
 
-def test_fixed_composition_and_separate_extra_set():
+def test_fixed_composition_and_separate_extra_set(monkeypatch):
+    monkeypatch.setattr(S, "TEST_COMP", {})  # subcategoria Test are testul ei
     c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
     for i in range(1, 301):
         c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?, '2026-11-15T18:00:00Z', 'h', 'a', 'notstarted')", (i,))
@@ -183,6 +186,7 @@ def test_short_ticket_prefers_tier_a_markets(monkeypatch):
         x.kickoff_utc = "2026-11-25T15:00:00Z"
     now = datetime(2026, 11, 25, 8, tzinfo=timezone.utc)
     monkeypatch.setattr(S, "LONG_COMP", {}); monkeypatch.setattr(S, "EXTRA_COMP", {})
+    monkeypatch.setattr(S, "TEST_COMP", {})
     S.build(c, date(2026, 11, 25), now, pool)
     sels = [r[0] for r in c.execute("SELECT l.selection FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.variant='s10'")]
     assert sels and all(s == "HOME" for s in sels)
@@ -394,6 +398,49 @@ def test_near_miss_counts_only_fully_settled_tickets():
 
     n = S.near_miss(c, S.KIND, "")
     assert n["lost"] == 5 and n["one"] == 3 and n["two"] == 1
+    # subcategoria Test are numărătoarea ei: nu intră în rubrica principală și invers
+    cur = c.execute(
+        "INSERT INTO ticket (kind, variant, created_by, target_odds, total_odds, p_ticket, ev, stake, status, created_at, settled_at, notes, day)"
+        " VALUES (?, 's100', 'robot', 100, 100, 0.01, 0, 1, 'lost', '2026-12-12T00:00:00Z', '2026-12-13T00:00:00Z', '{\"test\": true}', '2026-12-12')",
+        (S.KIND,))
+    tid = cur.lastrowid
+    for i, r in enumerate(["won"] * 9 + ["lost"]):
+        c.execute("INSERT INTO ticket_leg (ticket_id, prediction_id, match_id, market, selection, odds, odds_source, result)"
+                  " VALUES (?, NULL, ?, '1x2', 'HOME', 1.4, 'superbet', ?)", (tid, 9000 + i, r))
+    assert S.near_miss(c, S.KIND, "")["lost"] == 5
+    nt = S.near_miss(c, S.KIND, "", test=True)
+    assert nt["lost"] == 1 and nt["one"] == 1 and nt["tickets"][0]["id"] == tid
     by_id = {t["id"]: t for t in n["tickets"]}
     assert by_id[t_ok]["won"] == 24 and by_id[t_ok]["legs"] == 25 and by_id[t_ok]["missed"] == 1
     assert by_id[t_half]["won"] == 10 and by_id[t_half]["missed"] == 1
+
+
+def test_test_track_separate_comp_and_stats(monkeypatch):
+    """13.12 (cerut): subcategoria Test la Robot — componență proprie (doar 100+), înlocuire când se pierde unul,
+    statistici separate: nu intră în cifrele principale (all/long), are urmărirea ei."""
+    monkeypatch.setattr(S, "EXTRA_COMP", {})
+    monkeypatch.setattr(S, "LONG_COMP", {"s100": 1})
+    monkeypatch.setattr(S, "TEST_COMP", {"s500": 2})
+    monkeypatch.setattr(S, "SEL_CAP", {"YES": 4})
+    c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
+    for i in range(1, 201):
+        c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?, '2026-11-15T18:00:00Z', 'h', 'a', 'notstarted')", (i,))
+    kinds = [("ss", "H1U15", 0.0), ("ss", "H2G12", 0.0), ("1x2", "HOME", 0.0)]
+    pool = [_cand(i, odds=1.36 + (i % 7) * 0.02, p=0.74, market=kinds[i % 3][0], sel=kinds[i % 3][1], line=kinds[i % 3][2]) for i in range(1, 201)]
+    for x in pool:
+        x.kickoff_utc = "2026-11-15T18:00:00Z"
+    now = datetime(2026, 11, 14, 8, tzinfo=timezone.utc)
+    S.build(c, date(2026, 11, 14), now, pool)
+    rows = c.execute("SELECT variant, notes FROM ticket WHERE kind=? AND status='pending' AND variant NOT IN ('s10','s50')", (S.KIND,)).fetchall()
+    main = [r for r in rows if not json.loads(r[1]).get("test")]
+    test = [r for r in rows if json.loads(r[1]).get("test")]
+    assert sorted(r[0] for r in main) == ["s100"] and sorted(r[0] for r in test) == ["s500", "s500"]
+    st = S.stats_doc(c, now)
+    assert st["test"]["pending"] == 2
+    assert st["all"]["pending"] == st["short"]["pending"] + st["mid"]["pending"] + 1  # testul nu intră în total
+    # se pierde un bilet de test: la următoarea rulare vine altul de test, setul principal neatins
+    c.execute("UPDATE ticket SET status='lost' WHERE id=(SELECT MIN(id) FROM ticket WHERE kind=? AND notes LIKE '%\"test\": true%')", (S.KIND,))
+    rep = S.build(c, date(2026, 11, 14), now, pool)
+    assert [(m["variant"], m["test"]) for m in rep["made"] if m["variant"] not in ("s10", "s50")] == [("s500", True)]
+    st = S.stats_doc(c, now)
+    assert st["test"]["lost"] == 1 and st["test"]["pending"] == 2 and st["all"]["lost"] == 0

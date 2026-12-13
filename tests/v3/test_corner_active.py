@@ -18,6 +18,7 @@ def _db(n=120, ko='2026-11-26T18:00:00Z'):
 
 
 def test_corners_fixed_composition_extras_and_replacement(monkeypatch):
+    monkeypatch.setattr(C, "TEST_COMP", {})  # subcategoria Test are testul ei
     c = _db(200)
     now = datetime(2026, 11, 25, 8, tzinfo=timezone.utc)
     rep = C.build(c, date(2026, 11, 25), now)
@@ -110,3 +111,18 @@ def test_second_division_combo_preferred_at_equal_chance():
     legs = C._build_to(pool, 100.0, (10, 15), {}, [], random.Random(1))
     assert legs and all(x["pref"] for x in legs)  # aceeași șansă: întâi meciurile din ligile secunde
     assert all(x["p"] == 0.7 for x in legs)
+
+
+def test_corner_test_track_separate_stats(monkeypatch):
+    """13.12 (cerut): subcategoria Test la cornere — componență proprie și statistici separate de setul principal."""
+    monkeypatch.setattr(C, "TEST_COMP", {"100": 1})
+    c = _db(200)
+    now = datetime(2026, 11, 25, 8, tzinfo=timezone.utc)
+    C.build(c, date(2026, 11, 25), now)
+    rows = c.execute("SELECT variant, notes FROM ticket WHERE kind=? AND status='pending' AND variant NOT IN ('10','50')", (C.KIND,)).fetchall()
+    test = [r for r in rows if json.loads(r["notes"]).get("test")]
+    assert [r["variant"] for r in test] == ["100"]
+    total_pending = c.execute("SELECT COUNT(*) FROM ticket WHERE kind=? AND status='pending'", (C.KIND,)).fetchone()[0]
+    s = C.stats_doc(c, now)
+    assert s["test"]["pending"] == 1
+    assert s["all"]["pending"] == total_pending - 1  # biletul de test nu intră în totalul principal

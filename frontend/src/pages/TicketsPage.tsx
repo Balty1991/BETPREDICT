@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Ticket as TicketIcon, Rocket, History, Target, Flag, Dices, BarChart3, ChevronDown, ChevronRight, Bot, Plus } from 'lucide-react';
+import { Ticket as TicketIcon, Rocket, History, Target, Flag, Dices, BarChart3, ChevronDown, ChevronRight, Bot, Plus, FlaskConical } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadTicketsHistory } from '@/lib/data';
 import { useSettledTickets, useTodayBoard } from '@/lib/hooks';
@@ -214,22 +214,24 @@ export default function TicketsPage() {
   const all = [...todayAll, ...robotPast, ...own]
     .filter((t) => (t.kind === 'acca_corners' || t.kind === 'acca_super' || mine(t)) && afterReset(t));
   const showExtra = useStore((s) => !!s.settings.showExtra);
+  const showTest = useStore((s) => !!s.settings.showTest);
   const todayShort = all.filter((t) => isShort(t) && dayOf(t) === today)
     .sort((a, b) => Number(finished(a)) - Number(finished(b)) || (b.p_ticket ?? 0) - (a.p_ticket ?? 0));
-  const todayC10 = all.filter((t) => isCorner(t) && t.variant === '10' && !t.extra && dayOf(t) === today)
+  const todayC10 = all.filter((t) => isCorner(t) && t.variant === '10' && !t.extra && !t.test && dayOf(t) === today)
     .sort((a, b) => Number(finished(a)) - Number(finished(b)) || (b.p_ticket ?? 0) - (a.p_ticket ?? 0));
   const shownTop = new Set([...todayShort, ...todayC10].map((t) => String(t.id)));
   const active = all.filter((t) => !finished(t) && !shownTop.has(String(t.id)));
   const mids = active.filter(isMid).sort(byKick);
-  const longs = active.filter((t) => isLong(t) && !t.extra).sort(byOdds);
+  const longs = active.filter((t) => isLong(t) && !t.extra && !t.test).sort(byOdds);
   const shortOther = active.filter(isShort).sort(byKick);
   const extras = active.filter((t) => t.extra && (isLong(t) || isCorner(t))).sort((a, b) => Number(isCorner(a)) - Number(isCorner(b)) || byOdds(a, b));
+  const testTix = active.filter((t) => t.test && (isLong(t) || isCorner(t))).sort((a, b) => Number(isCorner(a)) - Number(isCorner(b)) || byOdds(a, b));
   const myActive = active.filter((t) => t.kind !== 'acca_super' && !isCorner(t) && mine(t)).sort(byKick);
-  const cActive = active.filter((t) => isCorner(t) && !t.extra);
+  const cActive = active.filter((t) => isCorner(t) && !t.extra && !t.test);
   const c10Other = cActive.filter((t) => t.variant === '10').sort(byKick);
   const c50 = cActive.filter((t) => t.variant === '50').sort(byKick);
   const cBig = cActive.filter((t) => !cornerDay(t)).sort(byOdds);
-  const done = all.filter((t) => finished(t) && !shownTop.has(String(t.id)) && (!t.extra || showExtra))
+  const done = all.filter((t) => finished(t) && !shownTop.has(String(t.id)) && (!t.extra || showExtra) && (!t.test || showTest))
     .sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || String(b.id).localeCompare(String(a.id), undefined, { numeric: true }));
   const isWon = (t: Ticket) => t.status === 'won';
   const prodOk = (t: Ticket) => prod === 'all' || (prod === 'robot' ? t.kind === 'acca_super' : prod === 'cornere' ? isCorner(t) : mine(t));
@@ -341,6 +343,7 @@ export default function TicketsPage() {
             <Rows list={longs} busy={busy} title={rowTitle} empty="Niciun bilet mare în joc. Robotul ține 2 × 100+, 1 × 500+, 1 × 1.000+ și 1 × 10.000+; unul terminat se înlocuiește la următoarea rulare." />
           </Group>
           {(extras.length > 0 || showExtra) && <ExtraSet on={showExtra} tickets={extras} superAgg={track.data?.extra} cornerAgg={ctrack.data?.extra} />}
+          {(testTix.length > 0 || showTest) && <TestSet on={showTest} tickets={testTix} superAgg={track.data?.test} cornerAgg={ctrack.data?.test} superNear={track.data?.test_near} cornerNear={ctrack.data?.test_near} />}
           <details className="group space-y-3">
             <summary className="card flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[13px] font-bold">
               <span className="flex items-center gap-2"><BarChart3 className="h-4 w-4 text-primary" />Detalii: selecții, ratări la limită, reguli</span>
@@ -412,7 +415,7 @@ export default function TicketsPage() {
 
 /** Robotul 1000+: câte bilete s-au terminat, câte au ieșit și câte erau de așteptat după șansă (pe hârtie, miză egală). */
 type Agg = { n: number; won: number; lost: number; pending: number; expected: number; roi: number | null; best: number | null };
-type TrackDoc = { since: string | null; short: Agg; mid?: Agg; long: Agg; all: Agg; extra?: Agg; leg_hit: number | null; legs: number;
+type TrackDoc = { since: string | null; short: Agg; mid?: Agg; long: Agg; all: Agg; extra?: Agg; test?: Agg; test_near?: Near; leg_hit: number | null; legs: number;
   last: { variant: string; status: string; odds: number; day: string }[]; today_short?: { made: number; matches: number } | null; near?: Near };
 type NearT = { id: number; variant: string | null; odds: number | null; day: string; missed: number; legs: number; won?: number; by: string[] };
 type Near = { lost: number; one: number; two: number; by_market: { label: string; n: number }[]; tickets?: NearT[] };
@@ -529,7 +532,7 @@ function TrackStats({ d }: { d?: TrackDoc | null }) {
 }
 
 
-type CornerDoc = { since: string | null; all: Agg; extra?: Agg; tiers: ({ variant: string; target: number } & Agg)[]; leg_hit: number | null; legs: number;
+type CornerDoc = { since: string | null; all: Agg; extra?: Agg; test?: Agg; test_near?: Near; tiers: ({ variant: string; target: number } & Agg)[]; leg_hit: number | null; legs: number;
   active_target: number; active_max: number; last: { variant: string; status: string; odds: number; day: string }[]; near?: Near };
 
 /** Urmărirea rubricii Cornere: bilete câștigate din terminate, pe praguri, selecții intrate, ultimele rezultate. */
@@ -573,6 +576,62 @@ const RULE_ST: Record<RuleRow['status'], [string, string]> = {
   proba: ['în probă', 'bg-muted text-muted-foreground'], confirmata: ['confirmată', 'bg-[hsl(var(--win)/0.15)] text-win'],
   neclar: ['neclar încă', 'bg-amber-500/15 text-amber-600 dark:text-amber-400'], oprita: ['oprită', 'bg-[hsl(var(--loss)/0.15)] text-loss'],
 };
+
+/** Subcategoria „Test”: doar bilete mari (100+) de probă — câte ~15 în joc la Robot și la Cornere, înlocuite când se
+ *  termină unul. Stă ascunsă după un întrerupător; monitorizarea ei (urmărire, ROI, ratări la limită) e separată
+ *  de cifrele principale și biletele nu apar în listele obișnuite cât e închisă. */
+function TestSet({ on, tickets, superAgg, cornerAgg, superNear, cornerNear }: { on: boolean; tickets: Ticket[]; superAgg?: Agg; cornerAgg?: Agg; superNear?: Near; cornerNear?: Near }) {
+  const longT = tickets.filter((t) => t.kind === 'acca_super');
+  const cornT = tickets.filter((t) => t.kind === 'acca_corners');
+  return (
+    <section className="fade-up space-y-3" aria-label="Test" style={{ '--acc': 'var(--warn)' } as CSSProperties}>
+      <div className="sec-head">
+        <div className="relative flex items-center gap-3">
+          <span className="sec-icon"><FlaskConical className="h-5 w-5" /></span>
+          <div className="min-w-0 flex-1 leading-tight">
+            <h2 className="font-display flex items-center gap-2 text-[17px] font-black">Test
+              {on && <span className="whitespace-nowrap rounded-full bg-[hsl(var(--acc)/0.18)] px-2 py-px text-[11px] font-bold text-[hsl(var(--acc))]"><b className="num">{tickets.length}</b> în joc</span>}</h2>
+            <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">Doar cote 100+, ~15 în joc pe categorie, altul nou când se termină unul — doar monitorizare, separat de rest</p>
+          </div>
+          <button type="button" role="switch" aria-checked={on} aria-label="Test" onClick={() => actions.setSettings({ showTest: !on })}
+            className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors', on ? 'bg-[hsl(var(--acc))]' : 'bg-muted')}>
+            <span className={cn('absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all', on ? 'left-[22px]' : 'left-0.5')} />
+          </button>
+        </div>
+        {on && (superAgg || cornerAgg) && (
+          <div className="relative mt-3 divide-y divide-[hsl(var(--glass-border))] rounded-2xl bg-background/40 px-3 shadow-[inset_0_0_0_1px_hsl(var(--glass-border))]">
+            <AggRow icon="🧪" title="Robot · Test" a={superAgg} />
+            <AggRow icon="🚩" title="Cornere · Test" a={cornerAgg} />
+          </div>
+        )}
+        {on && (superNear?.lost || cornerNear?.lost) ? (
+          <div className="relative mt-2 space-y-2">
+            {superNear?.lost ? <div><div className="mb-1 px-0.5 text-[11px] font-extrabold">🧪 Robot · Test</div><NearMiss n={superNear} /></div> : null}
+            {cornerNear?.lost ? <div><div className="mb-1 px-0.5 text-[11px] font-extrabold">🚩 Cornere · Test</div><NearMiss n={cornerNear} /></div> : null}
+          </div>
+        ) : null}
+      </div>
+      {on && (tickets.length ? (
+        <div className="space-y-4">
+          {longT.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">🧪 Robot · Test</span><span className="num text-[11px] text-muted-foreground">{longT.length} în joc</span></div>
+              <Ladder tickets={longT} slots={[['s100', 5], ['s500', 4], ['s1000', 3], ['s5000', 2], ['s10000', 1]]} label={bigLbl} />
+              <div className="stagger space-y-2">{longT.sort((a, b) => (a.total_odds ?? 0) - (b.total_odds ?? 0)).map((t) => <TicketRow key={t.id} t={t} title={`Cotă ${tierLabel(t)}`} />)}</div>
+            </div>
+          )}
+          {cornT.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">🚩 Cornere · Test</span><span className="num text-[11px] text-muted-foreground">{cornT.length} în joc</span></div>
+              <Ladder tickets={cornT} slots={[['100', 5], ['500', 4], ['1000', 3], ['5000', 2], ['10000', 1]]} label={bigLbl} />
+              <div className="stagger space-y-2">{cornT.sort((a, b) => (a.total_odds ?? 0) - (b.total_odds ?? 0)).map((t) => <TicketRow key={t.id} t={t} />)}</div>
+            </div>
+          )}
+        </div>
+      ) : <p className="card px-4 py-3 text-[12px] text-muted-foreground">Robotul le face la următoarea rulare, din meciurile care încap.</p>)}
+    </section>
+  );
+}
 
 /** Regulile de clasare adăugate pe 25.11, verificate pe meciurile jucate de atunci; cele contrazise se opresc singure (săptămânal). */
 function RuleCheck({ d }: { d?: RuleDoc | null }) {

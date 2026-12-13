@@ -212,6 +212,7 @@ export interface Ticket {
   superbonus?: number;
   /** „variantă în plus” (al doilea set de bilete mari, se vede doar cu butonul pornit) */
   extra?: boolean;
+  test?: boolean;
   one_in_n?: number | null;
   p_market?: number | null;
   market_ev?: number | null;

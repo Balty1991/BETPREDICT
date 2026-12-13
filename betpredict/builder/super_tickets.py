@@ -710,6 +710,11 @@ SHORT_PER_DAY = 4     # biletele de ~10 ale zilei: până la 4 (cerut 23.11), me
 # un al doilea set cu aceeași componență, marcat notes.extra, cu meciurile lui (se pot repeta față de setul principal).
 LONG_COMP = {"s100": 2, "s500": 1, "s1000": 1, "s10000": 1}
 EXTRA_COMP: Dict[str, int] = {}
+# 13.12 (cerut): subcategoria „Test” — doar cote 100+, ~15 în joc, complet separată de setul principal și de
+# „variante în plus” (notes.test), cu urmărirea ei în stats_doc. Când se termină unul, la următoarea rulare vine
+# altul pe aceeași țintă. Scopul e doar măsurarea: efectul jucării mai multor variante constant, fără să
+# amestece cifrele principale.
+TEST_COMP = {"s100": 5, "s500": 4, "s1000": 3, "s5000": 2, "s10000": 1}
 LONG_ACTIVE = 5       # biletele lungi: mereu cel mult 5 în joc; când se pierde/termină unul, vine altul în loc
 LONG_CYCLE = ("s100", "s500", "s1000", "s5000", "s10000")  # cerut 21.11: și 100 și 500, în același număr de bilete în joc
 LONG_MAX = 10          # în zilele bogate (weekend / multe meciuri bune) până la 10 bilete lungi în joc
@@ -783,14 +788,18 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
     long_rows = conn.execute("SELECT id, notes, variant FROM ticket WHERE kind=? AND status='pending' AND variant NOT IN ({})".format(
         ",".join("?" * len(DAILY))), (KIND, *sorted(DAILY))).fetchall()
     is_extra = lambda n: bool(json.loads(n or "{}").get("extra"))  # noqa: E731
-    long_active = [(r[0], r[2]) for r in long_rows if not is_extra(r[1])]
+    is_test = lambda n: bool(json.loads(n or "{}").get("test"))  # noqa: E731
+    long_active = [(r[0], r[2]) for r in long_rows if not is_extra(r[1]) and not is_test(r[1])]
     extra_active = [(r[0], r[2]) for r in long_rows if is_extra(r[1])]
+    test_active = [(r[0], r[2]) for r in long_rows if is_test(r[1])]
     need_short = max(0, SHORT_PER_DAY - len(short_today))
     need_mid = max(0, MID_PER_DAY - len(mid_today))
     have_main = [v for _, v in long_active]
     have_extra = [v for _, v in extra_active]
-    plan_long: List[Tuple[str, bool]] = [(v, False) for v, n in LONG_COMP.items() for _ in range(max(0, n - have_main.count(v)))]
-    plan_long += [(v, True) for v, n in EXTRA_COMP.items() for _ in range(max(0, n - have_extra.count(v)))]
+    have_test = [v for _, v in test_active]
+    plan_long: List[Tuple[str, str]] = [(v, "") for v, n in LONG_COMP.items() for _ in range(max(0, n - have_main.count(v)))]
+    plan_long += [(v, "extra") for v, n in EXTRA_COMP.items() for _ in range(max(0, n - have_extra.count(v)))]
+    plan_long += [(v, "test") for v, n in TEST_COMP.items() for _ in range(max(0, n - have_test.count(v)))]
     need_long = len(plan_long)
     if not need_short and not need_mid and not need_long:
         return {"skipped_existing": len(short_today) + len(mid_today) + len(long_active) + len(extra_active)}
@@ -834,21 +843,22 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
     u_m, s_m = _ticket_matches(conn, mid_live)
     u_l, s_l = _ticket_matches(conn, [t for t, _ in long_active])
     u_x, s_x = _ticket_matches(conn, [t for t, _ in extra_active])
-    used_by = {"short": u_s, "mid": u_m, "long": u_l, "extra": u_x}
-    sets_by: Dict[str, List[set]] = {"short": s_s, "mid": s_m, "long": s_l, "extra": s_x}
+    u_t, s_t = _ticket_matches(conn, [t for t, _ in test_active])
+    used_by = {"short": u_s, "mid": u_m, "long": u_l, "extra": u_x, "test": u_t}
+    sets_by: Dict[str, List[set]] = {"short": s_s, "mid": s_m, "long": s_l, "extra": s_x, "test": s_t}
     free = len({c.match_id for c in cands_by["long"]} - set(u_l))
-    plan: List[Tuple[str, bool]] = [("s10", False)] * need_short + [("s50", False)] * need_mid + plan_long
+    plan: List[Tuple[str, str]] = [("s10", "")] * need_short + [("s50", "")] * need_mid + plan_long
     spec = {v: (t, rng) for v, t, _, rng in TIERS}
     # întâi biletele de azi, apoi setul principal, apoi variantele în plus; în fiecare, cele mai grele întâi
     # (biletul de 10.000 are nevoie de selecțiile cu cotă mai mare, cel de 100 se face din orice)
-    plan.sort(key=lambda x: (x[0] not in SHORT, x[0] not in MID, x[1], -spec[x[0]][0] if x[0] not in DAILY else 0))
+    plan.sort(key=lambda x: (x[0] not in SHORT, x[0] not in MID, {"": 0, "extra": 1, "test": 2}[x[1]], -spec[x[0]][0] if x[0] not in DAILY else 0))
     made: List[Dict[str, Any]] = []
     created = repo.now_iso()
     with conn:
-        for i, (variant, extra) in enumerate(plan):
+        for i, (variant, bucket) in enumerate(plan):
             target, rng = spec[variant]
             fam = "short" if variant in SHORT else "mid" if variant in MID else "long"
-            used, made_sets = used_by["extra" if extra else fam], sets_by["extra" if extra else fam]
+            used, made_sets = used_by[bucket or fam], sets_by[bucket or fam]
             legs = None
             # biletul de ~10: întâi doar din piețele de nivel A, apoi din toate
             # biletele lungi: întâi cât mai aproape de țintă (LONG_SPANS), apoi cu fereastra mai largă
@@ -880,7 +890,8 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
             for c in legs:
                 used[c.match_id] = used.get(c.match_id, 0) + 1
             made_sets.append({c.match_id for c in legs})
-            made.append({"variant": variant, "extra": extra, **_insert(conn, variant, target, legs, today, created, extra)})
+            made.append({"variant": variant, "extra": bucket == "extra", "test": bucket == "test",
+                         **_insert(conn, variant, target, legs, today, created, bucket == "extra", bucket == "test")})
     short_now = len(short_today) + sum(1 for m in made if m["variant"] in SHORT)
     try:
         repo.set_state(conn, f"super.short.{today.isoformat()}", json.dumps(
@@ -890,8 +901,9 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
     return {"pool": len(cands_by["long"]), "tickets": len(made), "made": made,
             "short_today": len(short_today) + sum(1 for m in made if m["variant"] in SHORT),
             "mid_today": len(mid_today) + sum(1 for m in made if m["variant"] in MID),
-            "long_active": len(long_active) + sum(1 for m in made if m["variant"] not in DAILY and not m["extra"]),
-            "extra_active": len(extra_active) + sum(1 for m in made if m["extra"]), "long_free_matches": free}
+            "long_active": len(long_active) + sum(1 for m in made if m["variant"] not in DAILY and not m["extra"] and not m["test"]),
+            "extra_active": len(extra_active) + sum(1 for m in made if m["extra"]),
+            "test_active": len(test_active) + sum(1 for m in made if m["test"]), "long_free_matches": free}
 
 
 REGEN_KEY = "super.regen.1012"
@@ -968,7 +980,7 @@ def _mc(legs: Sequence, bonus: float) -> Dict[str, Any]:
 
 
 def _insert(conn: sqlite3.Connection, variant: str, target: float, legs: Sequence, day: date, created: str,
-            extra: bool = False) -> Dict[str, Any]:
+            extra: bool = False, test: bool = False) -> Dict[str, Any]:
     total = math.prod(c.odds for c in legs)
     p = math.prod(shown_p(c.p_honest) for c in legs)
     over = sum(1 for c in legs if c.ev_honest > 0)
@@ -977,8 +989,8 @@ def _insert(conn: sqlite3.Connection, variant: str, target: float, legs: Sequenc
     stil = sum(1 for c in legs if c.market == "ss" and c.selection in STIL_ROI and c.selection not in {v[1] for v in REC.values()})
     leagues = len({c.league_id if c.league_id is not None else f"m{c.match_id}" for c in legs})
     cheap = sum(1 for c in legs if ovr_gap(c) < -0.005)
-    notes = {"label": f"Robot {int(target):,}+".replace(",", "."), "super": True, "paper": True, "risk_acknowledged": True,
-             **({"extra": True} if extra else {}),
+    notes = {"label": (f"Test {int(target):,}+".replace(",", ".") if test else f"Robot {int(target):,}+".replace(",", ".")), "super": True, "paper": True, "risk_acknowledged": True,
+             **({"extra": True} if extra else {}), **({"test": True} if test else {}),
              "rules": RULES_V, "superbonus": bonus, "payout_bonus": round(total + (total - 1) * bonus, 2),
              **_mc(legs, bonus),
              "leg_p": {f"{c.match_id}|{c.selection}": round(shown_p(c.p_honest), 4) for c in legs},
@@ -1025,14 +1037,19 @@ def stats_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[
                 "best": max((pay(r) for r in won), default=None)}
 
     xtra = lambda r: bool(json.loads(r[5] or "{}").get("extra"))  # noqa: E731
+    ttest = lambda r: bool(json.loads(r[5] or "{}").get("test"))  # noqa: E731
+    test_rows = [r for r in rows if ttest(r)]
+    rows = [r for r in rows if not ttest(r)]  # subcategoria Test are urmărirea ei, separată de cifrele principale
     extra_rows = [r for r in rows if xtra(r)]
     rows = [r for r in rows if not xtra(r)]  # variantele în plus au urmărirea lor („extra”)
     tiers = [{"variant": v, "target": t, **agg([r for r in rows if r[1] == v])} for v, t, *_ in TIERS]
     short = [r for r in rows if r[1] in SHORT]
     mid = [r for r in rows if r[1] in MID]
     long_ = [r for r in rows if r[1] not in DAILY]
-    legs = conn.execute("""SELECT SUM(l.result IN ('won','half_won')), SUM(l.result IN ('won','lost','half_won','half_lost')) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id
-                           WHERE t.kind=? AND t.status!='replaced' AND t.created_at>=?""", (KIND, since)).fetchone()
+    test_ids = [r[0] for r in test_rows]
+    excl = f" AND t.id NOT IN ({','.join('?' * len(test_ids))})" if test_ids else ""
+    legs = conn.execute(f"""SELECT SUM(l.result IN ('won','half_won')), SUM(l.result IN ('won','lost','half_won','half_lost')) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id
+                           WHERE t.kind=? AND t.status!='replaced' AND t.created_at>=?{excl}""", (KIND, since, *test_ids)).fetchone()
     last = [{"variant": r[1], "status": r[2], "odds": round(r[3] or 0, 2), "day": r[6]} for r in rows if r[2] in ("won", "lost")][-12:]
     from betpredict.timeutil import ro_today
 
@@ -1044,10 +1061,11 @@ def stats_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[
             "short": agg(short), "mid": agg(mid), "long": agg(long_), "all": agg(rows),
             "leg_hit": round(legs[0] / legs[1], 4) if legs and legs[1] else None, "legs": (legs[1] or 0) if legs else 0, "last": last,
             "near": near_miss(conn, KIND, since), "extra": agg(extra_rows),
+            "test": agg(test_rows), "test_near": near_miss(conn, KIND, since, test=True),
             "comp": LONG_COMP}
 
 
-def near_miss(conn: sqlite3.Connection, kind: str, since: str) -> Dict[str, Any]:
+def near_miss(conn: sqlite3.Connection, kind: str, since: str, test: bool = False) -> Dict[str, Any]:
     """Biletele pierdute la limită (de la noul început): câte au căzut la o singură selecție / la două și pe ce piață
     a căzut selecția unică. Arată ce „strică” biletele aproape câștigate.
 
@@ -1055,12 +1073,18 @@ def near_miss(conn: sqlite3.Connection, kind: str, since: str) -> Dict[str, Any]
     selecție picată, dar cu selecții încă neîncepute, nu e „pierdut la limită” — numărul de selecții picate mai
     poate crește. Selecție picată = 'lost' sau 'half_lost' (jumătatea pierdută la asiatice pică biletul la fel);
     selecție intrată = 'won' sau 'half_won'; 'void' nu intră nici la picate, nici la intrate."""
-    rows = conn.execute("""SELECT t.id, l.market, l.selection, l.result, t.variant, t.total_odds, COALESCE(t.settled_at, t.created_at)
+    rows = conn.execute("""SELECT t.id, l.market, l.selection, l.result, t.variant, t.total_odds, COALESCE(t.settled_at, t.created_at), t.notes
                            FROM ticket t JOIN ticket_leg l ON l.ticket_id=t.id
                            WHERE t.kind=? AND t.status='lost' AND t.created_at>=?""", (kind, since)).fetchall()
     per: Dict[int, List[Tuple[str, str, Optional[str]]]] = {}
     meta: Dict[int, Tuple[Any, Any, str]] = {}
-    for tid, mk, sel, res, var, odds, at in rows:
+    for tid, mk, sel, res, var, odds, at, notes in rows:
+        try:
+            is_test = bool(json.loads(notes or "{}").get("test"))
+        except ValueError:
+            is_test = False
+        if is_test != test:
+            continue  # subcategoria Test are numărătoarea ei; restul biletelor nu o amestecă
         per.setdefault(tid, []).append((mk or "", sel or "", res))
         meta[tid] = (var, odds, at or "")
     one = two = 0

@@ -303,6 +303,7 @@ def _copy(shape: str, n: int, total: float) -> Tuple[str, str, str]:
 # 26.11 (cerut): componența fixă în joc: 2 × 100+, 1 × 500+, 1 × 1.000+, 1 × 10.000+; plus setul „variante în plus” (buton în aplicație)
 COMP = {"100": 2, "500": 1, "1000": 1, "10000": 1}
 EXTRA_COMP: Dict[str, int] = {}  # 10.12 (cerut): fără variante în plus noi; cele în joc rămân până se termină
+TEST_COMP = {"100": 5, "500": 4, "1000": 3, "5000": 2, "10000": 1}  # 13.12 (cerut): subcategoria „Test” — doar cote 100+, ~15 în joc, separată (notes.test), cu urmărirea ei
 # 10.12 (cerut): ca la Robot, biletele zilei: până la 2 de ~10 (doar meciurile de azi) și până la 3 de ~50 (următoarele
 # 48 de ore). Se numără pe zi; unul pierdut nu se înlocuiește în aceeași zi. Între ele, cel mult DAY_SHARE meciuri comune.
 DAILY_COMP = {"10": 2, "50": 3}  # cerut 10.12: la cornere 1–2 de ~10 pe zi
@@ -335,10 +336,10 @@ def _active(conn) -> List[Tuple[int, str, set, bool]]:
     for r in conn.execute("SELECT id, variant, notes FROM ticket WHERE kind=? AND status='pending'", (KIND,)).fetchall():
         ms = {x[0] for x in conn.execute("SELECT match_id FROM ticket_leg WHERE ticket_id=?", (r[0],))}
         try:
-            ex = bool(json.loads(r[2] or "{}").get("extra"))
+            n = json.loads(r[2] or "{}")
         except ValueError:
-            ex = False
-        out.append((r[0], r[1], ms, ex))
+            n = {}
+        out.append((r[0], r[1], ms, "test" if n.get("test") else "extra" if n.get("extra") else ""))
     return out
 
 
@@ -393,24 +394,26 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     daily = _daily(conn, today)
     active = [a for a in active if a[1] not in DAILY_COMP]
     main = [a for a in active if not a[3]]
-    extra = [a for a in active if a[3]]
-    plan = [(v, False) for v, n in COMP.items() for _ in range(max(0, n - [a[1] for a in main].count(v)))]
-    plan += [(v, True) for v, n in EXTRA_COMP.items() for _ in range(max(0, n - [a[1] for a in extra].count(v)))]
+    extra = [a for a in active if a[3] == "extra"]
+    testl = [a for a in active if a[3] == "test"]
+    plan = [(v, "") for v, n in COMP.items() for _ in range(max(0, n - [a[1] for a in main].count(v)))]
+    plan += [(v, "extra") for v, n in EXTRA_COMP.items() for _ in range(max(0, n - [a[1] for a in extra].count(v)))]
+    plan += [(v, "test") for v, n in TEST_COMP.items() for _ in range(max(0, n - [a[1] for a in testl].count(v)))]
     plan_day = [v for v, n in DAILY_COMP.items() for _ in range(max(0, n - [d[1] for d in daily].count(v)))]
     if not plan and not plan_day:
         return {"skipped_existing": len(active) + len(daily)}
     lo = now.strftime("%Y-%m-%dT%H:%M:%S")
     until = (now + timedelta(days=HORIZON_D)).strftime("%Y-%m-%dT%H:%M:%S")
     pool = [c for c in _pool(conn, lo, LEG_MAX, until) if c["odds"] >= LEG_MIN]
-    uses_by: Dict[bool, Dict[int, int]] = {False: {}, True: {}}
-    made_by: Dict[bool, List[set]] = {False: [], True: []}
-    for _, _, ms, ex in active:
-        made_by[ex].append(ms)
+    uses_by: Dict[str, Dict[int, int]] = {"": {}, "extra": {}, "test": {}}
+    made_by: Dict[str, List[set]] = {"": [], "extra": [], "test": []}
+    for _, _, ms, bk in active:
+        made_by[bk].append(ms)
         for m in ms:
-            uses_by[ex][m] = uses_by[ex].get(m, 0) + 1
-    free = len({c["match_id"] for c in pool} - set(uses_by[False]))
+            uses_by[bk][m] = uses_by[bk].get(m, 0) + 1
+    free = len({c["match_id"] for c in pool} - set(uses_by[""]))
     # setul principal întâi, apoi variantele în plus; în fiecare, cele mai grele întâi
-    plan.sort(key=lambda x: (x[1], -TIER_TARGET[x[0]]))
+    plan.sort(key=lambda x: ({"": 0, "extra": 1, "test": 2}[x[1]], -TIER_TARGET[x[0]]))
     inserted = []
     created = repo.now_iso()
     from betpredict.timeutil import ro_day_bounds_utc
@@ -445,8 +448,8 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
                 d_uses[c["match_id"]] = d_uses.get(c["match_id"], 0) + 1
             d_made.append(_ids(legs))
             inserted.append({**_insert(conn, shape, legs, today, created), "extra": False})
-        for i, (shape, ex) in enumerate(plan):
-            uses, made = uses_by[ex], made_by[ex]
+        for i, (shape, bk) in enumerate(plan):
+            uses, made = uses_by[bk], made_by[bk]
             legs = None
             best_p = -1.0
             for seed in range(12):
@@ -463,7 +466,7 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
             for c in legs:
                 uses[c["match_id"]] = uses.get(c["match_id"], 0) + 1
             made.append(_ids(legs))
-            inserted.append({**_insert(conn, shape, legs, today, created, ex), "extra": ex})
+            inserted.append({**_insert(conn, shape, legs, today, created, bk == "extra", bk == "test"), "extra": bk == "extra", "test": bk == "test"})
     return {"pool": len(pool), "free": free, "active_before": len(active), "inserted": len(inserted), "made": inserted}
 
 
@@ -477,7 +480,7 @@ def _mc(legs: List[Dict[str, Any]], bonus: float) -> Dict[str, Any]:
         return {}
 
 
-def _insert(conn, shape: str, legs: List[Dict[str, Any]], today: date, created: str, extra: bool = False) -> Dict[str, Any]:
+def _insert(conn, shape: str, legs: List[Dict[str, Any]], today: date, created: str, extra: bool = False, test: bool = False) -> Dict[str, Any]:
     total = _prod(legs)
     p = 1.0
     for c in legs:
@@ -488,7 +491,7 @@ def _insert(conn, shape: str, legs: List[Dict[str, Any]], today: date, created: 
     notes = {
         "paper": True, "experimental": True, "risk_acknowledged": True,
         "tier": shape, "label": label, "fp": _fp(shape, legs), "superbonus": round(bonus * 100),
-        "payout_bonus": round(back, 2), **({"extra": True} if extra else {}), **_mc(legs, bonus),
+        "payout_bonus": round(back, 2), **({"extra": True} if extra else {}), **({"test": True} if test else {}), **_mc(legs, bonus),
         "leg_p": {f"{c['match_id']}|{c['market']}|{c['outcome']}": round(c["p"] or 0.0, 4) for c in legs},
         "reasons": [why, overlap,
                     f"Superbonus {round(bonus * 100)}% din profit. La 2 lei, plata cu bonus e cam {round(2 * back)} lei.",
@@ -522,6 +525,14 @@ def stats_doc(conn, now: Optional[datetime] = None) -> Dict[str, Any]:
         except ValueError:
             return False
 
+    def _test(r) -> bool:
+        try:
+            return bool(json.loads(r[5] or "{}").get("test"))
+        except ValueError:
+            return False
+
+    test_rows = [r for r in rows if _test(r)]
+    rows = [r for r in rows if not _test(r)]  # subcategoria Test are urmărirea ei, separată de cifrele principale
     extra_rows = [r for r in rows if _ex(r)]
     rows = [r for r in rows if not _ex(r)]  # variantele în plus au urmărirea lor („extra”)
 
@@ -539,14 +550,17 @@ def stats_doc(conn, now: Optional[datetime] = None) -> Dict[str, Any]:
                 "roi": round(sum(pay(r) for r in won) / len(done) - 1, 4) if done else None,
                 "best": max((pay(r) for r in won), default=None)}
 
-    legs = conn.execute("""SELECT SUM(l.result IN ('won','half_won')), SUM(l.result IN ('won','lost','half_won','half_lost')) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id
-                           WHERE t.kind=? AND t.status!='replaced' AND t.created_at>=?""", (KIND, TICKETS_RESET_AT)).fetchone()
+    test_ids = [r[0] for r in test_rows]
+    excl = f" AND t.id NOT IN ({','.join('?' * len(test_ids))})" if test_ids else ""
+    legs = conn.execute(f"""SELECT SUM(l.result IN ('won','half_won')), SUM(l.result IN ('won','lost','half_won','half_lost')) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id
+                           WHERE t.kind=? AND t.status!='replaced' AND t.created_at>=?{excl}""", (KIND, TICKETS_RESET_AT, *test_ids)).fetchone()
     last = [{"variant": r[1], "status": r[2], "odds": round(r[3] or 0, 2), "day": r[6]} for r in rows if r[2] in ("won", "lost")][-12:]
     return {"generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "since": TICKETS_RESET_AT,
             "tiers": [{"variant": v, "target": TIER_TARGET[v], **agg([r for r in rows if r[1] == v])} for v in ("10", "50", *CYCLE)],
-            "all": agg(rows), "extra": agg(extra_rows), "comp": COMP, "active_target": sum(COMP.values()), "active_max": sum(COMP.values()),
+            "all": agg(rows), "extra": agg(extra_rows), "test": agg(test_rows), "comp": COMP, "active_target": sum(COMP.values()), "active_max": sum(COMP.values()),
             "leg_hit": round(legs[0] / legs[1], 4) if legs and legs[1] else None, "legs": (legs[1] or 0) if legs else 0, "last": last,
-            "near": __import__("betpredict.builder.super_tickets", fromlist=["near_miss"]).near_miss(conn, KIND, TICKETS_RESET_AT)}
+            "near": __import__("betpredict.builder.super_tickets", fromlist=["near_miss"]).near_miss(conn, KIND, TICKETS_RESET_AT),
+            "test_near": __import__("betpredict.builder.super_tickets", fromlist=["near_miss"]).near_miss(conn, KIND, TICKETS_RESET_AT, test=True)}
 
 
 def settle_legs(conn) -> int:

@@ -148,7 +148,10 @@ export function TicketMonitor({ tickets, kinds, kindOf, today }: {
   const pickPeriod = (p: Period) => { setPeriod(p); try { localStorage.setItem('bp.tm.period', p); } catch { /* fără stocare */ } };
   const d = useMemo(() => {
     const from = period === 'all' ? '' : new Date(Date.parse(today) - (Number(period) - 1) * 86400000).toISOString().slice(0, 10);
-    const all = tickets.filter((t) => dayOf(t) >= from);
+    const all0 = tickets.filter((t) => dayOf(t) >= from);
+    // 13.12: subcategoria Test are rândul ei în monitorizare, în afara totalului și a celorlalte categorii
+    const test = stat('test', '🧪 Test (cote 100+)', all0.filter((t) => t.test));
+    const all = all0.filter((t) => !t.test);
     // 11.12: biletele mari (cotă ≥ 80) sunt „distracție” — categorie separată, în afara totalului și a curbei de profit
     const ts = all.filter((t) => !isBigTicket(t));
     const fun = stat('fun', '🎟️ Distracție (bilete mari)', all.filter(isBigTicket));
@@ -156,6 +159,7 @@ export function TicketMonitor({ tickets, kinds, kindOf, today }: {
     const cats = kinds.filter(([k]) => k !== 'toate').map(([k, label]) => stat(k, label, ts.filter((t) => kindOf(t) === k || (k === 'mine' && t.followed))))
       .filter((s) => s.n || s.active).sort((a, b) => (b.roi ?? -9) - (a.roi ?? -9) || b.n - a.n);
     if (fun.n || fun.active) cats.push(fun);
+    if (test.n || test.active) cats.push(test);
     const byDay = new Map<string, Ticket[]>();
     for (const t of ts.filter(isDone)) byDay.set(dayOf(t), [...(byDay.get(dayOf(t)) ?? []), t]);
     const points: Array<{ d: string; v: number; n: number }> = [];

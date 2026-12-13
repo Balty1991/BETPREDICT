@@ -20,6 +20,7 @@ export interface Settings {
   dailyCap?: number;
   /** arată și urmărește „variantele în plus” la biletele mari (când ai buget mai mare) */
   showExtra?: boolean;
+  showTest?: boolean;
   pyramid: {
     startBank: number;
     withdrawSteps: number[];
