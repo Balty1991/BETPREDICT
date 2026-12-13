@@ -27,7 +27,6 @@ export interface Settings {
     targetMultiple: number;
     targetWithdrawPct: number;
   };
-  /** standard = biletele actuale; preferinte = profilul selectabil, fără să le înlocuiască pe cele publicate */
 }
 
 export interface Withdrawal { date: string; amount: number; note?: string }
