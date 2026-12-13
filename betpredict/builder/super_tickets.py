@@ -1031,7 +1031,7 @@ def stats_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[
     short = [r for r in rows if r[1] in SHORT]
     mid = [r for r in rows if r[1] in MID]
     long_ = [r for r in rows if r[1] not in DAILY]
-    legs = conn.execute("""SELECT SUM(l.result='won'), SUM(l.result IN ('won','lost')) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id
+    legs = conn.execute("""SELECT SUM(l.result IN ('won','half_won')), SUM(l.result IN ('won','lost','half_won','half_lost')) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id
                            WHERE t.kind=? AND t.status!='replaced' AND t.created_at>=?""", (KIND, since)).fetchone()
     last = [{"variant": r[1], "status": r[2], "odds": round(r[3] or 0, 2), "day": r[6]} for r in rows if r[2] in ("won", "lost")][-12:]
     from betpredict.timeutil import ro_today
@@ -1049,7 +1049,12 @@ def stats_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[
 
 def near_miss(conn: sqlite3.Connection, kind: str, since: str) -> Dict[str, Any]:
     """Biletele pierdute la limită (de la noul început): câte au căzut la o singură selecție / la două și pe ce piață
-    a căzut selecția unică. Arată ce „strică” biletele aproape câștigate."""
+    a căzut selecția unică. Arată ce „strică” biletele aproape câștigate.
+
+    Doar biletele ÎNCHEIATE complet intră aici (toate selecțiile decontate): un bilet marcat pierdut la prima
+    selecție picată, dar cu selecții încă neîncepute, nu e „pierdut la limită” — numărul de selecții picate mai
+    poate crește. Selecție picată = 'lost' sau 'half_lost' (jumătatea pierdută la asiatice pică biletul la fel);
+    selecție intrată = 'won' sau 'half_won'; 'void' nu intră nici la picate, nici la intrate."""
     rows = conn.execute("""SELECT t.id, l.market, l.selection, l.result, t.variant, t.total_odds, COALESCE(t.settled_at, t.created_at)
                            FROM ticket t JOIN ticket_leg l ON l.ticket_id=t.id
                            WHERE t.kind=? AND t.status='lost' AND t.created_at>=?""", (kind, since)).fetchall()
@@ -1059,10 +1064,15 @@ def near_miss(conn: sqlite3.Connection, kind: str, since: str) -> Dict[str, Any]
         per.setdefault(tid, []).append((mk or "", sel or "", res))
         meta[tid] = (var, odds, at or "")
     one = two = 0
+    decided = 0
     by: Dict[str, int] = {}
     near: List[Dict[str, Any]] = []
     for tid, legs in per.items():
-        lost = [x for x in legs if x[2] == "lost"]
+        if any(x[2] is None for x in legs):
+            continue  # bilet încă în joc: selecțiile neîncepute nu sunt nici intrate, nici picate
+        decided += 1
+        lost = [x for x in legs if x[2] in ("lost", "half_lost")]
+        won = sum(1 for x in legs if x[2] in ("won", "half_won"))
         if len(lost) == 1:
             one += 1
             lab = leg_market_label(*lost[0][:2])
@@ -1072,9 +1082,10 @@ def near_miss(conn: sqlite3.Connection, kind: str, since: str) -> Dict[str, Any]
         if 1 <= len(lost) <= 2:
             var, odds, at = meta[tid]
             near.append({"id": tid, "variant": var, "odds": round(float(odds), 2) if odds else None, "day": at[:10],
-                         "missed": len(lost), "legs": len(legs), "by": [leg_market_label(*x[:2]) for x in lost]})
+                         "missed": len(lost), "legs": won + len(lost), "won": won,
+                         "by": [leg_market_label(*x[:2]) for x in lost]})
     near.sort(key=lambda x: (x["day"], x["id"]), reverse=True)
-    return {"lost": len(per), "one": one, "two": two,
+    return {"lost": decided, "one": one, "two": two,
             "by_market": [{"label": k, "n": v} for k, v in sorted(by.items(), key=lambda kv: -kv[1])][:6],
             "tickets": near[:60]}
 

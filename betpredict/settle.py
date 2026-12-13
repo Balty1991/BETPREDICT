@@ -408,7 +408,7 @@ def void_no_data_legs(conn: sqlite3.Connection, now: Optional[datetime] = None) 
     rows = conn.execute(
         """SELECT tl.rowid AS rid, tl.ticket_id, tl.match_id FROM ticket_leg tl JOIN ticket t ON t.id=tl.ticket_id
            JOIN match m ON m.id=tl.match_id
-           WHERE tl.result IS NULL AND t.status='pending' AND m.status='finished' AND m.ft_home IS NOT NULL AND m.kickoff_utc < ?""",
+           WHERE tl.result IS NULL AND t.status IN ('pending','lost') AND m.status='finished' AND m.ft_home IS NOT NULL AND m.kickoff_utc < ?""",
         (limit,)).fetchall()
     for r in rows:
         conn.execute("UPDATE ticket_leg SET result='void' WHERE rowid=?", (r["rid"],))

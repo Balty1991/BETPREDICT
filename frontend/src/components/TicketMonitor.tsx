@@ -30,7 +30,7 @@ function stat(key: string, label: string, ts: Ticket[]): Stat {
     active: ts.filter((t) => !isDone(t) && t.status !== 'void').length,
     profit, roi: done.length ? profit / done.length : null,
     legsWon: legs.filter((l) => l.result === 'won' || l.result === 'half_won').length, legsSettled: legs.length,
-    nearMiss: done.filter((t) => t.status === 'lost' && t.legs.filter((l) => l.result === 'lost').length === 1).length,
+    nearMiss: done.filter((t) => t.status === 'lost' && t.legs.every((l) => l.result != null) && t.legs.filter((l) => l.result === 'lost' || l.result === 'half_lost').length === 1).length,
     best: won.length ? Math.max(...won.map(pay)) : null,
     last: done.slice(-10).map((t) => (t.status === 'won' ? 'w' : 'l')),
   };

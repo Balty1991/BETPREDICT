@@ -366,3 +366,34 @@ def test_robot_excludes_gg_away_over_everywhere():
     S.build(c, date(2026, 11, 14), now, bad + good)
     sels = {r[0] for r in c.execute("SELECT l.selection FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.kind=?", (S.KIND,))}
     assert sels and not sels & S.ROBOT_EXCLUDE
+
+
+def test_near_miss_counts_only_fully_settled_tickets():
+    """Regresie 13.12: rubrica „Pierdute la limită” arăta 24/25 intrate pe un bilet cu 4 intrate,
+    1 picată + 1 jumătate picată și 19 neîncepute. Intră doar biletele cu toate selecțiile decontate;
+    'half_lost' pică biletul la fel ca 'lost'; 'void' nu se numără nici la intrate, nici la picate."""
+    c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
+
+    def ticket(results, variant="s10000"):
+        cur = c.execute(
+            "INSERT INTO ticket (kind, variant, created_by, target_odds, total_odds, p_ticket, ev, stake, status, created_at, settled_at, notes, day)"
+            " VALUES (?, ?, 'robot', 10000, 10000, 0.001, 0, 1, 'lost', '2026-12-12T00:00:00Z', '2026-12-13T00:00:00Z', '{}', '2026-12-12')",
+            (S.KIND, variant))
+        tid = cur.lastrowid
+        for i, r in enumerate(results):
+            c.execute("INSERT INTO ticket_leg (ticket_id, prediction_id, match_id, market, selection, odds, odds_source, result)"
+                      " VALUES (?, NULL, ?, '1x2', 'HOME', 1.4, 'superbet', ?)", (tid, 1000 + tid * 100 + i, r))
+        return tid
+
+    t_ok = ticket(["won"] * 24 + ["lost"])                    # la o selecție, încheiat
+    ticket(["won"] * 4 + ["lost", "half_lost"] + [None] * 19)  # încă în joc: NU intră, deși are o picată
+    t_half = ticket(["won"] * 10 + ["half_lost"])              # jumătate picată = la o selecție
+    ticket(["won"] * 10 + ["lost", "half_lost"])               # două picate (una jumătate)
+    ticket(["won"] * 10 + ["lost", "lost", "lost"])            # trei picate: nu e „la limită”
+    ticket(["won"] * 10 + ["void", "lost"])                    # void nu se numără: la o selecție
+
+    n = S.near_miss(c, S.KIND, "")
+    assert n["lost"] == 5 and n["one"] == 3 and n["two"] == 1
+    by_id = {t["id"]: t for t in n["tickets"]}
+    assert by_id[t_ok]["won"] == 24 and by_id[t_ok]["legs"] == 25 and by_id[t_ok]["missed"] == 1
+    assert by_id[t_half]["won"] == 10 and by_id[t_half]["missed"] == 1

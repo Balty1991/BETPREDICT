@@ -414,7 +414,7 @@ export default function TicketsPage() {
 type Agg = { n: number; won: number; lost: number; pending: number; expected: number; roi: number | null; best: number | null };
 type TrackDoc = { since: string | null; short: Agg; mid?: Agg; long: Agg; all: Agg; extra?: Agg; leg_hit: number | null; legs: number;
   last: { variant: string; status: string; odds: number; day: string }[]; today_short?: { made: number; matches: number } | null; near?: Near };
-type NearT = { id: number; variant: string | null; odds: number | null; day: string; missed: number; legs: number; by: string[] };
+type NearT = { id: number; variant: string | null; odds: number | null; day: string; missed: number; legs: number; won?: number; by: string[] };
 type Near = { lost: number; one: number; two: number; by_market: { label: string; n: number }[]; tickets?: NearT[] };
 
 const nearTitle = (t: NearT) => {
@@ -443,7 +443,7 @@ function NearMiss({ n }: { n?: Near }) {
                 <Link to={`/bilete?fila=istoric&bilet=${t.id}`} className="press flex items-center gap-2.5 rounded-xl bg-background/50 px-2.5 py-2 shadow-[inset_0_0_0_1px_hsl(var(--glass-border))]">
                   <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-black text-white', t.missed === 1 ? 'bg-[hsl(var(--warn))]' : 'bg-[hsl(var(--loss)/0.85)]')}>−{t.missed}</span>
                   <span className="min-w-0 flex-1 leading-tight">
-                    <span className="block text-[12px] font-bold text-foreground">{nearTitle(t)} <span className="num font-semibold text-muted-foreground">· {t.legs - t.missed}/{t.legs} intrate</span></span>
+                    <span className="block text-[12px] font-bold text-foreground">{nearTitle(t)} <span className="num font-semibold text-muted-foreground">· {t.won ?? (t.legs - t.missed)}/{t.legs} intrate</span></span>
                     <span className="block truncate text-[10.5px]">{new Date(t.day).toLocaleDateString('ro-RO', { day: 'numeric', month: 'short' })} · a picat: {t.by.join(', ')}</span>
                   </span>
                   {t.odds != null && <span className="num shrink-0 text-[13px] font-black text-foreground">{t.odds >= 100 ? Math.round(t.odds).toLocaleString('ro-RO') : t.odds.toFixed(2)}</span>}

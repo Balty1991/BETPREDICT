@@ -539,7 +539,7 @@ def stats_doc(conn, now: Optional[datetime] = None) -> Dict[str, Any]:
                 "roi": round(sum(pay(r) for r in won) / len(done) - 1, 4) if done else None,
                 "best": max((pay(r) for r in won), default=None)}
 
-    legs = conn.execute("""SELECT SUM(l.result='won'), SUM(l.result IN ('won','lost')) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id
+    legs = conn.execute("""SELECT SUM(l.result IN ('won','half_won')), SUM(l.result IN ('won','lost','half_won','half_lost')) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id
                            WHERE t.kind=? AND t.status!='replaced' AND t.created_at>=?""", (KIND, TICKETS_RESET_AT)).fetchone()
     last = [{"variant": r[1], "status": r[2], "odds": round(r[3] or 0, 2), "day": r[6]} for r in rows if r[2] in ("won", "lost")][-12:]
     return {"generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "since": TICKETS_RESET_AT,
