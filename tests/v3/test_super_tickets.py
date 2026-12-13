@@ -210,7 +210,8 @@ def test_build_one_lookahead_keeps_long_ticket_near_target():
     assert S.build_one(big, 1000.0, (20, 25), 0, {}, (), 1.5, league_cap=3) is None
 
 
-def test_long_spans_try_tight_window_first_and_thousand_from_17_legs():
+def test_long_spans_try_tight_window_first_and_thousand_from_17_legs(monkeypatch):
+    monkeypatch.setattr(S, "TEST_COMP", {})  # subcategoria Test ar consuma bazinul și ar împinge bilete pe fereastra mai largă
     assert S.LONG_SPANS[0] < S.LONG_SPANS[-1] == S.LONG_SPAN and list(S.LONG_SPANS) == sorted(S.LONG_SPANS)
     rng = {v: r for v, _t, _n, r in S.TIERS}
     assert rng["s1000"][0] == 17 and rng["s1000"][0] * 1.0 < 1000 ** (1 / 1.35)  # 17 selecții de ~1.50 ajung la ~1.000
