@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useAsync } from '@/lib/fetcher';
+import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadTickets, loadTicketsHistory } from '@/lib/data';
 import { todayRo, pct, signed } from '@/lib/format';
 import { Pyramid140Stats } from '@/components/Pyramid140View';
@@ -17,6 +17,20 @@ const BANDS: Array<[string, string]> = [
   ['10000', '10000+'],
 ];
 
+type AggS = { n: number; won: number; lost: number; pending: number; expected: number; roi: number | null; best: number | null };
+
+function TestCard({ label, a, note }: { label: string; a?: AggS | null; note?: string }) {
+  if (!a) return null;
+  return (
+    <article className="band-card">
+      <span className="door-k">{label}</span>
+      <strong className={a.roi == null ? '' : a.roi >= 0 ? 'text-win' : 'text-loss'}>{a.roi == null ? '—' : signed(a.roi * 100, 0, '%')}</strong>
+      <span>{a.n ? `${a.won} din ${a.n} câștigate · ${a.pending} în joc` : `${a.pending} în joc, nimic decontat`}</span>
+      {note && <span>{note}</span>}
+    </article>
+  );
+}
+
 function row(list: Ticket[]) {
   const done = list.filter((t) => t.status === 'won' || t.status === 'lost');
   const won = done.filter((t) => t.status === 'won').length;
@@ -26,6 +40,8 @@ function row(list: Ticket[]) {
 
 /** Performanța celor trei produse (bancă, ROI, calibrare, simulator), apoi piramida live și urmărirea cornerelor. */
 export default function StatsPage() {
+  const superStats = useAsync(() => getJSON<{ test?: AggS; test_r43?: AggS }>('api/stats/super_tickets.json').catch(() => null), []);
+  const cornerStats = useAsync(() => getJSON<{ test?: AggS }>('api/stats/corner_tickets.json').catch(() => null), []);
   const hist = useAsync(loadTicketsHistory, []);
   const today = useAsync(() => loadTickets(todayRo()), []);
   const tickets = useMemo(() => {
@@ -79,6 +95,20 @@ export default function StatsPage() {
           </div>
         )}
       </section>
+
+      {(superStats.data?.test || superStats.data?.test_r43 || cornerStats.data?.test) && (
+        <section className="space-y-2" aria-label="Test">
+          <div>
+            <h2 className="text-base font-semibold">Test · experimente urmărite separat</h2>
+            <p className="text-xs text-muted-foreground">Biletele de test nu intră în cifrele de mai sus. Citirea variantei R4-3 se face după 100 de bilete decontate.</p>
+          </div>
+          <div className="band-grid">
+            <TestCard label="Robot · Test 100+" a={superStats.data?.test} />
+            <TestCard label="Robot · Test R4-3" a={superStats.data?.test_r43} />
+            <TestCard label="Cornere · Test" a={cornerStats.data?.test} />
+          </div>
+        </section>
+      )}
     </div>
   );
 }

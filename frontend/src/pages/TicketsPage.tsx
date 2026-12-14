@@ -286,7 +286,7 @@ export default function TicketsPage() {
           <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
             {([
               ['Azi ~10', busy ? '…' : todayShort.length + todayC10.length, `${todayShort.length} robot · ${todayC10.length} cornere`, ''],
-              ['Câștigate', busy ? '…' : wonAll, `din ${done.length} terminate`, wonAll > 0 ? 'text-win' : ''],
+              ['Câștigate', busy ? '…' : wonAll, `${done.length} terminate`, wonAll > 0 ? 'text-win' : ''],
               ['ROI Robot', pct(robotRoi), 'miză egală', robotRoi == null ? '' : robotRoi >= 0 ? 'text-win' : 'text-loss'],
               ['Așteptat', track.data?.all ? track.data.all.expected.toFixed(1) : '–', 'după șanse', ''],
             ] as const).map(([k, v, sub, tone]) => (
@@ -592,7 +592,7 @@ function TestSet({ on, tickets, superAgg, superR43, cornerAgg, superNear, corner
           <div className="min-w-0 flex-1 leading-tight">
             <h2 className="font-display flex items-center gap-2 text-[17px] font-black">Test
               {on && <span className="whitespace-nowrap rounded-full bg-[hsl(var(--acc)/0.18)] px-2 py-px text-[11px] font-bold text-[hsl(var(--acc))]"><b className="num">{tickets.length}</b> în joc</span>}</h2>
-            <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">Cote 100+ (~15 în joc pe categorie, altul nou când se termină unul) și varianta R4-3 (3 selecții, cel mult 6 pe zi) — doar monitorizare, separat de rest</p>
+            <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">Cote 100+ și varianta R4-3 — doar monitorizare, separat de restul biletelor</p>
           </div>
           <button type="button" role="switch" aria-checked={on} aria-label="Test" onClick={() => actions.setSettings({ showTest: !on })}
             className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors', on ? 'bg-[hsl(var(--acc))]' : 'bg-muted')}>
@@ -625,7 +625,7 @@ function TestSet({ on, tickets, superAgg, superR43, cornerAgg, superNear, corner
           {r43T.length > 0 && (
             <div className="space-y-2">
               <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">🧪 Robot · Test R4-3</span><span className="num text-[11px] text-muted-foreground">{r43T.length} în joc</span></div>
-              <p className="px-0.5 text-[11px] leading-snug text-muted-foreground">Intră ~45–50%, pierdere așteptată ~8% (calcul pe picioare); replay +7% e in-sample. Citirea se face după 100 de bilete decontate.</p>
+              <p className="px-0.5 text-[11px] leading-snug text-muted-foreground">În replay, structura a intrat în ~45–50% din bilete (ROI +7%, in-sample — calculat pe datele din care a fost aleasă). Șansa și EV-ul de pe fiecare bilet sunt estimarea prudentă a modelului, de aceea par mai mici. Pierdere așteptată pe termen lung ~8% (calcul pe picioare). Citirea se face după 100 de bilete decontate.</p>
               <div className="stagger space-y-2">{r43T.sort((a, b) => (a.total_odds ?? 0) - (b.total_odds ?? 0)).map((t) => <TicketRow key={t.id} t={t} title="Test R4-3" />)}</div>
             </div>
           )}
