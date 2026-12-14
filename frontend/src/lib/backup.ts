@@ -116,6 +116,24 @@ export async function restoreSnapshot(day: string) {
   return restoreBackup(s.json);
 }
 
+/** La pornire: dacă stocarea locală a pierdut bifări recente (scrieri neajunse pe disc la
+ *  închiderea aplicației de pe telefon), le refacem din cel mai nou instantaneu automat —
+ *  el e scris din memoria aplicației la trecerea în fundal, deci e mai nou decât starea
+ *  care a apucat să se piardă. Îmbinăm doar biletele utilizatorului; restul stării nu se atinge. */
+async function restoreMineFromSnapshots(): Promise<void> {
+  try {
+    const all = await tx<Snap[]>('readonly', (s) => s.getAll() as IDBRequest<Snap[]>);
+    if (!all.length) return;
+    const newest = all.sort((a, b) => b.at - a.at)[0];
+    const p = JSON.parse(newest.json) as Partial<BackupFile>;
+    const theirs = p.state?.myTickets ?? [];
+    if (!theirs.length) return;
+    const have = new Set(getState().myTickets.map((t) => String(t.id)));
+    const missing = theirs.filter((t) => !have.has(String(t.id)));
+    if (missing.length) actions.importState(JSON.stringify({ myTickets: missing }));
+  } catch { /* fără instantanee — nimic de refăcut */ }
+}
+
 function fingerprint(json: string): string {
   // O singură serializare (făcută la salvare), apoi FNV pe tot șirul: ~ms chiar la 1–2 MB. Pe eșantion nu merge:
   // o miză 5 → 6 sau un rezultat schimbat pot cădea între caracterele luate și copia n-ar mai fi actualizată.
@@ -182,12 +200,29 @@ let started = false;
 export function startAutoBackup() {
   if (started || typeof window === 'undefined') return;
   started = true;
+  void restoreMineFromSnapshots();
   let t: ReturnType<typeof setTimeout> | null = null;
   const later = () => { if (t) clearTimeout(t); t = setTimeout(() => { t = null; void autoSaveNow(); }, 20_000); };
   subscribeState(later);
+  // Bifările („Plasat") se salvează în instantaneu aproape imediat (1,5 s), nu după 20 s:
+  // sunt datele cele mai importante ale utilizatorului, iar fereastra în care închiderea
+  // aplicației le-ar putea pierde din stocarea locală trebuie să fie cât mai mică.
+  let mineSig = getState().myTickets.map((x) => String(x.id)).join(',');
+  let mt: ReturnType<typeof setTimeout> | null = null;
+  subscribeState(() => {
+    const sig = getState().myTickets.map((x) => String(x.id)).join(',');
+    if (sig === mineSig) return;
+    mineSig = sig;
+    if (mt) clearTimeout(mt);
+    mt = setTimeout(() => { mt = null; void autoSaveNow(); }, 1_500);
+  });
   // Prima salvare nu concurează cu pornirea și primele navigări: așteaptă un moment liber al firului principal.
   const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
   if (ric) ric(() => { void autoSaveNow(); }, { timeout: 30_000 });
   else setTimeout(() => { void autoSaveNow(); }, 25_000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && t) { clearTimeout(t); t = null; void autoSaveNow(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') return;
+    if (t) { clearTimeout(t); t = null; void autoSaveNow(); }
+    if (mt) { clearTimeout(mt); mt = null; void autoSaveNow(); }
+  });
 }
