@@ -343,7 +343,7 @@ export default function TicketsPage() {
             <Rows list={longs} busy={busy} title={rowTitle} empty="Niciun bilet mare în joc. Robotul ține 2 × 100+, 1 × 500+, 1 × 1.000+ și 1 × 10.000+; unul terminat se înlocuiește la următoarea rulare." />
           </Group>
           {(extras.length > 0 || showExtra) && <ExtraSet on={showExtra} tickets={extras} superAgg={track.data?.extra} cornerAgg={ctrack.data?.extra} />}
-          {(testTix.length > 0 || showTest) && <TestSet on={showTest} tickets={testTix} superAgg={track.data?.test} cornerAgg={ctrack.data?.test} superNear={track.data?.test_near} cornerNear={ctrack.data?.test_near} />}
+          {(testTix.length > 0 || showTest) && <TestSet on={showTest} tickets={testTix} superAgg={track.data?.test} superR43={track.data?.test_r43} cornerAgg={ctrack.data?.test} superNear={track.data?.test_near} cornerNear={ctrack.data?.test_near} />}
           <details className="group space-y-3">
             <summary className="card flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[13px] font-bold">
               <span className="flex items-center gap-2"><BarChart3 className="h-4 w-4 text-primary" />Detalii: selecții, ratări la limită, reguli</span>
@@ -415,7 +415,7 @@ export default function TicketsPage() {
 
 /** Robotul 1000+: câte bilete s-au terminat, câte au ieșit și câte erau de așteptat după șansă (pe hârtie, miză egală). */
 type Agg = { n: number; won: number; lost: number; pending: number; expected: number; roi: number | null; best: number | null };
-type TrackDoc = { since: string | null; short: Agg; mid?: Agg; long: Agg; all: Agg; extra?: Agg; test?: Agg; test_near?: Near; leg_hit: number | null; legs: number;
+type TrackDoc = { since: string | null; short: Agg; mid?: Agg; long: Agg; all: Agg; extra?: Agg; test?: Agg; test_r43?: Agg; test_near?: Near; leg_hit: number | null; legs: number;
   last: { variant: string; status: string; odds: number; day: string }[]; today_short?: { made: number; matches: number } | null; near?: Near };
 type NearT = { id: number; variant: string | null; odds: number | null; day: string; missed: number; legs: number; won?: number; by: string[] };
 type Near = { lost: number; one: number; two: number; by_market: { label: string; n: number }[]; tickets?: NearT[] };
@@ -580,8 +580,9 @@ const RULE_ST: Record<RuleRow['status'], [string, string]> = {
 /** Subcategoria „Test”: doar bilete mari (100+) de probă — câte ~15 în joc la Robot și la Cornere, înlocuite când se
  *  termină unul. Stă ascunsă după un întrerupător; monitorizarea ei (urmărire, ROI, ratări la limită) e separată
  *  de cifrele principale și biletele nu apar în listele obișnuite cât e închisă. */
-function TestSet({ on, tickets, superAgg, cornerAgg, superNear, cornerNear }: { on: boolean; tickets: Ticket[]; superAgg?: Agg; cornerAgg?: Agg; superNear?: Near; cornerNear?: Near }) {
-  const longT = tickets.filter((t) => t.kind === 'acca_super');
+function TestSet({ on, tickets, superAgg, superR43, cornerAgg, superNear, cornerNear }: { on: boolean; tickets: Ticket[]; superAgg?: Agg; superR43?: Agg; cornerAgg?: Agg; superNear?: Near; cornerNear?: Near }) {
+  const longT = tickets.filter((t) => t.kind === 'acca_super' && t.variant !== 'r43');
+  const r43T = tickets.filter((t) => t.kind === 'acca_super' && t.variant === 'r43');
   const cornT = tickets.filter((t) => t.kind === 'acca_corners');
   return (
     <section className="fade-up space-y-3" aria-label="Test" style={{ '--acc': 'var(--warn)' } as CSSProperties}>
@@ -591,16 +592,17 @@ function TestSet({ on, tickets, superAgg, cornerAgg, superNear, cornerNear }: { 
           <div className="min-w-0 flex-1 leading-tight">
             <h2 className="font-display flex items-center gap-2 text-[17px] font-black">Test
               {on && <span className="whitespace-nowrap rounded-full bg-[hsl(var(--acc)/0.18)] px-2 py-px text-[11px] font-bold text-[hsl(var(--acc))]"><b className="num">{tickets.length}</b> în joc</span>}</h2>
-            <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">Doar cote 100+, ~15 în joc pe categorie, altul nou când se termină unul — doar monitorizare, separat de rest</p>
+            <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">Cote 100+ (~15 în joc pe categorie, altul nou când se termină unul) și varianta R4-3 (3 selecții, cel mult 6 pe zi) — doar monitorizare, separat de rest</p>
           </div>
           <button type="button" role="switch" aria-checked={on} aria-label="Test" onClick={() => actions.setSettings({ showTest: !on })}
             className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors', on ? 'bg-[hsl(var(--acc))]' : 'bg-muted')}>
             <span className={cn('absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all', on ? 'left-[22px]' : 'left-0.5')} />
           </button>
         </div>
-        {on && (superAgg || cornerAgg) && (
+        {on && (superAgg || superR43 || cornerAgg) && (
           <div className="relative mt-3 divide-y divide-[hsl(var(--glass-border))] rounded-2xl bg-background/40 px-3 shadow-[inset_0_0_0_1px_hsl(var(--glass-border))]">
             <AggRow icon="🧪" title="Robot · Test" a={superAgg} />
+            {superR43 ? <AggRow icon="🧪" title="Robot · Test R4-3" a={superR43} /> : null}
             <AggRow icon="🚩" title="Cornere · Test" a={cornerAgg} />
           </div>
         )}
@@ -618,6 +620,13 @@ function TestSet({ on, tickets, superAgg, cornerAgg, superNear, cornerNear }: { 
               <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">🧪 Robot · Test</span><span className="num text-[11px] text-muted-foreground">{longT.length} în joc</span></div>
               <Ladder tickets={longT} slots={[['s100', 5], ['s500', 4], ['s1000', 3], ['s5000', 2], ['s10000', 1]]} label={bigLbl} />
               <div className="stagger space-y-2">{longT.sort((a, b) => (a.total_odds ?? 0) - (b.total_odds ?? 0)).map((t) => <TicketRow key={t.id} t={t} title={`Cotă ${tierLabel(t)}`} />)}</div>
+            </div>
+          )}
+          {r43T.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">🧪 Robot · Test R4-3</span><span className="num text-[11px] text-muted-foreground">{r43T.length} în joc</span></div>
+              <p className="px-0.5 text-[11px] leading-snug text-muted-foreground">Intră ~45–50%, pierdere așteptată ~8% (calcul pe picioare); replay +7% e in-sample. Citirea se face după 100 de bilete decontate.</p>
+              <div className="stagger space-y-2">{r43T.sort((a, b) => (a.total_odds ?? 0) - (b.total_odds ?? 0)).map((t) => <TicketRow key={t.id} t={t} title="Test R4-3" />)}</div>
             </div>
           )}
           {cornT.length > 0 && (

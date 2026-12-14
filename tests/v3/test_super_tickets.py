@@ -365,7 +365,10 @@ def test_robot_excludes_gg_away_over_everywhere():
     c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
     for i in list(range(120)) + list(range(500, 560)):
         c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?, '2026-11-14T18:00:00Z', 'h', 'a', 'notstarted')", (i,))
-    bad = [_cand(i, odds=1.5, p=0.7, market=m, sel=sel, line=0.0) for i, (m, sel) in enumerate([("btts", "YES"), ("1x2", "AWAY"), ("over_under", "OVER")] * 40)]
+    bad = [_cand(i, odds=1.5, p=0.7, market=m, sel=sel, line=0.0) for i, (m, sel) in enumerate([("btts", "YES"), ("1x2", "AWAY"), ("over_under", "OVER"), ("double_chance", "12"), ("double_chance", "X2")] * 24)]
+    assert not S.robot_ok(_cand(900, market="double_chance", sel="12"))
+    assert not S.robot_ok(_cand(901, market="double_chance", sel="X2"))
+    assert S.robot_ok(_cand(902, market="ss", sel="H2G12"))  # „H2G12” nu e „12”: verificarea pe selecție nu lovește alte piețe
     good = [_cand(500 + i, odds=1.5, p=0.7, market="ss", sel="H2G12", line=0.0, league=500 + i) for i in range(60)]
     now = datetime(2026, 11, 14, 8, tzinfo=timezone.utc)
     S.build(c, date(2026, 11, 14), now, bad + good)
@@ -445,3 +448,46 @@ def test_test_track_separate_comp_and_stats(monkeypatch):
     assert [(m["variant"], m["test"]) for m in rep["made"] if m["variant"] not in ("s10", "s50")] == [("s500", True)]
     st = S.stats_doc(c, now)
     assert st["test"]["lost"] == 1 and st["test"]["pending"] == 2 and st["all"]["lost"] == 0
+
+
+def test_r43_variant_builds_separately(monkeypatch):
+    """14.12: varianta R4-3 din Test — 3 selecții (1X / DNB gazdă / Sub 3,5/4,5), cote 1,25–1,80, alese după
+    probabilitatea calibrată, cel mult 6 pe zi, meciuri disjuncte între biletele zilei; statistici separate
+    de Test-ul 100+ (stats_doc.test_r43), fără să amestece cifrele principale."""
+    monkeypatch.setattr(S, "SHORT_PER_DAY", 0)
+    monkeypatch.setattr(S, "MID_PER_DAY", 0)
+    monkeypatch.setattr(S, "LONG_COMP", {})
+    monkeypatch.setattr(S, "EXTRA_COMP", {})
+    monkeypatch.setattr(S, "TEST_COMP", {})
+    c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
+    for i in range(1, 251):
+        c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?, '2026-11-14T18:00:00Z', 'h', 'a', 'notstarted')", (i,))
+    elig = []
+    for i in range(1, 31):
+        elig.append(_cand(i, odds=1.40, p=0.72, market="double_chance", sel="1X", line=0.0))
+        elig.append(_cand(30 + i, odds=1.55, p=0.65, market="draw_no_bet", sel="HOME", line=0.0))
+        elig.append(_cand(60 + i, odds=1.60, p=0.63, market="over_under", sel="UNDER", line=3.5))
+        elig.append(_cand(90 + i, odds=1.32, p=0.76, market="over_under", sel="UNDER", line=4.5))
+    decoy = [_cand(200 + i, odds=1.50, p=0.9, market="1x2", sel="HOME", line=0.0) for i in range(5)]
+    decoy += [_cand(210 + i, odds=1.50, p=0.9, market="double_chance", sel="X2", line=0.0) for i in range(5)]
+    decoy += [_cand(220 + i, odds=1.50, p=0.9, market="double_chance", sel="12", line=0.0) for i in range(5)]
+    decoy += [_cand(230 + i, odds=1.50, p=0.9, market="over_under", sel="UNDER", line=2.5) for i in range(5)]
+    decoy += [_cand(240 + i, odds=2.50, p=0.9, market="over_under", sel="UNDER", line=3.5) for i in range(5)]
+    now = datetime(2026, 11, 14, 8, tzinfo=timezone.utc)
+    rep = S.build(c, date(2026, 11, 14), now, elig + decoy)
+    rows = c.execute("SELECT id, notes FROM ticket WHERE kind=? AND variant=?", (S.KIND, S.R43_VARIANT)).fetchall()
+    assert len(rows) == S.R43_PER_DAY and rep["r43_today"] == len(rows)
+    used = []
+    for t in rows:
+        notes = json.loads(t["notes"])
+        assert notes.get("test") and notes.get("variant") == "r4-3" and notes.get("label") == "Test R4-3"
+        legs = c.execute("SELECT match_id, market, selection FROM ticket_leg WHERE ticket_id=?", (t["id"],)).fetchall()
+        assert len(legs) == 3
+        for l in legs:
+            mk = l["market"].split("|")[0]
+            assert (mk, l["selection"]) in {("double_chance", "1X"), ("draw_no_bet", "HOME"), ("over_under", "UNDER")}
+            used.append(l["match_id"])
+    assert len(used) == len(set(used))  # meciuri disjuncte între biletele zilei
+    assert S.build(c, date(2026, 11, 14), now, elig + decoy).get("tickets", 0) == 0  # a doua rulare: ziua e plină
+    s = S.stats_doc(c, now)
+    assert s["test_r43"]["pending"] == len(rows) and s["test"]["pending"] == 0 and s["all"]["pending"] == 0

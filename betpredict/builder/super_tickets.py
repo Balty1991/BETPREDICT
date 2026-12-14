@@ -71,7 +71,10 @@ SHORT_MAX_ODDS = 1.65  # biletul de ~10: 6–9 selecții mici (structurile scurt
 H1U15_MIN_ODDS = 1.50
 # 11.12 (măsurat pe toate biletele Robotului din 19.11): GG 47 sel. promis 63% / intrat 49% (−22,5%), oaspete favorit 39 sel.
 # 62% / 46% (−30,5%), Peste 1.5 26 sel. 71% / 58% (−19,3%) — ies de pe TOATE biletele Robotului (nu doar de pe ~10)
-ROBOT_EXCLUDE = {"YES", "AWAY", "OVER"}
+# 14.12 (analiza completă, fereastra curată de la 24.11): șansa dublă „12” −10,6% (n=1.175; promis 0,748 vs real 0,701) și
+# „X2” −7,3% (n=843) ies și ele de peste tot (inclusiv piramida 1,45, care folosește robot_ok). „12”/„X2” apar doar la
+# double_chance, deci verificarea doar pe selecție nu lovește alte piețe (verificat pe bazinul de predicții).
+ROBOT_EXCLUDE = {"YES", "AWAY", "OVER", "12", "X2"}
 
 
 def robot_ok(c) -> bool:
@@ -715,6 +718,18 @@ EXTRA_COMP: Dict[str, int] = {}
 # altul pe aceeași țintă. Scopul e doar măsurarea: efectul jucării mai multor variante constant, fără să
 # amestece cifrele principale.
 TEST_COMP = {"s100": 5, "s500": 4, "s1000": 3, "s5000": 2, "s10000": 1}
+# 14.12 (decizie Alin + analiza completă): varianta de test „R4-3” — 3 selecții din piețele măsurate cel mai bine în
+# fereastra curată (șansă dublă 1X, pariul fără egal pe gazdă, Sub 3,5/4,5; fără 1X2 gazdă), cote 1,25–1,80, alese
+# după probabilitatea calibrată a modelului (NU după EV), cel mult 6 bilete pe zi, meciuri disjuncte între biletele
+# zilei. Stă în subcategoria Test (notes.test + notes.variant="r4-3"), cu statistici separate de Test-ul 100+.
+# Replay 24.11–11.12: 49,0% intrate, ROI +7,2% — IN-SAMPLE; citirea se face după 100 de bilete decontate,
+# promovare doar cu ROI ≥ 0 și limita de jos a intervalului peste −10%. Nicio schimbare de regulă în fereastră.
+R43_VARIANT = "r43"
+R43_NOTE = "r4-3"
+R43_PER_DAY = 6
+R43_LEGS = 3
+R43_BAND = (1.25, 1.80)
+R43_PER_LEAGUE = 2
 LONG_ACTIVE = 5       # biletele lungi: mereu cel mult 5 în joc; când se pierde/termină unul, vine altul în loc
 LONG_CYCLE = ("s100", "s500", "s1000", "s5000", "s10000")  # cerut 21.11: și 100 și 500, în același număr de bilete în joc
 LONG_MAX = 10          # în zilele bogate (weekend / multe meciuri bune) până la 10 bilete lungi în joc
@@ -751,6 +766,7 @@ def tier_a(cands: Sequence) -> List:
 
 def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None, pool: Optional[Sequence] = None) -> Dict[str, Any]:
     now = now or datetime.now(timezone.utc)
+    given_pool = pool  # bazinul primit explicit (teste); în producție R4-3 își ia bazinul de predicții separat
     try:  # o dată pe săptămână: regulile de clasare contrazise clar de meciurile noi se opresc singure
         from betpredict.builder import rule_check
 
@@ -801,7 +817,10 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
     plan_long += [(v, "extra") for v, n in EXTRA_COMP.items() for _ in range(max(0, n - have_extra.count(v)))]
     plan_long += [(v, "test") for v, n in TEST_COMP.items() for _ in range(max(0, n - have_test.count(v)))]
     need_long = len(plan_long)
-    if not need_short and not need_mid and not need_long:
+    r43_today = conn.execute("SELECT COUNT(*) FROM ticket WHERE kind=? AND variant=? AND day=? AND status!='replaced'",
+                             (KIND, R43_VARIANT, today.isoformat())).fetchone()[0]
+    need_r43 = max(0, R43_PER_DAY - r43_today)
+    if not need_short and not need_mid and not need_long and not need_r43:
         return {"skipped_existing": len(short_today) + len(mid_today) + len(long_active) + len(extra_active)}
     if pool is None and REC_ONLY:
         try:  # o dată pe zi: caută piețe noi (probă → activă), vezi discovery.py
@@ -892,6 +911,16 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
             made_sets.append({c.match_id for c in legs})
             made.append({"variant": variant, "extra": bucket == "extra", "test": bucket == "test",
                          **_insert(conn, variant, target, legs, today, created, bucket == "extra", bucket == "test")})
+    if need_r43:
+        # R4-3 se construiește din bazinul de predicții al zilei (piețele lui nu sunt în bazinul recomandat)
+        if given_pool is not None:
+            pred_pool = given_pool
+        else:
+            from betpredict.builder.pool import load_pool
+
+            pred_pool = load_pool(conn, today, now)
+        with conn:
+            made += build_r43(conn, today, now, pred_pool)
     short_now = len(short_today) + sum(1 for m in made if m["variant"] in SHORT)
     try:
         repo.set_state(conn, f"super.short.{today.isoformat()}", json.dumps(
@@ -903,7 +932,8 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
             "mid_today": len(mid_today) + sum(1 for m in made if m["variant"] in MID),
             "long_active": len(long_active) + sum(1 for m in made if m["variant"] not in DAILY and not m["extra"] and not m["test"]),
             "extra_active": len(extra_active) + sum(1 for m in made if m["extra"]),
-            "test_active": len(test_active) + sum(1 for m in made if m["test"]), "long_free_matches": free}
+            "test_active": len(test_active) + sum(1 for m in made if m["test"]),
+            "r43_today": r43_today + sum(1 for m in made if m["variant"] == R43_VARIANT), "long_free_matches": free}
 
 
 REGEN_KEY = "super.regen.1012"
@@ -980,7 +1010,8 @@ def _mc(legs: Sequence, bonus: float) -> Dict[str, Any]:
 
 
 def _insert(conn: sqlite3.Connection, variant: str, target: float, legs: Sequence, day: date, created: str,
-            extra: bool = False, test: bool = False) -> Dict[str, Any]:
+            extra: bool = False, test: bool = False, label: Optional[str] = None,
+            variant_note: Optional[str] = None, reasons: Optional[List[str]] = None) -> Dict[str, Any]:
     total = math.prod(c.odds for c in legs)
     p = math.prod(shown_p(c.p_honest) for c in legs)
     over = sum(1 for c in legs if c.ev_honest > 0)
@@ -989,8 +1020,9 @@ def _insert(conn: sqlite3.Connection, variant: str, target: float, legs: Sequenc
     stil = sum(1 for c in legs if c.market == "ss" and c.selection in STIL_ROI and c.selection not in {v[1] for v in REC.values()})
     leagues = len({c.league_id if c.league_id is not None else f"m{c.match_id}" for c in legs})
     cheap = sum(1 for c in legs if ovr_gap(c) < -0.005)
-    notes = {"label": (f"Test {int(target):,}+".replace(",", ".") if test else f"Robot {int(target):,}+".replace(",", ".")), "super": True, "paper": True, "risk_acknowledged": True,
+    notes = {"label": label or (f"Test {int(target):,}+".replace(",", ".") if test else f"Robot {int(target):,}+".replace(",", ".")), "super": True, "paper": True, "risk_acknowledged": True,
              **({"extra": True} if extra else {}), **({"test": True} if test else {}),
+             **({"variant": variant_note} if variant_note else {}),
              "rules": RULES_V, "superbonus": bonus, "payout_bonus": round(total + (total - 1) * bonus, 2),
              **_mc(legs, bonus),
              "leg_p": {f"{c.match_id}|{c.selection}": round(shown_p(c.p_honest), 4) for c in legs},
@@ -1003,7 +1035,7 @@ def _insert(conn: sqlite3.Connection, variant: str, target: float, legs: Sequenc
                          f"{over} din {len(legs)} selecții sunt estimate peste prețul corect. SuperBonus Superbet: +{bonus:.0%} din profit "
                          f"(câștig la 1 leu: {total + (total - 1) * bonus:,.0f} în loc de {total:,.0f}).".replace(",", "."),
                          f"Șansa onestă a biletului: ~1 la {max(1, round(1 / p)):,}".replace(",", ".") + f" · cotă {total:,.0f}".replace(",", ".")
-                         + f" · valoare așteptată cu bonus {ev:+.0%}. Miză mică (~2 lei); se urmărește câte bilete ies din multe."]}
+                         + f" · valoare așteptată cu bonus {ev:+.0%}. Miză mică (~2 lei); se urmărește câte bilete ies din multe."] if reasons is None else reasons}
     cur = conn.execute(
         """INSERT INTO ticket (kind, variant, created_by, target_odds, total_odds, p_ticket, ev, stake, status, created_at, notes, day)
            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -1015,6 +1047,74 @@ def _insert(conn: sqlite3.Connection, variant: str, target: float, legs: Sequenc
         conn.execute("INSERT INTO ticket_leg (ticket_id, prediction_id, match_id, market, selection, odds, odds_source) VALUES (?,?,?,?,?,?,?)",
                      (tid, pid, c.match_id, "bb" if c.market == "bb" else f"{c.market}|{(c.line or 0):g}", c.selection, c.odds, c.odds_source))
     return {"legs": len(legs), "odds": round(total, 2), "p": p, "bonus": bonus, "ev": round(p * (total + (total - 1) * bonus) - 1, 4)}
+
+
+def r43_ok(c) -> bool:
+    """Selecție pentru varianta R4-3: doar piețele măsurate cel mai bine (analiza din 14.12), în banda 1,25–1,80."""
+    if not (R43_BAND[0] <= c.odds <= R43_BAND[1]):
+        return False
+    if c.market == "double_chance":
+        return c.selection == "1X"
+    if c.market == "draw_no_bet":
+        return c.selection == "HOME"
+    if c.market == "over_under":
+        return c.selection == "UNDER" and (c.line or 0) in (3.5, 4.5)
+    return False
+
+
+def build_r43(conn: sqlite3.Connection, today: date, now: datetime, pool: Sequence) -> List[Dict[str, Any]]:
+    """Biletele R4-3 ale zilei: 3 selecții după probabilitatea calibrată (c.p), una pe meci, cel mult 2 din aceeași
+    ligă pe bilet, meciuri disjuncte între biletele zilei, cel mult R43_PER_DAY pe zi. Doar meciurile zilei
+    (ora României), ca în replay-ul care a măsurat regula."""
+    from betpredict.timeutil import ro_day_bounds_utc
+
+    _, day_end = ro_day_bounds_utc(today)
+    soon = canon_utc((now + timedelta(minutes=10)).isoformat())
+    existing = conn.execute("SELECT id FROM ticket WHERE kind=? AND variant=? AND day=? AND status!='replaced'",
+                            (KIND, R43_VARIANT, today.isoformat())).fetchall()
+    need = R43_PER_DAY - len(existing)
+    if need <= 0:
+        return []
+    used = {r[0] for r in conn.execute(
+        "SELECT l.match_id FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id "
+        "WHERE t.kind=? AND t.variant=? AND t.day=? AND t.status!='replaced'",
+        (KIND, R43_VARIANT, today.isoformat()))}
+    cands = sorted((c for c in pool if r43_ok(c) and soon < (c.kickoff_utc or "") <= day_end and c.match_id not in used),
+                   key=lambda c: (-c.p, c.kickoff_utc or "", c.match_id))
+    made: List[Dict[str, Any]] = []
+    created = repo.now_iso()
+    legs: List = []
+    leagues: Dict[Any, int] = {}
+
+    def flush() -> None:
+        if len(legs) == R43_LEGS:
+            total = math.prod(c.odds for c in legs)
+            made.append({"variant": R43_VARIANT, "extra": False, "test": True,
+                         **_insert(conn, R43_VARIANT, round(total, 2), list(legs), today, created, test=True,
+                                   label="Test R4-3", variant_note=R43_NOTE,
+                                   reasons=["Variantă de test R4-3: 3 selecții din piețele măsurate cel mai bine în analiza din 14.12 "
+                                            "(șansă dublă 1X, pariul fără egal pe gazdă, Sub 3,5/4,5), cote 1,25–1,80, alese după "
+                                            "probabilitatea calibrată a modelului, nu după EV.",
+                                            "Replay pe 24.11–11.12: ~49% intrate, ROI +7% — cifre in-sample; citirea se face după "
+                                            "100 de bilete decontate, fără schimbări de regulă între timp."])})
+            for c in legs:
+                used.add(c.match_id)
+        legs.clear()
+        leagues.clear()
+
+    for c in cands:
+        if len(made) >= need:
+            break
+        if c.match_id in used or any(x.match_id == c.match_id for x in legs):
+            continue
+        lg = c.league_id if c.league_id is not None else f"m{c.match_id}"
+        if leagues.get(lg, 0) >= R43_PER_LEAGUE:
+            continue
+        legs.append(c)
+        leagues[lg] = leagues.get(lg, 0) + 1
+        if len(legs) == R43_LEGS:
+            flush()
+    return made
 
 
 def stats_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, Any]:
@@ -1040,6 +1140,9 @@ def stats_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[
     ttest = lambda r: bool(json.loads(r[5] or "{}").get("test"))  # noqa: E731
     test_rows = [r for r in rows if ttest(r)]
     rows = [r for r in rows if not ttest(r)]  # subcategoria Test are urmărirea ei, separată de cifrele principale
+    vnote = lambda r: json.loads(r[5] or "{}").get("variant")  # noqa: E731
+    r43_rows = [r for r in test_rows if vnote(r) == R43_NOTE]
+    test_rows = [r for r in test_rows if vnote(r) != R43_NOTE]  # R4-3 are urmărirea lui, separată de Test-ul 100+
     extra_rows = [r for r in rows if xtra(r)]
     rows = [r for r in rows if not xtra(r)]  # variantele în plus au urmărirea lor („extra”)
     tiers = [{"variant": v, "target": t, **agg([r for r in rows if r[1] == v])} for v, t, *_ in TIERS]
@@ -1061,7 +1164,7 @@ def stats_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[
             "short": agg(short), "mid": agg(mid), "long": agg(long_), "all": agg(rows),
             "leg_hit": round(legs[0] / legs[1], 4) if legs and legs[1] else None, "legs": (legs[1] or 0) if legs else 0, "last": last,
             "near": near_miss(conn, KIND, since), "extra": agg(extra_rows),
-            "test": agg(test_rows), "test_near": near_miss(conn, KIND, since, test=True),
+            "test": agg(test_rows), "test_r43": agg(r43_rows), "test_near": near_miss(conn, KIND, since, test=True),
             "comp": LONG_COMP}
 
 
@@ -1080,11 +1183,14 @@ def near_miss(conn: sqlite3.Connection, kind: str, since: str, test: bool = Fals
     meta: Dict[int, Tuple[Any, Any, str]] = {}
     for tid, mk, sel, res, var, odds, at, notes in rows:
         try:
-            is_test = bool(json.loads(notes or "{}").get("test"))
+            ndoc = json.loads(notes or "{}")
         except ValueError:
-            is_test = False
+            ndoc = {}
+        is_test = bool(ndoc.get("test"))
         if is_test != test:
             continue  # subcategoria Test are numărătoarea ei; restul biletelor nu o amestecă
+        if test and ndoc.get("variant") == R43_NOTE:
+            continue  # R4-3 (3 selecții) nu intră la „pierdute la limită” ale Test-ului 100+: altă structură, altă citire
         per.setdefault(tid, []).append((mk or "", sel or "", res))
         meta[tid] = (var, odds, at or "")
     one = two = 0
