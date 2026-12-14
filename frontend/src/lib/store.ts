@@ -85,10 +85,28 @@ export function sanitizeMine(list: Ticket[], budget: number): Ticket[] {
  *  redeschiderea aplicației (raportat de Alin, 14.12.2026). */
 const ARCHIVE_CAP = 600;
 
+/** Cheie separată, mică, doar cu biletele utilizatorului („Plasat" / „Ale mele"). Starea mare
+ *  (arhivă + jurnale) poate pica la scriere pe telefon; cheia mică se scrie prima la fiecare
+ *  schimbare, iar la pornire bifările se refac din ea dacă starea mare le-a pierdut
+ *  (raportat de Alin, 14.12.2026: bifele dispăreau la redeschiderea aplicației). */
+const MINE_KEY = 'betpredict.mine.v1';
+
+function writeMine(tickets: Ticket[]) {
+  try { localStorage.setItem(MINE_KEY, JSON.stringify({ at: Date.now(), tickets })); } catch { /* fără stocare */ }
+}
+
+function readMine(): Ticket[] {
+  try {
+    const p = JSON.parse(localStorage.getItem(MINE_KEY) || 'null') as { tickets?: Ticket[] } | null;
+    return Array.isArray(p?.tickets) ? p.tickets : [];
+  } catch { return []; }
+}
+
 /** Scrie starea în localStorage. Dacă nu încape, taie progresiv din arhiva Robotului (date
  *  recuperabile de pe server) și reîncearcă — o bifare a utilizatorului nu se pierde niciodată
  *  din cauza arhivei. Întoarce starea efectiv scrisă (posibil cu arhiva scurtată). */
 function persist(s: State): State {
+  writeMine(s.myTickets ?? []);
   let out = s;
   const shrink: Array<() => void> = [
     () => { /* întâi încercăm starea întreagă */ },
@@ -115,7 +133,7 @@ function load(): State {
     const reset = 'bp.stats.reset.2026-11-08';
     // dispozitiv nou / date șterse: resetarea din 08.11 nu mai are ce curăța — o marcăm ca făcută,
     // altfel la a doua pornire ar goli biletele salvate între timp (sau importate dintr-un backup)
-    if (!raw) { try { localStorage.setItem(reset, '1'); } catch { /* fără stocare */ } return empty; }
+    if (!raw) { try { localStorage.setItem(reset, '1'); } catch { /* fără stocare */ } const mine0 = readMine(); return mine0.length ? persist({ ...empty, myTickets: sanitizeMine(mine0, 50) }) : empty; }
     const s = JSON.parse(raw) as Partial<State>;
     const budget = s.settings?.weeklyBudget ?? 50;
     if (!localStorage.getItem(reset)) {
@@ -132,9 +150,17 @@ function load(): State {
       robotArchive: s.robotArchive ?? Object.entries(s.robotLog ?? {}).flatMap(([d, ts]) => (ts ?? []).map((t) => ({ ...t, date: t.date ?? d }))),
       settings: { ...DEFAULT_SETTINGS, ...(s.settings ?? {}), pyramid: { ...DEFAULT_SETTINGS.pyramid, ...(s.settings?.pyramid ?? {}) } },
     };
+    // refacem bifările din cheia mică, dacă starea mare le-a pierdut la o scriere picată
+    const mine = readMine();
+    if (mine.length) {
+      const byId = new Map(out.myTickets.map((t) => [String(t.id), t]));
+      for (const t of mine) byId.set(String(t.id), t);
+      out.myTickets = sanitizeMine([...byId.values()], budget);
+    }
     return persist(out);
   } catch {
-    return empty;
+    const mine = readMine();
+    return mine.length ? { ...empty, myTickets: sanitizeMine(mine, 50) } : empty;
   }
 }
 
