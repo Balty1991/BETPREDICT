@@ -49,7 +49,7 @@ function StatLine({ label, tier }: { label: string; tier?: MuseTier | RobotTier 
       <span className="text-sm text-muted-foreground">
         {tier.won}/{tier.n} câștigate
         {tier.pending > 0 && <> · {tier.pending} în joc</>}
-        {tier.roi != null && <> · ROI <span className={tier.roi >= 0 ? 'text-emerald-500' : 'text-red-400'}>{signed(pct(tier.roi))}</span></>}
+        {tier.roi != null && <> · ROI <span className={tier.roi >= 0 ? 'text-win' : 'text-loss'}>{signed(tier.roi * 100, 0, '%')}</span></>}
         {legRate != null && <> · selecții {pct(legRate)} intrate</>}
       </span>
     </div>
@@ -75,7 +75,7 @@ export default function MuseTicketsPage() {
       </header>
 
       {doc.loading && !d && <Loading />}
-      {!doc.loading && !d && <Empty title="Încă nu sunt bilete Muse publicate" hint="Rubrica apare după prima rulare a aplicației cu biletele zilei." />}
+      {!doc.loading && !d && <Empty title="Încă nu sunt bilete Muse publicate">Rubrica apare după prima rulare a aplicației cu biletele zilei.</Empty>}
 
       {d && (
         <>
@@ -97,7 +97,7 @@ export default function MuseTicketsPage() {
 
           <section className="space-y-2" aria-label="Biletele de azi">
             <h2 className="text-base font-semibold">Azi</h2>
-            {d.today.length === 0 && <Empty title="Niciun bilet Muse azi" hint="Biletele apar dimineața, odată cu oferta zilei." />}
+            {d.today.length === 0 && <Empty title="Niciun bilet Muse azi">Biletele apar dimineața, odată cu oferta zilei.</Empty>}
             <div className="space-y-2">
               {d.today.map((t) => (
                 <TicketRow key={String(t.id)} t={t} title={`Bilet Muse · țintă ${TARGET_LABEL[t.variant ?? ''] ?? ''}`} />
