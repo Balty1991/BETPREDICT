@@ -14,6 +14,7 @@ const StatsPage = lazy(() => import('@/pages/StatsPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const HistoryPage = lazy(() => import('@/pages/HistoryPage'));
 const GeneratorPage = lazy(() => import('@/pages/GeneratorPage'));
+const MuseTicketsPage = lazy(() => import('@/pages/MuseTicketsPage'));
 
 export default function App() {
   const theme = useStore((s) => s.settings.theme);
@@ -28,6 +29,7 @@ export default function App() {
             <Route path="piramida" element={<PyramidPage />} />
             <Route path="bilete" element={<TicketsPage />} />
             <Route path="generator" element={<GeneratorPage />} />
+            <Route path="bilete-muse" element={<MuseTicketsPage />} />
             <Route path="statistici" element={<StatsPage />} />
             <Route path="setari" element={<SettingsPage />} />
             <Route path="istoric" element={<HistoryPage />} />

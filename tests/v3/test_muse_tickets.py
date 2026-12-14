@@ -1,0 +1,64 @@
+import json
+import sqlite3
+from datetime import date, datetime, timezone
+
+from betpredict.builder import muse_tickets as M
+from betpredict.store import db as DB
+
+PICKS = {"days": {"2026-11-14": {"tickets": [
+    {"variant": "m10", "target": 10, "legs": [
+        {"home": "Alpha", "away": "Beta", "market": "1x2", "selection": "HOME", "line": 0, "odds": 2.0, "reason": "formă bună"},
+        {"home": "Gamma", "away": "Delta", "market": "over_under", "selection": "UNDER", "line": 2.5, "odds": 1.8, "reason": "meci închis"}]},
+    {"variant": "m50", "target": 50, "legs": [
+        {"home": "Alpha", "away": "Beta", "market": "btts", "selection": "YES", "line": 0, "odds": 1.9, "reason": "ambele marchează"}]},
+    {"variant": "m100", "target": 100, "legs": [
+        {"home": "Necunoscut", "away": "Nimeni", "market": "1x2", "selection": "HOME", "line": 0, "odds": 3.0, "reason": "meci lipsă"}]},
+]}}}
+
+
+def _db():
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    DB.init_db(c)
+    for i, (h, a) in enumerate([("Alpha", "Beta"), ("Gamma", "Delta")], start=1):
+        c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?, '2026-11-14T18:00:00Z', ?, ?, 'notstarted')", (i, h, a))
+    c.commit()
+    return c
+
+
+def test_muse_build_inserts_and_skips_unknown(monkeypatch, tmp_path):
+    p = tmp_path / "picks.json"
+    p.write_text(json.dumps(PICKS), encoding="utf-8")
+    monkeypatch.setattr(M, "PICKS_PATH", p)
+    c = _db()
+    now = datetime(2026, 11, 14, 8, tzinfo=timezone.utc)
+    rep = M.build(c, date(2026, 11, 14), now)
+    assert rep["tickets"] == 2  # m100 are un meci lipsă → sărit întreg
+    rows = c.execute("SELECT variant, total_odds, status, created_by FROM ticket WHERE kind='muse' ORDER BY variant").fetchall()
+    assert [(r["variant"], r["total_odds"]) for r in rows] == [("m10", 3.6), ("m50", 1.9)]
+    legs = c.execute("SELECT market, selection, odds FROM ticket_leg ORDER BY rowid").fetchall()
+    assert [(l["market"], l["selection"]) for l in legs] == [("1x2|0", "HOME"), ("over_under|2.5", "UNDER"), ("btts|0", "YES")]
+    assert M.build(c, date(2026, 11, 14), now)["tickets"] == 0  # idempotent
+
+
+def test_muse_stats_after_settlement(monkeypatch, tmp_path):
+    p = tmp_path / "picks.json"
+    p.write_text(json.dumps(PICKS), encoding="utf-8")
+    monkeypatch.setattr(M, "PICKS_PATH", p)
+    c = _db()
+    now = datetime(2026, 11, 14, 8, tzinfo=timezone.utc)
+    M.build(c, date(2026, 11, 14), now)
+    c.execute("UPDATE ticket SET status='won' WHERE variant='m10'")
+    c.execute("UPDATE ticket SET status='lost' WHERE variant='m50'")
+    c.execute("UPDATE ticket_leg SET result='won'")
+    c.execute("UPDATE ticket_leg SET result='lost' WHERE market='btts|0'")
+    c.commit()
+    s = M.stats_doc(c, now)
+    tot = s["total"]
+    assert tot["n"] == 2 and tot["won"] == 1 and tot["pending"] == 0
+    assert tot["roi"] == round(3.6 / 2 - 1, 4)
+    assert tot["legs_hit"] == 2 and tot["legs_settled"] == 3
+    t10 = next(t for t in s["tiers"] if t["variant"] == "m10")
+    assert t10["won"] == 1 and t10["leg_rate"] == 1.0
+    doc = M.muse_doc(c, date(2026, 11, 14))
+    assert doc["schema"] == "betpredict.muse.v1" and len(doc["today"]) == 2 and len(doc["history"]) == 2

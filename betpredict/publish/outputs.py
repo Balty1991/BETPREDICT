@@ -551,6 +551,12 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
         write_json(out_root / "api" / "soft_draw.json", events_doc(conn))
     except Exception:  # noqa: BLE001 — rubrica nu oprește publicarea biletelor
         pass
+    try:  # biletele Muse (duelul zilnic): azi + istoric + monitorizare → api/muse.json
+        from betpredict.builder.muse_tickets import muse_doc
+
+        write_json(out_root / "api" / "muse.json", muse_doc(conn, today))
+    except Exception:  # noqa: BLE001 — rubrica nu oprește publicarea biletelor
+        pass
     try:
         from betpredict.builder.super_tickets import stats_doc as super_stats
 

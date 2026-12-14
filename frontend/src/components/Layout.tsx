@@ -1,5 +1,5 @@
 import { NavLink, Outlet, Link, useLocation } from 'react-router';
-import { RotateCw, Settings, Moon, Sun, Home, List, Ticket, Layers, CalendarDays, BarChart3, Bot, LayoutGrid, ChevronRight } from 'lucide-react';
+import { RotateCw, Settings, Moon, Sun, Home, List, Ticket, Layers, CalendarDays, BarChart3, Bot, LayoutGrid, ChevronRight, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
@@ -26,6 +26,7 @@ const NAV = [
 
 /** Instrumentele secundare, în meniul „Mai mult”. */
 const MORE = [
+  { to: '/bilete-muse', label: 'Bilete Muse', hint: 'Biletele zilnice ale lui Muse, cu monitorizare', icon: Sparkles },
   { to: '/generator', label: 'Generator', hint: 'Bilet construit după regulile tale', icon: Bot },
   { to: '/istoric', label: 'Istoric', hint: 'Zilele trecute, pe rezultate', icon: CalendarDays },
   { to: '/setari', label: 'Setări', hint: 'Bancă, buget, notificări, temă', icon: Settings },
