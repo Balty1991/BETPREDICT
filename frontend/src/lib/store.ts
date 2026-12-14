@@ -79,6 +79,35 @@ export function sanitizeMine(list: Ticket[], budget: number): Ticket[] {
   return out;
 }
 
+/** Plafonul arhivei locale a Robotului: arhiva se poate reface oricând din datele serverului,
+ *  biletele utilizatorului nu. 2.000 de bilete întregi umpleau localStorage, iar scrierile noi
+ *  (bifări „Plasat") picau în tăcere — bifele trăiau doar în sesiunea curentă și dispăreau la
+ *  redeschiderea aplicației (raportat de Alin, 14.12.2026). */
+const ARCHIVE_CAP = 600;
+
+/** Scrie starea în localStorage. Dacă nu încape, taie progresiv din arhiva Robotului (date
+ *  recuperabile de pe server) și reîncearcă — o bifare a utilizatorului nu se pierde niciodată
+ *  din cauza arhivei. Întoarce starea efectiv scrisă (posibil cu arhiva scurtată). */
+function persist(s: State): State {
+  let out = s;
+  const shrink: Array<() => void> = [
+    () => { /* întâi încercăm starea întreagă */ },
+    () => { out = { ...out, robotArchive: (out.robotArchive ?? []).slice(-1200) }; },
+    () => { out = { ...out, robotArchive: (out.robotArchive ?? []).slice(-ARCHIVE_CAP) }; },
+    () => { out = { ...out, robotArchive: (out.robotArchive ?? []).slice(-300) }; },
+    () => { out = { ...out, robotArchive: [] }; },
+    () => {
+      const ks = Object.keys(out.robotLog ?? {}).sort();
+      if (ks.length > 14) { const keep = new Set(ks.slice(-14)); out = { ...out, robotLog: Object.fromEntries(Object.entries(out.robotLog).filter(([k]) => keep.has(k))) }; }
+    },
+  ];
+  for (const step of shrink) {
+    step();
+    try { localStorage.setItem(KEY, JSON.stringify(out)); return out; } catch { /* spațiu plin — micșorăm și reîncercăm */ }
+  }
+  return out;
+}
+
 function load(): State {
   const empty: State = { settings: DEFAULT_SETTINGS, slip: [], myTickets: [], robotLog: {}, pyramidLog: {}, withdrawals: [], robotArchive: [] };
   try {
@@ -103,8 +132,7 @@ function load(): State {
       robotArchive: s.robotArchive ?? Object.entries(s.robotLog ?? {}).flatMap(([d, ts]) => (ts ?? []).map((t) => ({ ...t, date: t.date ?? d }))),
       settings: { ...DEFAULT_SETTINGS, ...(s.settings ?? {}), pyramid: { ...DEFAULT_SETTINGS.pyramid, ...(s.settings?.pyramid ?? {}) } },
     };
-    try { localStorage.setItem(KEY, JSON.stringify(out)); } catch { /* spațiu plin */ }
-    return out;
+    return persist(out);
   } catch {
     return empty;
   }
@@ -121,7 +149,7 @@ export function setState(fn: (s: State) => State) {
     const keep = new Set(keys.slice(-60));
     state = { ...state, robotLog: Object.fromEntries(Object.entries(state.robotLog).filter(([k]) => keep.has(k))) };
   }
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* spațiu plin */ }
+  state = persist(state);
   listeners.forEach((l) => l());
 }
 function subscribe(l: () => void) { listeners.add(l); return () => listeners.delete(l); }
@@ -159,7 +187,7 @@ export const actions = {
       if (!replace && prev.length) return s;
       const known = new Set(s.robotArchive.map((t) => t.id));
       const add = tickets.filter((t) => !known.has(t.id)).map((t) => ({ ...t, date: t.date ?? date }));
-      return { ...s, robotLog: { ...s.robotLog, [date]: tickets }, robotArchive: [...s.robotArchive, ...add].slice(-2000) };
+      return { ...s, robotLog: { ...s.robotLog, [date]: tickets }, robotArchive: [...s.robotArchive, ...add].slice(-ARCHIVE_CAP) };
     });
   },
   updateRobotLog(date: string, tickets: Ticket[]) { setState((s) => ({ ...s, robotLog: { ...s.robotLog, [date]: tickets } })); },
@@ -195,7 +223,7 @@ export function mergeState(s: State, p: Partial<State>): State {
     ...s,
     settings: { ...s.settings, ...(p.settings ?? {}), pyramid: { ...s.settings.pyramid, ...(p.settings?.pyramid ?? {}) } },
     myTickets: byId(s.myTickets, p.myTickets),
-    robotArchive: byId(s.robotArchive, p.robotArchive).slice(-2000),
+    robotArchive: byId(s.robotArchive, p.robotArchive).slice(-ARCHIVE_CAP),
     robotLog,
     pyramidLog: { ...(p.pyramidLog ?? {}), ...s.pyramidLog, ...Object.fromEntries(Object.entries(p.pyramidLog ?? {}).filter(([d, r]) => r.result && r.result !== 'pending' && !(s.pyramidLog[d]?.result && s.pyramidLog[d].result !== 'pending'))) },
     withdrawals: [...wd.values()],
