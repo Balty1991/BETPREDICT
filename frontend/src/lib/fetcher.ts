@@ -8,7 +8,7 @@ const cache = new Map<string, Promise<unknown>>();
 // (history.json are MB întregi, iar biletele încheiate nu se mai schimbă)
 const STALE_MS = 5 * 60 * 1000;
 const STALE_BIG_MS = 30 * 60 * 1000;
-const staleFor = (url: string) => (/history\.json$/.test(url) ? STALE_BIG_MS : STALE_MS);
+const staleFor = (url: string) => (/history(_lite)?\.json$/.test(url) ? STALE_BIG_MS : STALE_MS);
 const stamps = new Map<string, number>();
 
 /**

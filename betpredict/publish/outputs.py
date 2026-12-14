@@ -616,6 +616,23 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
     seen |= stamp_freshness(conn, hist_json, prev)
     write_json(out_root / "api" / "tickets" / "history.json",
                {"schema": "betpredict.tickets_history.v1", "tickets": hist_json})
+    # Varianta ușoară a istoricului, pentru paginile principale (Acasă, Bilete, Statistici): biletele
+    # încheiate intră fără selecții (doar numărători), cele în joc rămân întregi. history.json complet
+    # se încarcă doar la cerere (fila Istoric și pagina Istoric) — parsarea lui costa MB întregi peste tot.
+    lite_json = []
+    for x in hist_json:
+        if x.get("status") == "pending":
+            lite_json.append(x)
+            continue
+        legs = x.get("legs") or []
+        y = {k: v for k, v in x.items() if k != "legs"}
+        y["legs"] = []
+        y["legs_n"] = len(legs)
+        y["legs_hit"] = sum(1 for l in legs if l.get("result") in ("won", "half_won"))
+        y["legs_settled"] = sum(1 for l in legs if l.get("result") not in (None, "pending"))
+        lite_json.append(y)
+    write_json(out_root / "api" / "tickets" / "history_lite.json",
+               {"schema": "betpredict.tickets_history_lite.v1", "tickets": lite_json})
     repo.set_state(conn, "tickets.seen_fingerprints", _json.dumps({"fps": sorted(seen)}))
 
 

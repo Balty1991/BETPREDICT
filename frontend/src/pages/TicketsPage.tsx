@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Ticket as TicketIcon, Rocket, History, Target, Flag, Dices, BarChart3, ChevronDown, ChevronRight, Bot, Plus, FlaskConical } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
-import { loadTicketsHistory } from '@/lib/data';
+import { loadTicketsHistory, loadTicketsHistoryLite } from '@/lib/data';
 import { useSettledTickets, useTodayBoard } from '@/lib/hooks';
 import { actions, useStore } from '@/lib/store';
 import { isLostTicket, pickBoard } from '@/lib/board';
@@ -196,7 +196,13 @@ function Heroes({ list, busy, label, empty }: { list: Ticket[]; busy: boolean; l
 export default function TicketsPage() {
   const today = todayRo();
   const { full, map, loading } = useTodayBoard(today);
-  const history = useAsync(loadTicketsHistory, []);
+  // Istoricul ușor vine primul (paginile nu mai plătesc parsarea celor ~6 MB); cel complet,
+  // cu selecțiile biletelor încheiate, se încarcă doar când e nevoie de el (fila Istoric sau un bilet anume).
+  const [earlyParams] = useSearchParams();
+  const needFull = earlyParams.get('fila') === 'istoric' || !!earlyParams.get('bilet');
+  const historyLite = useAsync(loadTicketsHistoryLite, []);
+  const historyFull = useAsync(() => (needFull ? loadTicketsHistory() : Promise.resolve(null)), [needFull]);
+  const history = { data: historyFull.data ?? historyLite.data, loading: historyLite.loading && !historyFull.data };
   const track = useAsync(() => getJSON<TrackDoc>('api/stats/super_tickets.json').catch(() => null), []);
   const ctrack = useAsync(() => getJSON<CornerDoc>('api/stats/corner_tickets.json').catch(() => null), []);
   const rules = useAsync(() => getJSON<RuleDoc>('api/stats/rule_check.json').catch(() => null), []);

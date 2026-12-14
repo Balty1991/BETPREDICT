@@ -3,7 +3,7 @@ import { ChevronRight, Target, Layers, Rocket } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useTodayBoard, useMeta, useNow } from '@/lib/hooks';
 import { useAsync } from '@/lib/fetcher';
-import { loadPyramidSafe, loadTicketsHistory } from '@/lib/data';
+import { loadPyramidSafe, loadTicketsHistoryLite } from '@/lib/data';
 import { isLostTicket } from '@/lib/board';
 import { longDay, odds as fo, pct, roTime, todayRo, lei } from '@/lib/format';
 import type { Ticket } from '@/lib/types';
@@ -64,7 +64,7 @@ export default function HomePage() {
   const today = todayRo();
   const meta = useMeta();
   const { full, loading } = useTodayBoard(today, false);
-  const history = useAsync(loadTicketsHistory, []);
+  const history = useAsync(loadTicketsHistoryLite, []);
   const pyr = useAsync(() => loadPyramidSafe('1.20'), []);
   const [order, setOrder] = useHomeOrder();
 

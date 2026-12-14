@@ -89,6 +89,12 @@ export async function loadTicketsHistory(): Promise<TicketsFile['tickets']> {
   return h?.tickets ?? [];
 }
 
+/** Istoricul ușor (bilete încheiate fără selecții): pentru paginile principale; cel complet doar la cerere. */
+export async function loadTicketsHistoryLite(): Promise<TicketsFile['tickets']> {
+  const h = await getJSON<{ tickets: TicketsFile['tickets'] }>('api/tickets/history_lite.json');
+  return h?.tickets ?? [];
+}
+
 /** Rezultatele selecțiilor Stil pe meci (w/l/v), inclusiv cornere și cartonașe — pentru biletele mele. */
 export async function loadSsResults(): Promise<Record<string, Record<string, 'w' | 'l' | 'v'>>> {
   const r = await getJSON<{ results: Record<string, Record<string, 'w' | 'l' | 'v'>> }>('api/supersocial/results.json');

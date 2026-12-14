@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { getJSON, useAsync } from '@/lib/fetcher';
-import { loadTickets, loadTicketsHistory } from '@/lib/data';
+import { loadTickets, loadTicketsHistoryLite } from '@/lib/data';
 import { todayRo, pct, signed } from '@/lib/format';
 import { Pyramid140Stats } from '@/components/Pyramid140View';
 import { Loading } from '@/components/kit';
@@ -42,7 +42,7 @@ function row(list: Ticket[]) {
 export default function StatsPage() {
   const superStats = useAsync(() => getJSON<{ test?: AggS; test_r43?: AggS }>('api/stats/super_tickets.json').catch(() => null), []);
   const cornerStats = useAsync(() => getJSON<{ test?: AggS }>('api/stats/corner_tickets.json').catch(() => null), []);
-  const hist = useAsync(loadTicketsHistory, []);
+  const hist = useAsync(loadTicketsHistoryLite, []);
   const today = useAsync(() => loadTickets(todayRo()), []);
   const tickets = useMemo(() => {
     const map = new Map<string, Ticket>();
