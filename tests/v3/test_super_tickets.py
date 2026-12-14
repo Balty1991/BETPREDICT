@@ -22,7 +22,7 @@ def test_many_tickets_per_tier_with_limited_reuse_and_stats(monkeypatch):
     c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
     for i in range(1, 161):
         c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?, '2026-11-14T18:00:00Z', 'h', 'a', 'notstarted')", (i,))
-    kinds = [("ss", "H1U15", 0.0), ("ss", "H2G12", 0.0), ("1x2", "HOME", 0.0)]  # 11.12: AWAY nu mai intră pe biletele Robotului  # pe un bilet cel mult MAX_PER_SEL de același tip
+    kinds = [("ss", "R1R2", 0.0), ("ss", "H2G12", 0.0), ("1x2", "HOME", 0.0)]  # 11.12: AWAY nu mai intră pe biletele Robotului  # pe un bilet cel mult MAX_PER_SEL de același tip
     pool = [_cand(i, odds=1.36 + (i % 7) * 0.03, p=0.74, market=kinds[i % 3][0], sel=kinds[i % 3][1], line=kinds[i % 3][2]) for i in range(1, 161)]
     pool += [_cand(100 + i, market="btts", sel="NO", odds=1.9, p=0.6) for i in range(5)]  # NG nu intră
     now = datetime(2026, 11, 14, 8, tzinfo=timezone.utc)
@@ -54,7 +54,7 @@ def test_long_tickets_are_kept_at_five_and_replaced_when_lost(monkeypatch):
     c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
     for i in range(1, 201):
         c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?, '2026-11-15T18:00:00Z', 'h', 'a', 'notstarted')", (i,))
-    kinds = [("ss", "H1U15", 0.0), ("ss", "H2G12", 0.0), ("1x2", "HOME", 0.0)]  # 11.12: AWAY nu mai intră pe biletele Robotului
+    kinds = [("ss", "R1R2", 0.0), ("ss", "H2G12", 0.0), ("1x2", "HOME", 0.0)]  # 11.12: AWAY nu mai intră pe biletele Robotului
     pool = [_cand(i, odds=1.36 + (i % 7) * 0.02, p=0.74, market=kinds[i % 3][0], sel=kinds[i % 3][1], line=kinds[i % 3][2]) for i in range(1, 201)]
     for x in pool:
         x.kickoff_utc = "2026-11-15T18:00:00Z"
@@ -152,7 +152,7 @@ def test_fixed_composition_and_separate_extra_set(monkeypatch):
     c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
     for i in range(1, 301):
         c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?, '2026-11-15T18:00:00Z', 'h', 'a', 'notstarted')", (i,))
-    kinds = [("ss", "H1U15", 0.0), ("ss", "H2G12", 0.0), ("1x2", "HOME", 0.0)]  # 11.12: AWAY nu mai intră pe biletele Robotului
+    kinds = [("ss", "R1R2", 0.0), ("ss", "H2G12", 0.0), ("1x2", "HOME", 0.0)]  # 11.12: AWAY nu mai intră pe biletele Robotului
     pool = [_cand(i, odds=1.36 + (i % 7) * 0.03, p=0.74, market=kinds[i % 3][0], sel=kinds[i % 3][1], line=kinds[i % 3][2], league=i % 40)
             for i in range(1, 301)]
     for x in pool:
@@ -218,7 +218,7 @@ def test_long_spans_try_tight_window_first_and_thousand_from_17_legs(monkeypatch
     c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
     for i in range(1, 201):
         c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?, '2026-11-15T18:00:00Z', 'h', 'a', 'notstarted')", (i,))
-    kinds = [("1x2", "AWAY", 0.0), ("1x2", "HOME", 0.0), ("ss", "H1U15", 0.0)]
+    kinds = [("1x2", "AWAY", 0.0), ("1x2", "HOME", 0.0), ("ss", "R1R2", 0.0)]
     pool = [_cand(i, odds=1.40 + (i % 6) * 0.05, p=0.7, market=kinds[i % 3][0], sel=kinds[i % 3][1], line=kinds[i % 3][2], league=i % 40)
             for i in range(1, 201)]
     for x in pool:

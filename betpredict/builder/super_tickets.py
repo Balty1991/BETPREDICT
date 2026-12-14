@@ -132,7 +132,8 @@ REC = {
     ("A doua repriză - Interval goluri", "1-2"): ("ss", "H2G12", 1.45, 1.65, 0.0),  # Superbet +6.6% (119), pe ambele jumătăți ale zilelor
     ("Ambele echipe marchează (GG)", "Da"): ("btts", "YES", 1.50, 2.10, 0.015),  # 1.85–2.10 arhivă/Superbet; 1.50–1.80 Robot +2.5% (125)
     ("Total goluri", "Peste 1.5"): ("over_under", "OVER", 1.30, OVER_HI_MAX, 0.03, 1.5),  # istoricul Robotului: +5% (127 selecții, 78% intrate)
-    ("Prima repriză - Total goluri", "Sub 1.5"): ("ss", "H1U15", 1.45, 1.70, 0.0),
+    # H1U15 (Prima repriză Sub 1.5) SCOS la 14.12.2026: măsurătoarea neutră pe producție (toată oferta, prețuri de
+    # închidere) confirmă pierderea: banda 1.45–1.70 −6.8% (n=655, Wilson 95% complet sub zero), toate cotele −7.5% (n=1.371).
     ("Final", "1"): ("1x2", "HOME", 1.20, 1.45, 0.0),   # gazdă 1.35–1.45: +0.1% / +0.5% pe cele două perioade
     ("Final", "2"): ("1x2", "AWAY", 1.30, 1.60, 0.01),  # oaspete favorit 1.35–1.60: arhivă +1.9% (2020–24) / +2.5% (2024–26)
 }
