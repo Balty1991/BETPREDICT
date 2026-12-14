@@ -67,8 +67,24 @@ def _legs_for(text: str, home: str, away: str, fav: str) -> Optional[List[Tuple[
     return out
 
 
+# Corecție de calibrare pe linii la cornere (măsurată 14.12.2026, fereastra curată ≥24.11, n=1.069 meciuri):
+# probabilitățile BSD P(OVER) subestimează coada distribuției — raport realizat/prevăzut 1,034 la linia 8,5,
+# 1,048 la 9,5, 1,082 la 10,5; la 6,5/7,5 ~1,01 (extrapolat din distribuție). Pe medie modelul e calibrat
+# (1,015), deci corecția e pe linii, nu pe nivel. Se aplică DOAR punctelor BSD, cu plafon 0,97 — prețurile
+# no-vig din piața Superbet rămân necorectate.
+CORNER_LINE_FIX = {6.5: 1.01, 7.5: 1.01, 8.5: 1.03, 9.5: 1.05, 10.5: 1.08}
+
+
+def _corner_line_fix(line: float) -> float:
+    if line <= 7.5:
+        return 1.01
+    if line >= 10.5:
+        return 1.08
+    return CORNER_LINE_FIX.get(line, 1.0)
+
+
 def _corners_prior(conn: sqlite3.Connection, mid: int) -> Tuple[Tuple[float, float], str]:
-    pts = [(r[0], r[1]) for r in conn.execute(
+    pts = [(r[0], min(0.97, r[1] * _corner_line_fix(r[0]))) for r in conn.execute(
         "SELECT line, probability FROM provider_prediction WHERE source='bsd' AND match_id=? AND market='total_corners' AND selection='OVER'", (mid,))]
     sb = {}
     for r in conn.execute("SELECT outcome, price FROM sb_offer WHERE match_id=? AND market_name='Total cornere'", (mid,)):
