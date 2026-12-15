@@ -331,7 +331,9 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
 
     def refill_tickets() -> None:
         """Bilete mari pierdute/terminate → altele pe aceeași țintă, la fiecare rulare (nu doar la cele de 6 ore)."""
-        for name, mod in (("super_refill", "betpredict.builder.super_tickets"), ("corners_refill", "betpredict.builder.corner_tickets")):
+        for name, mod in (("super_refill", "betpredict.builder.super_tickets"), ("corners_refill", "betpredict.builder.corner_tickets"),
+                          # biletele Muse: pas propriu (înainte rulau doar când Robotul mai avea bilete de făcut)
+                          ("muse_tickets", "betpredict.builder.muse_tickets")):
             try:
                 import importlib
 

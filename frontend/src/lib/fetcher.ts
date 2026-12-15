@@ -28,7 +28,12 @@ export function getJSON<T>(path: string, opts: { fresh?: boolean } = {}): Promis
       if (ct.includes('text/html')) return null; // SPA fallback / 404 servit ca HTML
       try { return (await r.json()) as T; } catch { return null; }
     })
-    .catch(() => null);
+    .catch(() => null)
+    .then((v) => {
+      // un eșec (rețea, 404, JSON stricat) nu rămâne în cache: următoarea cerere reîncearcă imediat
+      if (v === null && cache.get(url) === p) { cache.delete(url); stamps.delete(url); }
+      return v;
+    });
   cache.set(url, p);
   stamps.set(url, Date.now());
   return p;

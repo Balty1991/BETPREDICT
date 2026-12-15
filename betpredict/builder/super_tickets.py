@@ -928,12 +928,6 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
             {"made": short_now, "matches": len({c.match_id for c in cands_by["short"]}), "at": start}))
     except sqlite3.Error:
         pass
-    try:  # biletele Muse ale zilei (duelul zilnic), din muse_picks.json — izolat, nu oprește Robotul
-        from betpredict.builder import muse_tickets as _muse
-
-        _muse.build(conn, today, now)
-    except Exception:  # noqa: BLE001
-        pass
     return {"pool": len(cands_by["long"]), "tickets": len(made), "made": made,
             "short_today": len(short_today) + sum(1 for m in made if m["variant"] in SHORT),
             "mid_today": len(mid_today) + sum(1 for m in made if m["variant"] in MID),
