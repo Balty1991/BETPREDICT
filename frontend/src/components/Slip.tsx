@@ -8,7 +8,6 @@ import { useStore, actions } from '@/lib/store';
 import { odds as fo, pct, roKickoff, todayRo } from '@/lib/format';
 import { plainPick } from '@/lib/markets';
 import { confidence } from '@/lib/ui';
-import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { manualTicketMetrics } from '@/lib/robot';
 
