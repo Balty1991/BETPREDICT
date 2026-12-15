@@ -97,7 +97,7 @@ export function legFromCandidate(c: Candidate): TicketLeg {
 export function legReasons(c: Candidate): string[] {
   const r: string[] = [];
   const implied = 1 / c.odds;
-  r.push(`Robot ${(c.p.p * 100).toFixed(0)}% vs. cotă ${(implied * 100).toFixed(0)}% → ${c.p.p > implied ? 'valoare' : 'ancoră sigură'}`);
+  r.push(`Robot ${(c.p.p * 100).toFixed(0)}% vs. cotă ${(implied * 100).toFixed(0)}% → ${c.p.p > implied ? 'peste piață' : 'șansă mare'}`);
   if (c.estimated) r.push('⚠ cotă estimată (lipsește cota reală în sursa gratuită)');
   for (const x of (c.p.reasons ?? []).slice(0, 3)) if (!r.includes(x) && !x.startsWith('Probabilitate Robot')) r.push(x);
   if (c.p.grade) r.push(`Grad ${c.p.grade}${c.p.confidence ? ` · încredere ${c.p.confidence}/100` : ''}`);

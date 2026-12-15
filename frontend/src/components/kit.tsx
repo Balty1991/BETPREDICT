@@ -48,7 +48,7 @@ const toneDot: Record<Tone, string> = { win: 'bg-[hsl(var(--win))]', info: 'bg-[
 const toneBg: Record<Tone, string> = { win: 'bg-win', info: 'bg-info', warn: 'bg-warn', muted: 'bg-muted', loss: 'bg-loss' };
 const toneText: Record<Tone, string> = { win: 'text-win', info: 'text-info', warn: 'text-warn', muted: 'text-muted-foreground', loss: 'text-loss' };
 
-/** „Încredere mare/bună/medie/scăzută” — un singur chip, în locul literelor A–D. */
+/** „Date solide/bune/medii/puține” — un singur chip, în locul literelor A–D. */
 export function ConfidenceChip({ grade, compact }: { grade?: string | null; compact?: boolean }) {
   const c = confidence(grade);
   if (!c) return null;
@@ -271,19 +271,19 @@ export function BottomSheet({ open, onClose, title, children, footer }: { open: 
   );
 }
 
-/** Indicator compact „Siguranță” (MIX șansă × încredere) cu explicație la atingere. */
+/** Indicator compact „Scor de selecție” (MIX șansă × calitatea datelor) cu explicație la atingere. */
 export function SafetyMeter({ p, className }: { p: { p: number; confidence?: number | null; grade?: string | null; safety?: number | null }; className?: string }) {
   const s = safetyOf(p);
   const tone = safetyTone(s);
   const color = tone === 'win' ? 'hsl(var(--win))' : tone === 'warn' ? 'hsl(var(--warn))' : 'hsl(var(--loss))';
   return (
     <span className={cn('ml-1 inline-flex items-center gap-1 text-xs text-muted-foreground', className)}>
-      <span className="inline-flex items-center gap-1 rounded-full bg-[hsl(var(--elevated))] py-0.5 pl-1 pr-1.5 ring-1 ring-inset ring-[hsl(var(--glass-border))]" aria-label={`Siguranță ${s} din 100`}>
+      <span className="inline-flex items-center gap-1 rounded-full bg-[hsl(var(--elevated))] py-0.5 pl-1 pr-1.5 ring-1 ring-inset ring-[hsl(var(--glass-border))]" aria-label={`Scor de selecție ${s} din 100`}>
         <svg width="14" height="14" viewBox="0 0 36 36" aria-hidden><circle cx="18" cy="18" r="14" fill="none" stroke="hsl(var(--muted))" strokeWidth="5" /><circle cx="18" cy="18" r="14" fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(s / 100) * 88} 88`} transform="rotate(-90 18 18)" /></svg>
         <b className="num text-[12px] text-foreground">{s}</b>
       </span>
-      <span className="hidden min-[360px]:inline">siguranță</span>
-      <InfoTip text={HELP.safety} label="Ce înseamnă siguranța?" />
+      <span className="hidden min-[360px]:inline">scor</span>
+      <InfoTip text={HELP.safety} label="Ce înseamnă scorul de selecție?" />
     </span>
   );
 }

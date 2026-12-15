@@ -10,7 +10,7 @@ import { plainPick } from '@/lib/markets';
 import { BookmakerTag, ClvChip, InfoTip } from './kit';
 import { cn } from '@/lib/utils';
 import { actions, getState, useStore } from '@/lib/store';
-import { HELP, valueInfo } from '@/lib/ui';
+import { HELP } from '@/lib/ui';
 import { toast } from 'sonner';
 import { isSafeTicket, settledOdds } from '@/lib/robot';
 import { stakePct, suggestedLei, budgetLei, weekSpent, daySpent, dailyCapLei } from '@/lib/stake';
@@ -180,7 +180,6 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
   const [all, setAll] = useState(!compact || wanted);
   const [details, setDetails] = useState(false);
   const tone = statusTone(t.status);
-  const v = valueInfo(t.ev);
   const maxLegs = all ? t.legs.length : Math.min(t.legs.length, 3);
   const safe = isSafeTicket(t) && t.created_by !== 'user';
   const ticketPlayable = t.playable === true;
@@ -312,9 +311,9 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
           {t.clv != null && <ClvChip clv={t.clv} />}
         </div>
         <div className="flex flex-col items-center justify-center px-1.5 py-2 text-center">
-          <div className="flex items-center text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Șansă<InfoTip text={HELP.prudent} label="Ce înseamnă șansa biletului?" /></div>
+          <div className="flex items-center text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Șansă estimată<InfoTip text={HELP.prudent} label="Ce înseamnă șansa biletului?" /></div>
           <div className="num text-[18px] font-extrabold leading-tight">{t.p_ticket != null && t.p_ticket > 0 && t.p_ticket < 0.001 ? `1/${Math.round(1 / t.p_ticket).toLocaleString('ro-RO')}` : pct(t.p_ticket, (t.p_ticket ?? 1) < 0.1 ? 1 : 0)}</div>
-          {v && <div className={cn('text-[10px] font-semibold', v.tone === 'win' ? 'text-win' : v.tone === 'loss' ? 'text-loss' : 'text-muted-foreground')}>EV {v.text}</div>}
+          {t.kind === 'acca_corners' && (t.p_ticket ?? 1) < 0.01 && <div className="text-[10px] text-muted-foreground">sub 1% — niciun bilet de cornere nu a fost câștigat până acum</div>}
           <McRange t={t} />
         </div>
         <div className="flex flex-col items-center justify-center px-1.5 py-2 text-center">
@@ -451,10 +450,10 @@ export function HeroTicket({ t, eyebrow, stake }: { t: Ticket; eyebrow?: string;
           {settledOdds(t) != null && <div className="text-[10px] text-primary-foreground/75">recalculată · era <s>{fo(t.total_odds)}</s></div>}
         </div>
         <div className="rounded-2xl bg-[hsl(var(--elevated))] px-2.5 py-2.5">
-          <div className="flex items-center text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Șansă<InfoTip text={HELP.prudent} label="Ce înseamnă șansa biletului?" /></div>
+          <div className="flex items-center text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Șansă estimată<InfoTip text={HELP.prudent} label="Ce înseamnă șansa biletului?" /></div>
           <div className="num text-[20px] font-extrabold leading-tight">{pct(p, (p ?? 1) < 0.1 ? 1 : 0)}</div>
           {oneIn && <div className="text-[10px] text-muted-foreground">cam 1 din {oneIn}</div>}
-          {t.ev != null && <div className={cn('text-[10px] font-semibold', t.ev > 0.005 ? 'text-win' : t.ev < -0.005 ? 'text-loss' : 'text-muted-foreground')}>EV {valueInfo(t.ev)?.text}</div>}
+          {t.kind === 'acca_corners' && (p ?? 1) < 0.01 && <div className="text-[10px] text-muted-foreground">sub 1% — niciun bilet de cornere nu a fost câștigat până acum</div>}
           <McRange t={t} />
         </div>
         <div className="rounded-2xl bg-[hsl(var(--elevated))] px-2.5 py-2.5">
@@ -555,8 +554,7 @@ export function TicketRow({ t, title }: { t: Ticket; title?: string }) {
           {genAt(t) && <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">🕒 {genAt(t)}</span>}
           {(t.p_mc ?? t.p_ticket) ? (
             <span className="mt-1 flex flex-wrap items-center gap-1 text-[10px] font-semibold">
-              <span className="rounded-full bg-muted px-1.5 py-px text-muted-foreground">șansă {pctTxt((t.p_mc ?? t.p_ticket)!)}</span>
-              {t.ev != null && <span className={cn('rounded-full px-1.5 py-px', t.ev > 0.005 ? 'bg-win text-win' : t.ev < -0.005 ? 'bg-loss text-loss' : 'bg-muted text-muted-foreground')}>EV {valueInfo(t.ev)?.text}</span>}
+              <span className="rounded-full bg-muted px-1.5 py-px text-muted-foreground">{t.kind === 'acca_corners' && ((t.p_mc ?? t.p_ticket) ?? 1) < 0.01 ? 'șansă sub 1%' : `șansă ${pctTxt((t.p_mc ?? t.p_ticket)!)}`}</span>
               {isFunTicket(t) && (!t.status || t.status === 'pending') && <span className="rounded-full bg-warn px-1.5 py-px text-warn">🎟️ distracție</span>}
             </span>
           ) : null}

@@ -1,12 +1,12 @@
-/** Etichete pe înțelesul tuturor (fără jargon): „Șansă”, „Valoare”, „Încredere”. */
+/** Etichete pe înțelesul tuturor (fără jargon): „Șansă estimată”, „Date”, „Scor de selecție”. */
 export type Tone = 'win' | 'info' | 'warn' | 'muted' | 'loss';
 
 export function confidence(grade?: string | null): { label: string; short: string; tone: Tone } | null {
   if (!grade) return null;
-  if (grade === 'A') return { label: 'Încredere mare', short: 'mare', tone: 'win' };
-  if (grade === 'B') return { label: 'Încredere bună', short: 'bună', tone: 'info' };
-  if (grade === 'C') return { label: 'Încredere medie', short: 'medie', tone: 'warn' };
-  return { label: 'Încredere scăzută', short: 'scăzută', tone: 'muted' };
+  if (grade === 'A') return { label: 'Date solide', short: 'solide', tone: 'win' };
+  if (grade === 'B') return { label: 'Date bune', short: 'bune', tone: 'info' };
+  if (grade === 'C') return { label: 'Date medii', short: 'medii', tone: 'warn' };
+  return { label: 'Date puține', short: 'puține', tone: 'muted' };
 }
 
 /** Valoarea (EV) cu o zecimală; sub ±0,05% se afișează „corectă” (cota ≈ șansa). */
@@ -19,15 +19,15 @@ export function valueInfo(ev?: number | null): { text: string; tone: Tone } | nu
 
 export const HELP = {
   chance: 'Șansa estimată de Robot ca selecția să iasă (probabilitate).',
-  value: 'Valoarea: cât câștigi în medie pe termen lung la 100 lei pariați, dacă șansa Robotului e corectă. Pozitiv = cota e mai mare decât merită riscul.',
-  confidence: 'Încrederea este calitatea datelor și acordul cu piața, nu șansa de câștig. Șansa este probabilitatea calibrată.',
+  value: 'Diferența dintre șansa Robotului și cea din cotă. Nu e afișată ca etichetă de calitate: măsurat pe fereastra curată, selecțiile cu diferență pozitivă au avut rezultate mai slabe (EV anti-predictiv, 15.12.2026).',
+  confidence: 'Etichetele de date arată calitatea datelor și acordul cu piața, nu șansa de câștig. Șansa este probabilitatea calibrată.',
   stake: 'Miza sugerată în unități: 1u = 1% din banca ta. Calculată prudent (¼ Kelly), plafonată.',
-  safety: 'Siguranță (0–100) combină șansa calibrată cu încrederea în date. E mare doar când AMBELE sunt mari: o șansă mare cu date slabe primește scor mic. ≥ 70 mare · 55–69 medie · sub 55 scăzută. Filtrul „Siguranță mare” = șansă ≥ 60% și încredere bună/mare.',
+  safety: 'Scor de selecție (0–100): combină șansa estimată cu calitatea datelor. E mare doar când AMBELE sunt mari: o șansă mare cu date slabe primește scor mic. ≥ 70 mare · 55–69 medie · sub 55 scăzută. Nu e o probabilitate și nu înseamnă câștig sigur.',
   prudent: 'Șansa prudentă locală este un blend logit (implicit 50% model). Nu include corecțiile învățate și nu este Monte Carlo. Biletele publicate de server rămân sursa de adevăr.',
 };
 
 const GRADE_CONF: Record<string, number> = { A: 82, B: 70, C: 60, D: 45 };
-/** Scorul „Siguranță” publicat de pipeline; calcul identic ca rezervă (date vechi). */
+/** Scorul de selecție publicat de pipeline; calcul identic ca rezervă (date vechi). */
 export function safetyOf(p: { p: number; confidence?: number | null; grade?: string | null; safety?: number | null }): number {
   if (p.safety != null) return p.safety;
   const c = Math.min(1, Math.max(0, (p.confidence ?? GRADE_CONF[p.grade ?? ''] ?? 50) / 100));

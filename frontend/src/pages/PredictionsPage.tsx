@@ -88,7 +88,6 @@ export default function PredictionsPage() {
   const [minP, setMinP] = useState(0.5);
   const [minOdds, setMinOdds] = useState(settingsMin);
   const [maxOdds, setMaxOdds] = useState(10);
-  const [onlyValue, setOnlyValue] = useState(false);
   const [onlyRec, setOnlyRec] = useState(false);
   const [onlySafe, setOnlySafe] = useState(false);
   const [onlySbBeats, setOnlySbBeats] = useState(false); // Superbet > piață cu ≥2%
@@ -138,13 +137,12 @@ export default function PredictionsPage() {
   const g = MARKET_GROUPS.find((x) => x.id === group) ?? MARKET_GROUPS[0];
 
   // o = filtre „ce-ar fi dacă” (cifrele de sus numără exact ce ar apărea la atingere)
-  type Over = { minP?: number; onlyValue?: boolean; onlyRec?: boolean; status?: Status; noOddsFloor?: boolean };
+  type Over = { minP?: number; onlyRec?: boolean; status?: Status; noOddsFloor?: boolean };
   const passP = (p: Prediction, o: Over = {}) => {
-    const mp = o.minP ?? minP, val = o.onlyValue ?? onlyValue, rec = o.onlyRec ?? onlyRec;
+    const mp = o.minP ?? minP, rec = o.onlyRec ?? onlyRec;
     if (goal !== 'off') return passesSafeGoal(p, goal);
     return g.match(p) && p.p >= mp &&
-    (p.odds == null ? !onlyWithOdds && !val && minOdds <= settingsMin : ((o.noOddsFloor ?? showCheap) || p.odds >= Math.max(minOdds, settingsMin)) && p.odds <= maxOdds) &&
-    (!val || !!p.value) &&
+    (p.odds == null ? !onlyWithOdds && minOdds <= settingsMin : ((o.noOddsFloor ?? showCheap) || p.odds >= Math.max(minOdds, settingsMin)) && p.odds <= maxOdds) &&
     (!onlySbBeats || ((sbEdge(p) ?? -1) >= 0.02 && (sbEdge(p) ?? 1) <= 0.3)) && // >30% = aproape sigur linie/piață nepotrivită
     (!rec || isRecommended(p)) &&
     (!onlySafe || isHighSafety(p)) &&
@@ -162,7 +160,7 @@ export default function PredictionsPage() {
   };
 
   const sortP = (a: Prediction, b: Prediction) => onlySbBeats ? (sbEdge(b) ?? -1) - (sbEdge(a) ?? -1) : Number(b.odds != null) - Number(a.odds != null) || (sort === 'safety' ? safetyOf(b) - safetyOf(a) : sort === 'ev' ? (b.ev ?? -9) - (a.ev ?? -9) : sort === 'conf' ? (b.confidence ?? b.p * 100) - (a.confidence ?? a.p * 100) : b.p - a.p);
-  const offerOpen = group === 'all' && goal === 'off' && !onlyValue && !onlyRec && !onlySafe && !onlySbBeats && !grades.length;
+  const offerOpen = group === 'all' && goal === 'off' && !onlyRec && !onlySafe && !onlySbBeats && !grades.length;
   const filtered = useMemo(() => {
     const out: Array<{ m: Match; ps: Prediction[] }> = [];
     const floor = Math.max(minOdds, settingsMin);
@@ -174,7 +172,7 @@ export default function PredictionsPage() {
         ps.push(measuredPrediction(row, gen.data?.labels?.[row.k]));
       }
       ps.sort(sort === 'time' && !onlySbBeats ? compareOffers : sortP);
-      const noFilter = group === 'all' && minP <= 0.5 && !onlyValue && !onlyRec && !onlySafe && !grades.length;
+      const noFilter = group === 'all' && minP <= 0.5 && !onlyRec && !onlySafe && !grades.length;
       if (!ps.length && !(noFilter && q && !m.predictions.length)) continue;
       out.push({ m, ps });
     }
@@ -184,15 +182,15 @@ export default function PredictionsPage() {
     else out.sort((a, b) => { const pa = key(a), pb = key(b); if (!pa) return 1; if (!pb) return -1; return sortP(pa, pb); });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matches, isAll, group, minP, minOdds, maxOdds, onlyValue, onlyRec, onlySafe, onlySbBeats, onlyWithOdds, showCheap, grades, league, status, slot, q, sort, settingsMin, goal, offerOpen, measured, gen.data]);
+  }, [matches, isAll, group, minP, minOdds, maxOdds, onlyRec, onlySafe, onlySbBeats, onlyWithOdds, showCheap, grades, league, status, slot, q, sort, settingsMin, goal, offerOpen, measured, gen.data]);
   const flat = useMemo(() => filtered.flatMap(({ m, ps }) => ps.map((p) => ({ m, p }))).sort((a, b) => sort === 'time' && !onlySbBeats ? Number(b.p.odds != null) - Number(a.p.odds != null) || a.m.kickoff_utc.localeCompare(b.m.kickoff_utc) : sortP(a.p, b.p)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filtered, sort]);
   const nPred = flat.length;
   const nRec = flat.filter((x) => isRecommended(x.p)).length;
   const hiddenCheap = minP >= 0.7 && !showCheap ? matches.filter((m) => passM(m) && !m.predictions.some((p) => passP(p)) && m.predictions.some((p) => passP(p, { noOddsFloor: true }))).length : 0;
-  const nActive = [goal !== 'off', group !== 'all', minP !== 0.5, minOdds !== settingsMin, maxOdds < 10, onlyValue, onlyRec, onlySafe, onlySbBeats, !onlyWithOdds, showCheap, grades.length > 0, !!league, status !== 'all', slot !== 'all'].filter(Boolean).length;
-  const reset = () => { setGoal('off'); setGroup('all'); setMinP(0.5); setMinOdds(settingsMin); setMaxOdds(10); setOnlyValue(false); setOnlyRec(false); setOnlySafe(false); setOnlySbBeats(false); setOnlyWithOdds(true); setShowCheap(false); setGrades([]); setLeague(''); setStatus('all'); setSlot('all'); };
+  const nActive = [goal !== 'off', group !== 'all', minP !== 0.5, minOdds !== settingsMin, maxOdds < 10, onlyRec, onlySafe, onlySbBeats, !onlyWithOdds, showCheap, grades.length > 0, !!league, status !== 'all', slot !== 'all'].filter(Boolean).length;
+  const reset = () => { setGoal('off'); setGroup('all'); setMinP(0.5); setMinOdds(settingsMin); setMaxOdds(10); setOnlyRec(false); setOnlySafe(false); setOnlySbBeats(false); setOnlyWithOdds(true); setShowCheap(false); setGrades([]); setLeague(''); setStatus('all'); setSlot('all'); };
   const goalScan = useMemo(() => {
     let priced = 0, cheap = 0, low = 0, htSeen = 0;
     for (const m of matches) for (const p of m.predictions) {
@@ -214,8 +212,7 @@ export default function PredictionsPage() {
     <div className="space-y-5">
       <FilterGroup title="Ce selecții vrei">
         <FilterToggle on={onlyRec} onClick={() => setOnlyRec(!onlyRec)} title="Recomandate" desc={`Trec toate pragurile Robotului: șansă ≥ ${REC.minP * 100}%, cotă ${REC.minOdds}–${REC.maxOdds}, valoare pozitivă.`} />
-        <FilterToggle on={onlyValue} onClick={() => setOnlyValue(!onlyValue)} title="Cu valoare" desc="Cota e peste șansa Robotului (EV pozitiv)." />
-        <FilterToggle on={onlySafe} onClick={() => setOnlySafe(!onlySafe)} title="Sigure" desc="Șansă mare și încredere mare în același timp." />
+        <FilterToggle on={onlySafe} onClick={() => setOnlySafe(!onlySafe)} title="Șansă mare" desc="Șansă ≥ 60% și date bune sau solide în același timp." />
         <FilterToggle on={onlySbBeats} onClick={() => setOnlySbBeats(!onlySbBeats)} title="Superbet plătește mai bine" desc="Cota Superbet e cu cel puțin 2% peste media pieței." />
         <FilterToggle on={onlyWithOdds} onClick={() => setOnlyWithOdds(!onlyWithOdds)} title="Doar cu cotă reală" desc="Ascunde selecțiile fără cotă la Superbet (nu se pot juca)." />
       </FilterGroup>
@@ -266,10 +263,9 @@ export default function PredictionsPage() {
     minP !== 0.5 ? { k: 'șansă', t: minP <= 0 ? 'orice șansă' : `șansă ≥ ${Math.round(minP * 100)}%`, x: () => setMinP(0.5) } : null,
     minOdds !== settingsMin ? { k: 'min', t: `cotă ≥ ${minOdds.toFixed(2)}`, x: () => setMinOdds(settingsMin) } : null,
     maxOdds < 10 ? { k: 'max', t: `cotă ≤ ${maxOdds.toFixed(2)}`, x: () => setMaxOdds(10) } : null,
-    onlyValue ? { k: 'val', t: 'cu valoare', x: () => setOnlyValue(false) } : null,
     onlyRec ? { k: 'rec', t: 'recomandate', x: () => setOnlyRec(false) } : null,
     goal !== 'off' ? { k: 'goal', t: goal === 'o15' ? 'goluri sigure: peste 1,5' : goal === 'ht' ? 'goluri sigure: pauză' : 'goluri sigure', x: () => setGoal('off') } : null,
-    onlySafe ? { k: 'safe', t: 'sigure', x: () => setOnlySafe(false) } : null,
+    onlySafe ? { k: 'safe', t: 'șansă mare', x: () => setOnlySafe(false) } : null,
     onlySbBeats ? { k: 'sb', t: 'Superbet plătește mai bine', x: () => setOnlySbBeats(false) } : null,
     !onlyWithOdds ? { k: 'odds', t: 'și fără cotă', x: () => setOnlyWithOdds(true) } : null,
     showCheap ? { k: 'cheap', t: `și cote sub ${settingsMin.toFixed(2)}`, x: () => setShowCheap(false) } : null,
@@ -331,7 +327,7 @@ export default function PredictionsPage() {
             {leagues.map((l) => <option key={l} value={l}>{l}</option>)}
           </select>
           <select className="input w-[5.75rem] shrink-0 rounded-xl px-2 md:w-auto" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sortare">
-            <option value="time">Oră</option><option value="p">Șansă</option><option value="ev">Valoare</option><option value="conf">Încredere</option><option value="safety">Siguranță</option>
+            <option value="time">Oră</option><option value="p">Șansă</option><option value="conf">Date</option><option value="safety">Scor</option>
           </select>
           <button className="btn btn-outline relative h-11 shrink-0 rounded-xl px-3" onClick={() => setSheet(true)} aria-label="Filtre"><SlidersHorizontal className="h-4 w-4" /><span className="hidden min-[400px]:inline">Filtre</span>{nActive > 0 && <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] text-primary-foreground">{nActive}</span>}</button>
         </div>}

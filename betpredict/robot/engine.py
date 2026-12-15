@@ -131,6 +131,23 @@ def odds_lookup(odds: Dict[str, Dict[str, float]], sel: Selection) -> Optional[f
 
 
 LONGSHOT_ODDS = 4.0
+# Corecție de calibrare pe benzi de cotă (15.12.2026, valul Cerința 1; fereastra curată 24.11–14.12, n=14.233):
+# modelul supraestimează selecțiile la cote mari — raport real/promis 0,938 la cote 1,80–2,20 (CI95 [0,895; 0,983],
+# n=1.322) și 0,845 la cote ≥ 2,20 (CI95 [0,771; 0,917], n=1.011); ambele trec Bonferroni, același semn pe jumătăți.
+# Sub 1,80 calibrarea e în toleranță (1,005–1,024) — fără corecție. Factorii se re-estimează pe fereastra următoare.
+LONGSHOT_FIX_MID = 0.938   # cote [1,80; 2,20)
+LONGSHOT_FIX_HIGH = 0.845  # cote ≥ 2,20
+
+
+def _longshot_fix(p: float, odds: Optional[float]) -> float:
+    """Micșorează șansa selecțiilor la cote mari cu factorul măsurat (plafon 0,99); sub 1,80 nu atinge nimic."""
+    if not odds:
+        return p
+    if odds >= 2.20:
+        return round(min(0.99, p * LONGSHOT_FIX_HIGH), 4)
+    if odds >= 1.80:
+        return round(min(0.99, p * LONGSHOT_FIX_MID), 4)
+    return p
 # Mișcarea cotei: football-data 2021–2026 (cote medii deschidere → închidere, 1X2 + Peste/Sub 2.5, cote 1.15–3):
 # selecțiile a căror cotă crește > 5% au ROI −7.1% (1X2, n=8,292) / −8.7% (O/U, n=12,033) vs −4.1% / −6.2% stabile;
 # confirmat pe jurnalul 09–10.10 (−35% vs −6%). Nu le mai recomandăm și nu intră în bilete (rămân afișate).
@@ -563,6 +580,7 @@ class Robot:
                 wm = market_shrink(m["league_id"], o)
                 p = round(_sig(wm * _logit(p_mkt) + (1 - wm) * _logit(p)), 4)
             p, nudge = context_nudge(p, sel, ctx)
+            p = _longshot_fix(p, o)  # corecția longshot (15.12): ÎNAINTE de EV, de pick și de grad
             ev_raw = round(ev_prob(p, p_mkt, o) * o - 1, 4) if o else None
             ev = min(EV_CAP, ev_raw) if ev_raw is not None else None
             sa_bonus = 0.0

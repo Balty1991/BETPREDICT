@@ -5,7 +5,7 @@ import { useCountUp } from '@/lib/gestures';
 import { PlayOnSuperbet } from './PlayOnSuperbet';
 import type { Ticket } from '@/lib/types';
 import { useStore, actions } from '@/lib/store';
-import { odds as fo, pct, signed, roKickoff, todayRo } from '@/lib/format';
+import { odds as fo, pct, roKickoff, todayRo } from '@/lib/format';
 import { plainPick } from '@/lib/markets';
 import { confidence } from '@/lib/ui';
 import { cn } from '@/lib/utils';
@@ -62,13 +62,12 @@ export function SlipBar() {
             </ul>
             {slip.length > 0 && (
               <div className="mt-3 space-y-2">
-                <div className="grid grid-cols-3 gap-2 text-center text-sm">
+                <div className="grid grid-cols-2 gap-2 text-center text-sm">
                   <div className="rounded-lg bg-muted p-2"><div className="text-[11px] text-muted-foreground">Cotă totală</div><div className="font-bold">{fo(total)}</div></div>
                   <div className="rounded-lg bg-muted p-2"><div className="text-[11px] text-muted-foreground">Prob. prudentă</div><div className="font-bold">{unknown ? 'corelate' : pct(p, p != null && p < 0.1 ? 1 : 0)}</div></div>
-                  <div className="rounded-lg bg-muted p-2"><div className="text-[11px] text-muted-foreground">EV prudent</div><div className={cn('font-bold', (ev ?? 0) > 0 ? 'text-win' : 'text-loss')}>{signed(ev != null ? ev * 100 : null, 1, '%')}</div></div>
                 </div>
                 <div className="rounded-lg border px-2 py-1.5 text-xs text-muted-foreground">
-                  {stakeUnits > 0 ? <>Sugestie <b className="text-foreground">{stakeUnits}u</b> · 1u = 1% din bancă</> : <>Fără valoare după ajustare. Sugestia este <b className="text-foreground">0</b>.</>}
+                  {stakeUnits > 0 ? <>Sugestie <b className="text-foreground">{stakeUnits}u</b> · 1u = 1% din bancă</> : <>Fără avantaj după ajustare. Sugestia este <b className="text-foreground">0</b>.</>}
                 </div>
                 {sameMatch && <div className="flex items-start gap-2 rounded-lg bg-warn px-2 py-1.5 text-xs text-warn"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span>Superbet poate cere selecțiile de pe același meci ca Bet Builder. {unknown ? 'Sunt corelate: șansa nu se înmulțește ca la selecții independente.' : correlated ? 'Șansa folosește corelația cunoscută (lift), nu independența.' : ''}</span></div>}
                 {warnings.map((w) => <div key={w} className="flex items-center gap-2 rounded-lg bg-warn px-2 py-1.5 text-xs text-warn"><AlertTriangle className="h-3.5 w-3.5" />{w}</div>)}

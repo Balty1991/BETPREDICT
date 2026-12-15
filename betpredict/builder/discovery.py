@@ -29,9 +29,13 @@ FWD_N = 80
 DROP_ROI = -0.06
 FWD_LONG_N = 150
 FWD_LONG_MIN = -0.015    # piețele noastre de bază la cote mici pierd ~−2,6%: una nouă trebuie să fie măcar la fel de bună
-# scoase de mână după verificare (gol acum: „Total goluri asiatice: Sub 3.75” fusese scoasă pe 09.12 după cifre luate
-# pe toate cotele ≤ 1.45, dar în fereastra ei, 1.25–1.45, ține: +1,6% pe 274 de meciuri noi — repusă)
-MANUAL_OFF: frozenset = frozenset({"H1U15"})  # scos de mână la 14.12.2026: măsurătoarea neutră pe producție confirmă pierderea (−6.8% în banda 1.45–1.70, n=655; −7.5% toate cotele, n=1.371)
+# Scoase de mână după verificare:
+# - „H1U15” (14.12.2026): măsurătoarea neutră pe producție confirmă pierderea (−6,8% în banda 1,45–1,70, n=655;
+#   −7,5% toate cotele, n=1.371).
+# - „SB:Total goluri asiatice|Sub 3.75” (15.12.2026, valul Cerința 1): plusul ei era un artefact de decontare —
+#   discovery arunca jumătățile (half_won/half_lost), iar 15,4% din meciuri au exact 4 goluri. La decontare asiatică
+#   reală: ROI −6,6% pe n=461, CI95 [−11,6; −1,5], negativ în ambele jumătăți. (Cifra veche, +1,6%, era fără jumătăți.)
+MANUAL_OFF: frozenset = frozenset({"H1U15", "SB:Total goluri asiatice|Sub 3.75"})
 SKIP_PREFIX: tuple = ()  # cartonașele deblocate (14.12.2026): convenția Superbet verificată din regulament (galben=1, roșu=2, al doilea galben ignorat), iar ingest/cards.py numără la fel
 Z90 = 1.645
 
@@ -76,8 +80,24 @@ def _day_club(league: Optional[str], kickoff: str) -> bool:
     return h >= SHORT_FROM_HOUR_RO
 
 
-def settled_rows(conn: sqlite3.Connection, now: datetime, days: int = WINDOW_DAYS) -> List[Tuple[str, str, float, bool]]:
-    """(cheie, kickoff, cota de închidere, intrat) pentru TOATE piețele Superbet decontabile, meciuri de cluburi ziua.
+# Rezultatul unei selecții ca (parte câștigată, parte rambursată) din miză — jumătățile asiatice contează fracționar.
+# Până la 15.12.2026, settled_rows arunca half_won/half_lost/void, ceea ce umfla ROI-ul liniilor .25/.75 (cazul Sub 3,75).
+_SHARES: Dict[str, Tuple[float, float]] = {
+    "won": (1.0, 0.0), "lost": (0.0, 0.0), "half_won": (0.5, 0.5), "half_lost": (0.0, 0.5), "void": (0.0, 1.0),
+}
+
+
+def _shares(w: Any) -> Tuple[float, float]:
+    """Normalizează al 4-lea element al unui rând: bool (formatul vechi) sau perechea de ponderi."""
+    if w is True:
+        return (1.0, 0.0)
+    if w is False:
+        return (0.0, 0.0)
+    return (float(w[0]), float(w[1]))
+
+
+def settled_rows(conn: sqlite3.Connection, now: datetime, days: int = WINDOW_DAYS) -> List[Tuple[str, str, float, Tuple[float, float]]]:
+    """(cheie, kickoff, cota de închidere, (parte câștigată, parte rambursată)) pentru TOATE piețele Superbet decontabile, meciuri de cluburi ziua.
 
     Cheile: cele Stil (``supersocial.MARKETS``) acolo unde există, altfel cheia generală ``SB:piață|ieșire`` cu
     echipele înlocuite prin {H}/{A} (``market_settle``)."""
@@ -118,21 +138,25 @@ def settled_rows(conn: sqlite3.Connection, now: datetime, days: int = WINDOW_DAY
                     res = SS._settle_result(key, r, too_old)
                 except (KeyError, TypeError, IndexError):
                     res = None
+                sh = _SHARES.get(res) if isinstance(res, str) else None
             else:
                 cmn, coc = MS.canon(mn, t), MS.canon(oc, t)
                 key = MS.key_of(cmn, coc)
-                res = MS.result(cmn, coc, md)
-            if res in ("won", "lost"):
-                out.append((key, r["kickoff_utc"], price, res == "won"))
+                try:
+                    sh = MS.settle(cmn, coc, md)
+                except Exception:  # noqa: BLE001 — o piață necunoscută nu se decontează
+                    sh = None
+            if sh is not None:
+                out.append((key, r["kickoff_utc"], price, (float(sh[0]), float(sh[1]))))
     return out
 
 
-def _agg(rows: List[Tuple[str, float, bool]]) -> Dict[str, Any]:
+def _agg(rows: List[Tuple[str, float, Any]]) -> Dict[str, Any]:
     n = len(rows)
     if not n:
         return {"n": 0, "roi": None, "low": None}
-    h = sum(1 for _, _, w in rows if w)
-    ret = sum(p for _, p, w in rows if w)
+    h = sum(_shares(w)[0] for _, _, w in rows)
+    ret = sum(_shares(w)[0] * p + _shares(w)[1] for _, p, w in rows)
     avg_price = sum(p for _, p, _ in rows) / n
     return {"n": n, "hits": h, "roi": ret / n - 1, "low": _wilson_low(h, n) * avg_price - 1}
 
@@ -144,13 +168,13 @@ def scan(conn: sqlite3.Connection, now: Optional[datetime] = None, rows=None) ->
     now = now or datetime.now(timezone.utc)
     rows = rows if rows is not None else settled_rows(conn, now)
     rec_keys = {v[1] for v in REC.values() if v[0] == "ss"}
-    by: Dict[Tuple[str, float, float], List[Tuple[str, float, bool]]] = {}
-    for key, ko, price, won in rows:
+    by: Dict[Tuple[str, float, float], List[Tuple[str, float, Any]]] = {}
+    for key, ko, price, sh in rows:
         if key in rec_keys:
             continue
         for lo, hi in BANDS:
             if lo <= price < hi:
-                by.setdefault((key, lo, hi), []).append((ko, price, won))
+                by.setdefault((key, lo, hi), []).append((ko, price, sh))
     out = []
     for (key, lo, hi), xs in by.items():
         xs.sort()
