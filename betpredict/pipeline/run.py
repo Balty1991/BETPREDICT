@@ -143,6 +143,12 @@ def publish_all(conn: sqlite3.Connection, out_root: Path, today: date, days_back
     publish_tickets(conn, out_root, days, today)
     publish_pyramid(conn, out_root, today)
     publish_stats(conn, out_root)
+    try:  # logare prospectivă Turcia (doar măsurare, fără impact pe bilete)
+        from betpredict.publish.outputs import publish_turcia_watch
+
+        report.setdefault("steps", {})["turcia_watch"] = publish_turcia_watch(conn, out_root)
+    except Exception as exc:  # noqa: BLE001
+        report.setdefault("warnings", []).append({"step": "turcia_watch", "error": f"{type(exc).__name__}: {exc}"})
     try:
         from betpredict.ingest.boosts import today_doc
         from betpredict.publish.day import write_json as _wj

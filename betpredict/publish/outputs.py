@@ -862,6 +862,19 @@ def publish_stats(conn: sqlite3.Connection, out_root: Path) -> None:
         pass
 
 
+def publish_turcia_watch(conn: sqlite3.Connection, out_root: Path) -> Dict[str, Any]:
+    """Logarea prospectivă Süper Lig (favorite în deplasare): colectare + decontare + ``api/turcia_watch.json``.
+
+    Doar măsurare, după regula înghețată din cercetarea val-200 (ext-turcia) — nu atinge builderul de bilete.
+    """
+    from betpredict.builder.turcia_watch import doc as turcia_doc
+    from betpredict.builder.turcia_watch import track as turcia_track
+
+    res = turcia_track(conn)
+    write_json(out_root / "api" / "turcia_watch.json", turcia_doc(conn))
+    return res
+
+
 def lab_doc(conn: sqlite3.Connection) -> Dict[str, Any]:
     """Rezultatele laboratorului + urmărirea live a „Super biletelor” pe strategie."""
     from betpredict.lab.superbilete import VARIANT, load_results
