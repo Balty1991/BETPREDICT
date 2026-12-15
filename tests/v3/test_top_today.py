@@ -1,0 +1,41 @@
+import json
+import sqlite3
+
+from betpredict.publish import top_today as T
+from betpredict.store import db as DB
+
+
+def _db():
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    DB.init_db(c)
+    return c
+
+
+def _t(c, kind, variant, p, odds, day, status="pending", settled=None):
+    cur = c.execute("INSERT INTO ticket (kind, variant, created_by, target_odds, total_odds, p_ticket, ev, stake, status, "
+                    "created_at, settled_at, notes, day) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (kind, variant, "robot", odds, odds, p, 0, 1, status, f"{day}T08:00:00Z", settled, json.dumps({}), day))
+    return cur.lastrowid
+
+
+def test_top_one_per_type_and_type_factor_uses_only_past():
+    c = _db()
+    # istoric: tipul s10 a ieșit peste promisiune (2 din ~0,2) → factor plafonat 1,5; r43 sub promisiune (0 din ~2)
+    for _ in range(2):
+        _t(c, "acca_super", "s10", 0.1, 10, "2026-12-01", "won", "2026-12-01T22:00:00")
+    for _ in range(4):
+        _t(c, "acca_super", "r43", 0.5, 2, "2026-12-01", "lost", "2026-12-01T22:00:00")
+    # o decontare de AZI nu are voie să conteze
+    _t(c, "acca_super", "s50", 0.02, 50, "2026-12-10", "won", "2026-12-10T21:00:00")
+    a = _t(c, "acca_super", "r43", 0.45, 2.2, "2026-12-10")
+    b = _t(c, "acca_super", "r43", 0.44, 2.3, "2026-12-10")
+    s = _t(c, "acca_super", "s10", 0.12, 10, "2026-12-10")
+    top, rest = T.rank_day(c, "2026-12-10")
+    ids = [r["row"]["id"] for r in top]
+    assert a in ids and s in ids and b not in ids          # un singur r43 în top
+    assert b in [r["row"]["id"] for r in rest]
+    f = T.type_factors(c, "2026-12-10")
+    assert f["acca_super:s10"][0] == 1.5 and f["acca_super:r43"][0] < 1
+    assert "acca_super:s50" not in f                       # decontat azi → nu intră în corecție
+    assert c.row_factory is sqlite3.Row

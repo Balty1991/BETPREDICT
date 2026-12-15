@@ -143,6 +143,12 @@ def publish_all(conn: sqlite3.Connection, out_root: Path, today: date, days_back
     publish_tickets(conn, out_root, days, today)
     publish_pyramid(conn, out_root, today)
     publish_stats(conn, out_root)
+    try:  # „Top azi”: biletele zilei clasate după șansa corectată pe tip (doar afișare)
+        from betpredict.publish.top_today import publish as _top
+
+        report.setdefault("steps", {})["top_today"] = _top(conn, out_root, today)
+    except Exception as exc:  # noqa: BLE001
+        report.setdefault("warnings", []).append({"step": "top_today", "error": f"{type(exc).__name__}: {exc}"})
     try:  # logare prospectivă Turcia (doar măsurare, fără impact pe bilete)
         from betpredict.publish.outputs import publish_turcia_watch
 
