@@ -35,6 +35,18 @@ MANUAL_OFF: frozenset = frozenset({"H1U15"})  # scos de mână la 14.12.2026: m�
 SKIP_PREFIX: tuple = ()  # cartonașele deblocate (14.12.2026): convenția Superbet verificată din regulament (galben=1, roșu=2, al doilea galben ignorat), iar ingest/cards.py numără la fel
 Z90 = 1.645
 
+# Doar colectare până la citirea din ianuarie 2027 (decizia Alin, 14.12.2026): cartonașele și handicapurile
+# se măsoară și pot sta în probă, dar NU se promovează în active și nu intră în bilete.
+# (Restaurat la 15.12.2026: blocul fusese șters accidental în 83941f61, dintr-o copie veche a fișierului.)
+HOLD_KEYS = frozenset({"YC35", "YC45", "YCU45", "YCU55", "BOTH15", "HY15", "AY15", "HY25", "AY25"})
+
+
+def _held(key: str) -> bool:
+    if key in HOLD_KEYS:
+        return True
+    low = key.lower()
+    return key.startswith("SB:") and ("handicap" in low or "cartonaș" in low or "cartonas" in low)
+
 
 def _ensure(conn: sqlite3.Connection) -> None:
     conn.execute("""CREATE TABLE IF NOT EXISTS rec_discovery (
@@ -182,6 +194,8 @@ def update(conn: sqlite3.Connection, now: Optional[datetime] = None, rows=None) 
                 status = "scos"
             elif status == "proba" and fwd["n"] >= FWD_N and (fwd["roi"] or -1) >= 0 and (s["roi"] or -1) >= 0:
                 status = "activ"
+            if status == "activ" and _held(st["key"]):
+                status = "proba"
             if status != st["status"]:
                 changes[status].append(f"{st['key']}@{st['band_lo']:.2f}")
             conn.execute("UPDATE rec_discovery SET status=?, n=?, roi=?, low=?, fwd_n=?, fwd_roi=?, updated_at=? WHERE key=? AND band_lo=?",
@@ -211,7 +225,7 @@ def active_sb(conn: sqlite3.Connection) -> Dict[str, Tuple[float, float]]:
     """Piețele generale (cheie ``SB:…``) active: cheie → (cotă min, cotă max)."""
     try:
         return {k: (float(lo), float(hi)) for k, lo, hi in conn.execute(
-            "SELECT key, band_lo, band_hi FROM rec_discovery WHERE status='activ' AND key LIKE 'SB:%'") if k not in MANUAL_OFF}
+            "SELECT key, band_lo, band_hi FROM rec_discovery WHERE status='activ' AND key LIKE 'SB:%'") if k not in MANUAL_OFF and not _held(k)}
     except sqlite3.OperationalError:
         return {}
 
@@ -226,7 +240,7 @@ def active_specs(conn: sqlite3.Connection) -> Dict[Tuple[str, str], tuple]:
         return {}
     out: Dict[Tuple[str, str], tuple] = {}
     for key, lo, hi in act:
-        if key in MANUAL_OFF:
+        if key in MANUAL_OFF or _held(key):
             continue
         for mo, k in SS.MARKETS.items():
             if k == key and mo not in out:
