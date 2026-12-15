@@ -199,7 +199,9 @@ export default function TicketsPage() {
   // Istoricul ușor vine primul (paginile nu mai plătesc parsarea celor ~6 MB); cel complet,
   // cu selecțiile biletelor încheiate, se încarcă doar când e nevoie de el (fila Istoric sau un bilet anume).
   const [earlyParams] = useSearchParams();
-  const needFull = earlyParams.get('fila') === 'istoric' || !!earlyParams.get('bilet');
+  const showTestEarly = useStore((s) => !!s.settings.showTest);
+  // Cu Test pornit se încarcă istoricul complet, ca rezultatele recente să se poată deschide cu selecții, ca la restul biletelor.
+  const needFull = earlyParams.get('fila') === 'istoric' || !!earlyParams.get('bilet') || showTestEarly;
   const historyLite = useAsync(loadTicketsHistoryLite, []);
   const historyFull = useAsync(() => (needFull ? loadTicketsHistory() : Promise.resolve(null)), [needFull]);
   const history = { data: historyFull.data ?? historyLite.data, loading: historyLite.loading && !historyFull.data };
@@ -597,7 +599,11 @@ function TestSet({ on, tickets, done, superAgg, superR43, cornerAgg, superNear, 
   const longD = done.filter((t) => t.kind === 'acca_super' && t.variant !== 'r43');
   const r43D = done.filter((t) => t.kind === 'acca_super' && t.variant === 'r43');
   const cornD = done.filter((t) => t.kind === 'acca_corners');
-  const statLine = (a?: Agg) => (a && a.n ? <div className="px-0.5 text-[11px] text-muted-foreground"><b className={a.won ? 'text-win' : ''}>{a.won}/{a.n}</b> câștigate · ROI <b className={a.roi == null ? '' : a.roi >= 0 ? 'text-win' : 'text-loss'}>{pct(a.roi)}</b> · {a.pending} în joc</div> : null);
+  const aggPanel = (icon: string, title: string, a?: Agg) => (a ? (
+    <div className="divide-y divide-[hsl(var(--glass-border))] rounded-2xl bg-background/40 px-3 shadow-[inset_0_0_0_1px_hsl(var(--glass-border))]">
+      <AggRow icon={icon} title={title} a={a} />
+    </div>
+  ) : null);
   const recent = (list: Ticket[], titleFn?: (t: Ticket) => string | undefined) => (list.length ? (
     <div className="space-y-2 pt-1">
       <div className="px-0.5 text-[11px] font-extrabold text-muted-foreground">Rezultate recente</div>
@@ -619,13 +625,6 @@ function TestSet({ on, tickets, done, superAgg, superR43, cornerAgg, superNear, 
             <span className={cn('absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all', on ? 'left-[22px]' : 'left-0.5')} />
           </button>
         </div>
-        {on && (superAgg || superR43 || cornerAgg) && (
-          <div className="relative mt-3 divide-y divide-[hsl(var(--glass-border))] rounded-2xl bg-background/40 px-3 shadow-[inset_0_0_0_1px_hsl(var(--glass-border))]">
-            <AggRow icon="🧪" title="Robot · Test" a={superAgg} />
-            {superR43 ? <AggRow icon="🧪" title="Robot · Test R4-3" a={superR43} /> : null}
-            <AggRow icon="🚩" title="Cornere · Test" a={cornerAgg} />
-          </div>
-        )}
         {on && (superNear?.lost || cornerNear?.lost) ? (
           <div className="relative mt-2 space-y-2">
             {superNear?.lost ? <div><div className="mb-1 px-0.5 text-[11px] font-extrabold">🧪 Robot · Test</div><NearMiss n={superNear} /></div> : null}
@@ -638,7 +637,7 @@ function TestSet({ on, tickets, done, superAgg, superR43, cornerAgg, superNear, 
           {(longT.length > 0 || longD.length > 0) && (
             <div className="space-y-2">
               <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">🧪 Robot · Test</span><span className="num text-[11px] text-muted-foreground">{longT.length} în joc</span></div>
-              {statLine(superAgg)}
+              {aggPanel('🧪', 'Robot · Test', superAgg)}
               {longT.length > 0 && (<>
                 <Ladder tickets={longT} slots={[['s100', 5], ['s500', 4], ['s1000', 3], ['s5000', 2], ['s10000', 1]]} label={bigLbl} />
                 <div className="stagger space-y-2">{longT.sort((a, b) => (a.total_odds ?? 0) - (b.total_odds ?? 0)).map((t) => <TicketRow key={t.id} t={t} title={`Cotă ${tierLabel(t)}`} />)}</div>
@@ -649,7 +648,7 @@ function TestSet({ on, tickets, done, superAgg, superR43, cornerAgg, superNear, 
           {(r43T.length > 0 || r43D.length > 0) && (
             <div className="space-y-2">
               <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">🧪 Robot · Test R4-3</span><span className="num text-[11px] text-muted-foreground">{r43T.length} în joc</span></div>
-              {statLine(superR43)}
+              {aggPanel('🧪', 'Robot · Test R4-3', superR43)}
               <p className="px-0.5 text-[11px] leading-snug text-muted-foreground">În replay, structura a intrat în ~45–50% din bilete (ROI +7%, in-sample — calculat pe datele din care a fost aleasă). Șansa și EV-ul de pe fiecare bilet sunt estimarea prudentă a modelului, de aceea par mai mici. Pierdere așteptată pe termen lung ~8% (calcul pe picioare). Citirea se face după 100 de bilete decontate.</p>
               {r43T.length > 0 && <div className="stagger space-y-2">{r43T.sort((a, b) => (a.total_odds ?? 0) - (b.total_odds ?? 0)).map((t) => <TicketRow key={t.id} t={t} title="Test R4-3" />)}</div>}
               {recent(r43D, () => 'Test R4-3')}
@@ -658,7 +657,7 @@ function TestSet({ on, tickets, done, superAgg, superR43, cornerAgg, superNear, 
           {(cornT.length > 0 || cornD.length > 0) && (
             <div className="space-y-2">
               <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">🚩 Cornere · Test</span><span className="num text-[11px] text-muted-foreground">{cornT.length} în joc</span></div>
-              {statLine(cornerAgg)}
+              {aggPanel('🚩', 'Cornere · Test', cornerAgg)}
               {cornT.length > 0 && (<>
                 <Ladder tickets={cornT} slots={[['100', 5], ['500', 4], ['1000', 3], ['5000', 2], ['10000', 1]]} label={bigLbl} />
                 <div className="stagger space-y-2">{cornT.sort((a, b) => (a.total_odds ?? 0) - (b.total_odds ?? 0)).map((t) => <TicketRow key={t.id} t={t} />)}</div>
