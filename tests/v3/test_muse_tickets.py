@@ -62,3 +62,25 @@ def test_muse_stats_after_settlement(monkeypatch, tmp_path):
     assert t10["won"] == 1 and t10["leg_rate"] == 1.0
     doc = M.muse_doc(c, date(2026, 11, 14))
     assert doc["schema"] == "betpredict.muse.v1" and len(doc["today"]) == 2 and len(doc["history"]) == 2
+
+
+def test_muse_multiday_ticket_matches_future_leg(monkeypatch, tmp_path):
+    # Bilet pe orizont de 5 zile: selecția din ziua +5 trebuie potrivită, nu sărită.
+    picks = {"days": {"2026-11-14": {"tickets": [
+        {"variant": "m10", "target": 10, "legs": [
+            {"home": "Alpha", "away": "Beta", "date": "2026-11-14", "market": "1x2",
+             "selection": "HOME", "line": 0, "odds": 2.0, "reason": "azi"},
+            {"home": "Epsilon", "away": "Zeta", "date": "2026-11-19", "market": "1x2",
+             "selection": "HOME", "line": 0, "odds": 1.5, "reason": "peste 5 zile"}]}]}}}
+    p = tmp_path / "picks.json"
+    p.write_text(json.dumps(picks), encoding="utf-8")
+    monkeypatch.setattr(M, "PICKS_PATH", p)
+    c = _db()
+    c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) "
+              "VALUES (3, '2026-11-19T18:00:00Z', 'Epsilon', 'Zeta', 'notstarted')")
+    c.commit()
+    now = datetime(2026, 11, 14, 8, tzinfo=timezone.utc)
+    assert M.build(c, date(2026, 11, 14), now)["tickets"] == 1
+    # A doua zi biletul încă în joc rămâne vizibil în documentul publicat.
+    doc = M.muse_doc(c, date(2026, 11, 15))
+    assert len(doc["today"]) == 1 and doc["today"][0]["status"] == "pending"

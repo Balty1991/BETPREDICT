@@ -34,11 +34,29 @@ def _load_picks() -> Dict[str, Any]:
         return {}
 
 
-def _match_for(conn: sqlite3.Connection, home: str, away: str, day: date) -> Optional[sqlite3.Row]:
-    """Meciul din bază pentru perechea de echipe, în fereastra zilei (±1 zi pe UTC)."""
+def _match_for(conn: sqlite3.Connection, home: str, away: str, day: date,
+               leg_date: Optional[str] = None) -> Optional[sqlite3.Row]:
+    """Meciul din bază pentru perechea de echipe.
+
+    Biletele Muse pot avea orizont 1–7 zile (decizia lui Alin, 14.12.2026), deci
+    fereastra de căutare acoperă ziua curentă + 7 zile. Dacă selecția își declară
+    data meciului (``date`` în muse_picks.json), căutarea se restrânge la acea zi
+    (±1 zi pe UTC), ca aceeași pereche de echipe jucând de două ori în săptămână
+    să nu fie confundată. La potriviri multiple fără dată declarată se ia meciul
+    cel mai apropiat în timp.
+    """
+    anchor = day
+    span = 8  # azi + 7 zile, cu o zi tampon pe UTC
+    if leg_date:
+        try:
+            anchor = date.fromisoformat(str(leg_date)[:10])
+            span = 2
+        except ValueError:
+            pass
     rows = conn.execute(
-        "SELECT * FROM match WHERE kickoff_utc >= ? AND kickoff_utc < ?",
-        ((day - timedelta(days=1)).isoformat(), (day + timedelta(days=2)).isoformat())).fetchall()
+        "SELECT * FROM match WHERE kickoff_utc >= ? AND kickoff_utc < ? ORDER BY kickoff_utc",
+        ((anchor - timedelta(days=1)).isoformat(),
+         (anchor + timedelta(days=span)).isoformat())).fetchall()
     nh, na = _norm(home), _norm(away)
     for r in rows:
         if _norm(r["home_name"]) == nh and _norm(r["away_name"]) == na:
@@ -68,7 +86,8 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
         legs: List[Any] = []
         ok = True
         for leg in t.get("legs") or []:
-            m = _match_for(conn, leg.get("home") or "", leg.get("away") or "", today)
+            m = _match_for(conn, leg.get("home") or "", leg.get("away") or "", today,
+                           leg.get("date"))
             if m is None:
                 ok = False
                 break
@@ -139,8 +158,12 @@ def muse_doc(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
     def tj(rows) -> List[Dict[str, Any]]:
         return [x for x in (ticket_json(conn, t) for t in rows) if not x.get("below_label")]
 
-    today_rows = conn.execute("SELECT * FROM ticket WHERE kind=? AND day=? ORDER BY target_odds, id",
-                              (KIND, today.isoformat())).fetchall()
+    # Biletele de azi PLUS cele încă în joc din zilele trecute: un bilet pe
+    # orizont de 2–7 zile nu are voie să dispară din rubrică a doua zi.
+    today_rows = conn.execute(
+        "SELECT * FROM ticket WHERE kind=? AND (day=? OR status='pending') "
+        "ORDER BY day DESC, target_odds, id",
+        (KIND, today.isoformat())).fetchall()
     hist_rows = conn.execute(
         "SELECT * FROM ticket WHERE kind=? AND status IN ('won','lost','void') ORDER BY day DESC, id DESC LIMIT 60",
         (KIND,)).fetchall()
