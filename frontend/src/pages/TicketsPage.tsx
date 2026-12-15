@@ -239,7 +239,10 @@ export default function TicketsPage() {
   const cBig = cActive.filter((t) => !cornerDay(t)).sort(byOdds);
   const done = all.filter((t) => finished(t) && !shownTop.has(String(t.id)) && (!t.extra || showExtra) && (!t.test || showTest))
     .sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || String(b.id).localeCompare(String(a.id), undefined, { numeric: true }));
-  const testDone = done.filter((t) => t.test);
+  // Rezultatele Test vin direct din istoric: lista „done" trece prin tabloul zilei (pickBoard),
+  // care nu păstrează biletele Test decontate din zilele trecute.
+  const testDone = (history.data ?? []).filter((t) => t.test && finished(t))
+    .sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || String(b.id).localeCompare(String(a.id), undefined, { numeric: true }));
   const isWon = (t: Ticket) => t.status === 'won';
   const prodOk = (t: Ticket) => prod === 'all' || (prod === 'robot' ? t.kind === 'acca_super' : prod === 'cornere' ? isCorner(t) : mine(t));
   const doneP = done.filter(prodOk);
