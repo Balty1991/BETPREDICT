@@ -592,6 +592,24 @@ const RULE_ST: Record<RuleRow['status'], [string, string]> = {
 /** Subcategoria „Test”: doar bilete mari (100+) de probă — câte ~15 în joc la Robot și la Cornere, înlocuite când se
  *  termină unul. Stă ascunsă după un întrerupător; monitorizarea ei (urmărire, ROI, ratări la limită) e separată
  *  de cifrele principale și biletele nu apar în listele obișnuite cât e închisă. */
+/** Rezultatele decontate dintr-un bloc Test: strâns arată primele 4 (să nu ocupe spațiu), desfăcut le arată pe toate. */
+function RecentResults({ list, titleFn }: { list: Ticket[]; titleFn?: (t: Ticket) => string | undefined }) {
+  const [open, setOpen] = useState(false);
+  if (!list.length) return null;
+  const shown = open ? list : list.slice(0, 4);
+  return (
+    <div className="space-y-2 pt-1">
+      <div className="px-0.5 text-[11px] font-extrabold text-muted-foreground">Rezultate recente · {list.length}</div>
+      <div className="stagger space-y-2">{shown.map((t) => <TicketRow key={t.id} t={t} title={titleFn?.(t)} />)}</div>
+      {list.length > 4 && (
+        <button type="button" className="btn btn-outline w-full" onClick={() => setOpen(!open)}>
+          {open ? 'Arată mai puține' : `Arată toate cele ${list.length} rezultate`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function TestSet({ on, tickets, done, superAgg, superR43, cornerAgg, superNear, cornerNear }: { on: boolean; tickets: Ticket[]; done: Ticket[]; superAgg?: Agg; superR43?: Agg; cornerAgg?: Agg; superNear?: Near; cornerNear?: Near }) {
   const longT = tickets.filter((t) => t.kind === 'acca_super' && t.variant !== 'r43');
   const r43T = tickets.filter((t) => t.kind === 'acca_super' && t.variant === 'r43');
@@ -602,12 +620,6 @@ function TestSet({ on, tickets, done, superAgg, superR43, cornerAgg, superNear, 
   const aggPanel = (icon: string, title: string, a?: Agg) => (a ? (
     <div className="divide-y divide-[hsl(var(--glass-border))] rounded-2xl bg-background/40 px-3 shadow-[inset_0_0_0_1px_hsl(var(--glass-border))]">
       <AggRow icon={icon} title={title} a={a} />
-    </div>
-  ) : null);
-  const recent = (list: Ticket[], titleFn?: (t: Ticket) => string | undefined) => (list.length ? (
-    <div className="space-y-2 pt-1">
-      <div className="px-0.5 text-[11px] font-extrabold text-muted-foreground">Rezultate recente</div>
-      <div className="stagger space-y-2">{list.slice(0, 8).map((t) => <TicketRow key={t.id} t={t} title={titleFn?.(t)} />)}</div>
     </div>
   ) : null);
   return (
@@ -642,7 +654,7 @@ function TestSet({ on, tickets, done, superAgg, superR43, cornerAgg, superNear, 
                 <Ladder tickets={longT} slots={[['s100', 5], ['s500', 4], ['s1000', 3], ['s5000', 2], ['s10000', 1]]} label={bigLbl} />
                 <div className="stagger space-y-2">{longT.sort((a, b) => (a.total_odds ?? 0) - (b.total_odds ?? 0)).map((t) => <TicketRow key={t.id} t={t} title={`Cotă ${tierLabel(t)}`} />)}</div>
               </>)}
-              {recent(longD, (t) => `Cotă ${tierLabel(t)}`)}
+              {<RecentResults list={longD} titleFn={(t) => `Cotă ${tierLabel(t)}`} />}
             </div>
           )}
           {(r43T.length > 0 || r43D.length > 0) && (
@@ -651,7 +663,7 @@ function TestSet({ on, tickets, done, superAgg, superR43, cornerAgg, superNear, 
               {aggPanel('🧪', 'Robot · Test R4-3', superR43)}
               <p className="px-0.5 text-[11px] leading-snug text-muted-foreground">În replay, structura a intrat în ~45–50% din bilete (ROI +7%, in-sample — calculat pe datele din care a fost aleasă). Șansa și EV-ul de pe fiecare bilet sunt estimarea prudentă a modelului, de aceea par mai mici. Pierdere așteptată pe termen lung ~8% (calcul pe picioare). Citirea se face după 100 de bilete decontate.</p>
               {r43T.length > 0 && <div className="stagger space-y-2">{r43T.sort((a, b) => (a.total_odds ?? 0) - (b.total_odds ?? 0)).map((t) => <TicketRow key={t.id} t={t} title="Test R4-3" />)}</div>}
-              {recent(r43D, () => 'Test R4-3')}
+              {<RecentResults list={r43D} titleFn={() => 'Test R4-3'} />}
             </div>
           )}
           {(cornT.length > 0 || cornD.length > 0) && (
@@ -662,7 +674,7 @@ function TestSet({ on, tickets, done, superAgg, superR43, cornerAgg, superNear, 
                 <Ladder tickets={cornT} slots={[['100', 5], ['500', 4], ['1000', 3], ['5000', 2], ['10000', 1]]} label={bigLbl} />
                 <div className="stagger space-y-2">{cornT.sort((a, b) => (a.total_odds ?? 0) - (b.total_odds ?? 0)).map((t) => <TicketRow key={t.id} t={t} />)}</div>
               </>)}
-              {recent(cornD)}
+              {<RecentResults list={cornD} />}
             </div>
           )}
         </div>
