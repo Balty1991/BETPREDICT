@@ -607,7 +607,7 @@ function TestSet({ on, tickets, done, superAgg, superR43, cornerAgg, superNear, 
   const recent = (list: Ticket[], titleFn?: (t: Ticket) => string | undefined) => (list.length ? (
     <div className="space-y-2 pt-1">
       <div className="px-0.5 text-[11px] font-extrabold text-muted-foreground">Rezultate recente</div>
-      <div className="stagger space-y-2">{list.slice(0, 4).map((t) => <TicketRow key={t.id} t={t} title={titleFn?.(t)} />)}</div>
+      <div className="stagger space-y-2">{list.slice(0, 8).map((t) => <TicketRow key={t.id} t={t} title={titleFn?.(t)} />)}</div>
     </div>
   ) : null);
   return (
