@@ -79,6 +79,13 @@ def test_doc_lists_active_alert_with_superbet_link():
     c = _db()
     LV.track(c, NOW)
     d = LV.doc(c, NOW + timedelta(minutes=5))
-    a = d["alerts"][0]
+    a = d["watch"][0]
     assert a["superbet_url"].endswith("-991") and a["fair"] == round(1 / a["p_fair"], 2) and a["stake"] == 1.0
     assert d["record"]["alerts"] == 1 and d["record"]["pending"] == 1
+    assert d["alerts"] == []  # notificările oprite (15.12.2026)
+
+
+def test_notifications_off_publishes_empty_alerts():
+    """15.12.2026: notificările Android citesc „alerts” — lista rămâne goală cât timp NOTIFY_OFF e activ."""
+    assert LV.NOTIFY_OFF is True
+    assert "Notificările sunt oprite" in LV.VERDICT["text"]

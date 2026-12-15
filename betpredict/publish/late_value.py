@@ -26,6 +26,14 @@ STAKE = 1.0            # miza de urmărire: 1 leu pe alertă
 BACKTEST = {"n": 62, "roi": 0.11, "roi_ci": [-0.15, 0.38], "clv": 0.063, "per_week": 31,
             "note": "test pe istoric (Superbet vs Pinnacle, 25.10.2026); urmărirea reală pornește acum"}
 
+NOTIFY_OFF = True
+VERDICT = {"date": "2026-12-15", "text": (
+    "Măsurat pe 24.11–15.12 (cotele Superbet și Pinnacle cu ora citirii, 1.202 selecții cu Superbet ≥ 2% peste Pinnacle): "
+    "ROI −12,4% (CI95 −21%…−3%), pe minus în ambele jumătăți. Regula alertei (8–30%, cotă ≤ 2,5, ≤ 3 h): n=36, ROI −26%; "
+    "urmărirea reală lv_track: n=44, ROI −21%. Când Superbet pare peste Pinnacle, cota Pinnacle se mută ulterior spre "
+    "Superbet (șansa 0,382 → 0,362 la închidere): Superbet e la zi, fluxul nostru Pinnacle întârzie. CLV-ul pozitiv e un "
+    "artefact al aceleiași întârzieri. Notificările sunt oprite; selecțiile se urmăresc în continuare, pe hârtie.")}
+
 TRACK = """CREATE TABLE IF NOT EXISTS lv_track (
   match_id INTEGER NOT NULL, market TEXT NOT NULL, outcome TEXT NOT NULL,
   alerted_at TEXT NOT NULL, kickoff_utc TEXT, superbet REAL NOT NULL, sb_seen_at TEXT,
@@ -247,4 +255,8 @@ def doc(conn: sqlite3.Connection, now: Optional[datetime] = None, limit: int = 4
                      "markets": ["1x2", "over_under_1.5", "over_under_2.5", "over_under_3.5"], "stake": STAKE,
                      "text": "Simplu, cota Superbet ≥ 8% peste prețul corect Pinnacle, cu cel mult 3 ore înainte de start, cota ≤ 2.5; "
                              "o singură alertă pe selecție (prima apariție). Fără Șansă dublă, Pauză/Final sau cote mari."},
-            "alerts": active, "record": record(conn), "recent": recent, "backtest": BACKTEST}
+            # 15.12.2026: notificările sunt OPRITE — „alerts” rămâne gol (aplicația Android notifică din această listă),
+            # iar selecțiile active se publică doar pentru urmărire, sub „watch”. Motiv (VERDICT): Superbet nu rămâne în urmă,
+            # fluxul nostru Pinnacle (prin BSD) e cel întârziat, deci „valoarea” e în mare parte o iluzie.
+            "alerts": [] if NOTIFY_OFF else active, "watch": active, "verdict": VERDICT,
+            "record": record(conn), "recent": recent, "backtest": BACKTEST}
