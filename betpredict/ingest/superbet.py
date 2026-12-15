@@ -10,6 +10,10 @@ Politețe / limite: cereri secvențiale, ≥ 0,5 s între ele, plafon de cereri 
 429/403 (fără reîncercări agresive), timeout 20 s. Detaliile se cer doar pentru meciurile unde Robotul
 are ceva de spus (pick, grad A/B, EV > 0, selecții din bilete active) și doar dacă citirea anterioară
 e veche (> 4 h; < 25 min în ultimele 2 h înainte de start — pentru linia de închidere).
+Excepție de colectare pasivă (doar măsurare, fără reguli de selecție): meciurile din Championship
+și Conference League (pentru cornere) și derby-urile locale semnalate de BSD în ``raw_json``
+(pentru cartonașe) primesc detalii după aceleași reguli de vechime, ca prețurile lor să ajungă
+în arhiva de închidere și când Robotul n-are nimic de spus pe ele (``_passive_watch``).
 
 Potrivirea cu meciurile BSD (fără ID comun): ora de start (± 15 min) + similaritatea numelor de echipe
 (fără diacritice/prefixe de club, tokeni + prefixe + SequenceMatcher), cu verificări de echipe
@@ -347,6 +351,35 @@ def _interesting(conn: sqlite3.Connection, start: str, end: str) -> List[int]:
     return [r[0] for r in rows]
 
 
+# Ligile urmărite pasiv pentru prețurile de cornere: acoperirea lor din arhiva de închidere era
+# completă doar întâmplător (când Robotul avea ceva de spus pe meciurile lor).
+PASSIVE_LEAGUES = ("Championship", "Conference League")
+
+
+def _passive_watch(conn: sqlite3.Connection, start: str, end: str) -> List[int]:
+    """Meciuri urmărite doar pentru măsurare: ligile pasive (cornere) + derby-urile locale BSD
+    (cartonașe). Prețurile lor intră în ``sb_offer``/``sb_offer_close`` prin citirile de detaliu;
+    nu influențează nicio selecție."""
+    ids = set()
+    try:
+        ids.update(r[0] for r in conn.execute(
+            """SELECT m.id FROM match m JOIN league l ON l.id = m.league_id
+               WHERE m.kickoff_utc >= ? AND m.kickoff_utc < ? AND l.name IN (?, ?)""",
+            (start, end, *PASSIVE_LEAGUES)).fetchall())
+    except sqlite3.OperationalError:
+        pass  # fără tabela ligilor rămân derby-urile
+    for mid, raw in conn.execute(
+            "SELECT id, raw_json FROM match WHERE kickoff_utc >= ? AND kickoff_utc < ? AND raw_json IS NOT NULL",
+            (start, end)).fetchall():
+        try:
+            js = json.loads(raw)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(js, dict) and js.get("is_local_derby"):
+            ids.add(mid)
+    return sorted(ids)
+
+
 def ingest_superbet(conn: sqlite3.Connection, now: Optional[datetime] = None, days_ahead: int = 3,
                     max_requests: int = 80, closing_only: bool = False, client: Optional[SuperbetClient] = None) -> Dict[str, Any]:
     """Bulk (1X2, toate meciurile) + detalii (toate piețele) pentru meciurile relevante."""
@@ -399,6 +432,9 @@ def ingest_superbet(conn: sqlite3.Connection, now: Optional[datetime] = None, da
     # detalii: meciurile relevante, cele mai apropiate de start întâi
     detail_at = {r["match_id"]: r["detail_at"] for r in conn.execute("SELECT match_id, detail_at FROM ext_event WHERE source=?", (SOURCE,))}
     want = set(_interesting(conn, stamp, canon_utc(horizon.isoformat())))
+    passive = set(_passive_watch(conn, stamp, canon_utc(horizon.isoformat())))
+    want |= passive
+    stats["passive_watch"] = len(passive)
     # meciurile cu cote mărite / Super Cota: citim detaliile ca să prindem ofertele mărite
     want |= {mid for mid, x in mapping.items() if any(t in str(x["ev"].get("matchTags") or "").split(",") for t in ("price_boost", "SC"))}
     todo = []
