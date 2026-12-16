@@ -11,7 +11,7 @@ interface TopItem {
 }
 interface TopDoc {
   date: string; rule: string; top: TopItem[]; rest: TopItem[];
-  backtest: { days: number; top_won: number; top_n: number; days_with_win: number; roi_top: number; roi_top_ci: [number, number]; roi_all: number; note: string };
+  backtest: { days: number; top_won: number; top_n: number; days_with_win: number; roi_top: number; roi_all: number; note: string };
 }
 
 const pc = (x: number) => (x >= 0.995 ? '99%' : x >= 0.1 ? `${Math.round(x * 100)}%` : x >= 0.01 ? `${(x * 100).toFixed(1).replace('.', ',')}%` : `1 la ${Math.round(1 / Math.max(x, 1e-6)).toLocaleString('ro-RO')}`);
@@ -32,10 +32,10 @@ export function TopTab() {
       <div className="card space-y-1.5 px-4 py-3">
         <div className="flex items-center gap-2 text-[14px] font-bold"><Trophy className="h-4 w-4 text-primary" />Top azi · {data.top.length} bilete</div>
         <p className="text-[12px] leading-snug text-muted-foreground">
-          Dacă vrei să joci puține bilete, astea sunt primele. Ordinea: șansa biletului, corectată după cât de des a ieșit tipul lui până ieri; cel mult un bilet din fiecare tip.
+          Dacă vrei să joci puține bilete, astea sunt primele (doar Robot și Cornere, fără piramide și Muse). Ordinea: șansa biletului, corectată după cât de des a ieșit tipul lui până ieri; cel mult un bilet din fiecare tip.
         </p>
         <p className="text-[11px] leading-snug text-muted-foreground">
-          Pe zilele trecute ({b.days}): {b.top_won} din {b.top_n} bilete din top au ieșit, cel puțin unul în {b.days_with_win} zile din {b.days}. Regula e aleasă pe aceleași zile, deci e o ipoteză: marja casei rămâne pe fiecare bilet.
+          Pe zilele trecute ({b.days}): {b.top_won} din {b.top_n} bilete din top au ieșit, cel puțin unul în {b.days_with_win} zile din {b.days}; rezultat {Math.round(b.roi_top * 100)}% la miză egală, față de {Math.round(b.roi_all * 100)}% dacă jucai toate biletele. Regula e aleasă pe aceleași zile, deci e o ipoteză: marja casei rămâne pe fiecare bilet.
         </p>
       </div>
 

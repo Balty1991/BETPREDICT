@@ -22,9 +22,9 @@ PRIOR = 2.0
 NAMES = {"acca_super": "Robot", "acca_corners": "Cornere", "muse": "Muse", "pyramid": "Piramidă"}
 RULE = ("Din toate biletele zilei: șansa biletului × cât de bine și-a ținut tipul lui promisiunile până ieri "
         "(câștigate reale față de așteptate, plafonat 0,67–1,5). Primele 3, cel mult unul din fiecare tip; restul, clasate la fel.")
-BACKTEST = {"days": 27, "top_won": 31, "top_n": 81, "days_with_win": 21, "roi_top": 0.01, "roi_top_ci": [-0.41, 0.55],
-            "roi_all": -0.73, "note": "Test pe zilele 19.11–15.12, fiecare zi judecată doar cu ce se știa înainte. "
-                                      "Regula a fost aleasă pe aceleași zile: e o ipoteză, nu o garanție."}
+BACKTEST = {"days": 27, "top_won": 7, "top_n": 78, "days_with_win": 7, "roi_top": -0.25, "roi_all": -0.66,
+            "note": "Test pe zilele 19.11–15.12, doar biletele Robotului și Cornerelor (fără piramide și Muse), fiecare zi "
+                    "judecată doar cu ce se știa înainte. Regula a fost aleasă pe aceleași zile: e o ipoteză, nu o garanție."}
 
 
 def ttype(kind: str, variant: Optional[str]) -> str:
@@ -49,7 +49,9 @@ def type_factors(conn: sqlite3.Connection, day: str) -> Dict[str, Tuple[float, i
 def rank_day(conn: sqlite3.Connection, day: str, n: int = TOP_N) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     cur = conn.cursor()
     cur.row_factory = sqlite3.Row  # doar pe cursorul ăsta: conexiunea pipeline-ului rămâne neatinsă
-    cand = cur.execute("SELECT * FROM ticket WHERE day = ? AND status != 'replaced'", (day,)).fetchall()
+    # 16.12 (cerut): fără piramide și fără biletele Muse — topul e doar din biletele Robotului și Cornerelor
+    cand = cur.execute("SELECT * FROM ticket WHERE day = ? AND status != 'replaced' AND kind NOT IN ('pyramid','muse')",
+                       (day,)).fetchall()
     f = type_factors(conn, day)
     rows = []
     for t in cand:

@@ -39,3 +39,13 @@ def test_top_one_per_type_and_type_factor_uses_only_past():
     assert f["acca_super:s10"][0] == 1.5 and f["acca_super:r43"][0] < 1
     assert "acca_super:s50" not in f                       # decontat azi → nu intră în corecție
     assert c.row_factory is sqlite3.Row
+
+
+def test_top_excludes_pyramids_and_muse():
+    c = _db()
+    p = _t(c, "pyramid", "psa", 0.8, 1.3, "2026-12-10")
+    m = _t(c, "muse", "m10", 0.3, 8, "2026-12-10")
+    r = _t(c, "acca_super", "s10", 0.1, 10, "2026-12-10")
+    top, rest = T.rank_day(c, "2026-12-10")
+    ids = {x["row"]["id"] for x in top + rest}
+    assert r in ids and p not in ids and m not in ids
