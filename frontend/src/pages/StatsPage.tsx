@@ -19,6 +19,23 @@ const BANDS: Array<[string, string]> = [
 
 type AggS = { n: number; won: number; lost: number; pending: number; expected: number; roi: number | null; best: number | null };
 
+type TierS = { variant: string; target: number; n: number; won: number; lost: number; pending: number; expected: number; roi: number | null; best: number | null };
+
+function fmtTarget(t: number) {
+  return String(Math.round(t)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function TierCard({ label, t }: { label: string; t: TierS }) {
+  return (
+    <article className="band-card">
+      <span className="door-k">{label} · cotă {fmtTarget(t.target)}</span>
+      <strong className={t.roi == null ? '' : t.roi >= 0 ? 'text-win' : 'text-loss'}>{t.roi == null ? '—' : signed(t.roi * 100, 0, '%')}</strong>
+      <span>{t.n ? `${t.won} din ${t.n} câștigate · ${t.pending} în joc` : `${t.pending} în joc, nimic decontat`}</span>
+      {t.best != null && <span>record {Math.round(t.best)}</span>}
+    </article>
+  );
+}
+
 function TestCard({ label, a, note }: { label: string; a?: AggS | null; note?: string }) {
   if (!a) return null;
   return (
@@ -40,8 +57,8 @@ function row(list: Ticket[]) {
 
 /** Performanța celor trei produse (bancă, ROI, calibrare, simulator), apoi piramida live și urmărirea cornerelor. */
 export default function StatsPage() {
-  const superStats = useAsync(() => getJSON<{ test?: AggS; test_r43?: AggS }>('api/stats/super_tickets.json').catch(() => null), []);
-  const cornerStats = useAsync(() => getJSON<{ test?: AggS }>('api/stats/corner_tickets.json').catch(() => null), []);
+  const superStats = useAsync(() => getJSON<{ tiers?: TierS[]; since?: string; test?: AggS; test_r43?: AggS }>('api/stats/super_tickets.json').catch(() => null), []);
+  const cornerStats = useAsync(() => getJSON<{ tiers?: TierS[]; test?: AggS }>('api/stats/corner_tickets.json').catch(() => null), []);
   const hist = useAsync(loadTicketsHistoryLite, []);
   const today = useAsync(() => loadTickets(todayRo()), []);
   const tickets = useMemo(() => {
@@ -65,6 +82,31 @@ export default function StatsPage() {
       </header>
 
       <BankrollPanel />
+
+      {(superStats.data?.tiers?.length || cornerStats.data?.tiers?.length) ? (
+        <section className="space-y-2" aria-label="Detalii pe praguri">
+          <div>
+            <h2 className="text-base font-semibold">Detalii pe praguri</h2>
+            <p className="text-xs text-muted-foreground">Fiecare prag în parte, aceleași cifre ca pe pagina Bilete{(superStats.data?.since || cornerStats.data?.since) ? `, de la ${((superStats.data?.since || cornerStats.data?.since) as string).slice(0, 10).split('-').reverse().join('.')}` : ''}. ROI la 1 unitate pe bilet.</p>
+          </div>
+          {superStats.data?.tiers?.length ? (
+            <>
+              <h3 className="text-sm font-semibold">Robot</h3>
+              <div className="band-grid">
+                {superStats.data.tiers.map((t) => <TierCard key={t.variant} label="Robot" t={t} />)}
+              </div>
+            </>
+          ) : null}
+          {cornerStats.data?.tiers?.length ? (
+            <>
+              <h3 className="text-sm font-semibold">Cornere</h3>
+              <div className="band-grid">
+                {cornerStats.data.tiers.map((t) => <TierCard key={t.variant} label="Cornere" t={t} />)}
+              </div>
+            </>
+          ) : null}
+        </section>
+      ) : null}
 
       <HealthReport />
 
@@ -112,3 +154,4 @@ export default function StatsPage() {
     </div>
   );
 }
+
