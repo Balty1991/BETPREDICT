@@ -58,7 +58,7 @@ function row(list: Ticket[]) {
 /** Performanța celor trei produse (bancă, ROI, calibrare, simulator), apoi piramida live și urmărirea cornerelor. */
 export default function StatsPage() {
   const superStats = useAsync(() => getJSON<{ tiers?: TierS[]; since?: string; test?: AggS; test_r43?: AggS }>('api/stats/super_tickets.json').catch(() => null), []);
-  const cornerStats = useAsync(() => getJSON<{ tiers?: TierS[]; test?: AggS }>('api/stats/corner_tickets.json').catch(() => null), []);
+  const cornerStats = useAsync(() => getJSON<{ tiers?: TierS[]; since?: string; test?: AggS }>('api/stats/corner_tickets.json').catch(() => null), []);
   const hist = useAsync(loadTicketsHistoryLite, []);
   const today = useAsync(() => loadTickets(todayRo()), []);
   const tickets = useMemo(() => {
