@@ -9,9 +9,10 @@
  *   Descărcări/BetPredict (rămâne și după dezinstalare), ca s-o poți importa pe orice dispozitiv.
  * - Importul îmbină (nu șterge nimic); cheile locale se completează doar unde lipsesc pe acest dispozitiv.
  */
-import { actions, getState, subscribeState, type State } from './store';
+import { actions, getState, mineStoredAt, subscribeState, type State } from './store';
 import { isNativeApp } from './native';
 import { roDay } from './format';
+import type { Ticket } from './types';
 
 export const SCHEMA = 'betpredict.backup.v2';
 const EXTRA_RE = /^(bp[._]|BB_)/;
@@ -89,18 +90,53 @@ interface Snap { day: string; at: number; tickets: number; json: string }
 function db(): Promise<IDBDatabase> {
   return new Promise((res, rej) => {
     if (typeof indexedDB === 'undefined') { rej(new Error('IndexedDB indisponibil')); return; }
-    const r = indexedDB.open('betpredict-backup', 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore('snaps', { keyPath: 'day' }); };
+    const r = indexedDB.open('betpredict-backup', 2);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains('snaps')) d.createObjectStore('snaps', { keyPath: 'day' });
+      // v2 (18.12.2026): depozit separat, mic, doar cu biletele utilizatorului („Plasat")
+      if (!d.objectStoreNames.contains('mine')) d.createObjectStore('mine');
+    };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
   });
 }
-function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+function txOn<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return db().then((d) => new Promise<T>((res, rej) => {
-    const t = d.transaction('snaps', mode); const rq = fn(t.objectStore('snaps'));
+    const t = d.transaction(store, mode); const rq = fn(t.objectStore(store));
     t.oncomplete = () => { d.close(); res(rq.result); };
     t.onerror = () => { d.close(); rej(t.error); };
   }));
+}
+function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return txOn('snaps', mode, fn);
+}
+
+// ── înregistrarea mică „Plasat" (IndexedDB) ───────────────────────────────────
+/** Doar biletele utilizatorului, într-o singură înregistrare mică: se scrie repede (nu așteaptă
+ *  instantaneul complet de 1–2 MB), deci bifarea ajunge pe disc aproape imediat. La pornire se
+ *  reface din ea doar dacă e MAI NOUĂ decât cheia din localStorage — altfel ar putea readuce
+ *  un bilet scos între timp. */
+interface MineRec { at: number; tickets: Ticket[] }
+
+async function saveMineRecord(tickets: Ticket[]): Promise<void> {
+  try { await txOn('mine', 'readwrite', (s) => s.put({ at: Date.now(), tickets } satisfies MineRec, 'current')); } catch { /* fără IndexedDB */ }
+}
+
+async function readMineRecord(): Promise<MineRec | null> {
+  try {
+    const r = await txOn<MineRec | undefined>('mine', 'readonly', (s) => s.get('current') as IDBRequest<MineRec | undefined>);
+    return r && Array.isArray(r.tickets) ? r : null;
+  } catch { return null; }
+}
+
+async function restoreMineFromRecord(): Promise<void> {
+  const rec = await readMineRecord();
+  if (!rec?.tickets.length) return;
+  if (rec.at <= mineStoredAt()) return; // stocarea locală e la fel de nouă — nimic de refăcut
+  const have = new Set(getState().myTickets.map((t) => String(t.id)));
+  const missing = rec.tickets.filter((t) => !have.has(String(t.id)));
+  if (missing.length) actions.importState(JSON.stringify({ myTickets: missing }));
 }
 
 export async function listSnapshots(): Promise<Omit<Snap, 'json'>[]> {
@@ -125,6 +161,8 @@ async function restoreMineFromSnapshots(): Promise<void> {
     const all = await tx<Snap[]>('readonly', (s) => s.getAll() as IDBRequest<Snap[]>);
     if (!all.length) return;
     const newest = all.sort((a, b) => b.at - a.at)[0];
+    // un instantaneu mai vechi decât cheia locală nu reface nimic: ar putea readuce bifări scoase între timp
+    if (newest.at <= mineStoredAt()) return;
     const p = JSON.parse(newest.json) as Partial<BackupFile>;
     const theirs = p.state?.myTickets ?? [];
     if (!theirs.length) return;
@@ -156,11 +194,14 @@ export function setAutoBackup(on: boolean) { lsSet(K_AUTO_OFF, on ? null : '1');
 
 let lastPrint = '';
 let saving: Promise<void> | null = null;
+let saveDirty = false;
 
 /** Salvează instantaneul zilei (și fișierul din Descărcări în aplicația Android) dacă s-a schimbat ceva. */
 export function autoSaveNow(force = false): Promise<void> {
   if (!status.enabled && !force) return Promise.resolve();
-  if (saving) return saving;
+  // o salvare e deja în curs: NU pierdem cererea — o marcăm și o rulăm imediat după cea curentă.
+  // Altfel bifarea făcută în timpul salvării rămânea doar în instantaneul vechi (18.12.2026).
+  if (saving) { saveDirty = true; return saving; }
   saving = (async () => {
     try {
       const b = buildBackup();
@@ -185,7 +226,11 @@ export function autoSaveNow(force = false): Promise<void> {
       emit({ lastAuto: Date.now(), nativePath, error: isNativeApp() && nativePath == null ? status.error : null });
     } catch (e) {
       emit({ error: String((e as Error)?.message ?? e) });
-    } finally { saving = null; }
+    } finally {
+      saving = null;
+      // starea s-a schimbat în timpul salvării: rulăm încă una, cu starea curentă
+      if (saveDirty) { saveDirty = false; void autoSaveNow(force); }
+    }
   })();
   return saving;
 }
@@ -200,21 +245,28 @@ let started = false;
 export function startAutoBackup() {
   if (started || typeof window === 'undefined') return;
   started = true;
+  void restoreMineFromRecord();
   void restoreMineFromSnapshots();
   let t: ReturnType<typeof setTimeout> | null = null;
   const later = () => { if (t) clearTimeout(t); t = setTimeout(() => { t = null; void autoSaveNow(); }, 20_000); };
   subscribeState(later);
-  // Bifările („Plasat") se salvează în instantaneu aproape imediat (1,5 s), nu după 20 s:
-  // sunt datele cele mai importante ale utilizatorului, iar fereastra în care închiderea
-  // aplicației le-ar putea pierde din stocarea locală trebuie să fie cât mai mică.
+  // Bifările („Plasat") se salvează aproape imediat, nu după 20 s: înregistrarea mică din IndexedDB
+  // la 400 ms (se scrie repede, fără tot instantaneul), iar instantaneul complet rămâne plasa a doua.
+  // Sunt datele cele mai importante ale utilizatorului, iar fereastra în care un refresh sau
+  // închiderea aplicației le-ar putea pierde din stocarea locală trebuie să fie cât mai mică.
   let mineSig = getState().myTickets.map((x) => String(x.id)).join(',');
   let mt: ReturnType<typeof setTimeout> | null = null;
+  const flushMine = () => {
+    if (mt) { clearTimeout(mt); mt = null; }
+    void saveMineRecord(getState().myTickets);
+    void autoSaveNow();
+  };
   subscribeState(() => {
     const sig = getState().myTickets.map((x) => String(x.id)).join(',');
     if (sig === mineSig) return;
     mineSig = sig;
     if (mt) clearTimeout(mt);
-    mt = setTimeout(() => { mt = null; void autoSaveNow(); }, 1_500);
+    mt = setTimeout(() => { mt = null; flushMine(); }, 400);
   });
   // Prima salvare nu concurează cu pornirea și primele navigări: așteaptă un moment liber al firului principal.
   const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
@@ -223,6 +275,8 @@ export function startAutoBackup() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'hidden') return;
     if (t) { clearTimeout(t); t = null; void autoSaveNow(); }
-    if (mt) { clearTimeout(mt); mt = null; void autoSaveNow(); }
+    flushMine();
   });
+  // refresh-ul declanșează pagehide, nu neapărat visibilitychange: prindem bifările și la plecare
+  window.addEventListener('pagehide', flushMine);
 }

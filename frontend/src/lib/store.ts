@@ -90,16 +90,45 @@ const ARCHIVE_CAP = 600;
  *  schimbare, iar la pornire bifările se refac din ea dacă starea mare le-a pierdut
  *  (raportat de Alin, 14.12.2026: bifele dispăreau la redeschiderea aplicației). */
 const MINE_KEY = 'betpredict.mine.v1';
+/** Oglinda aceleiași chei în sessionStorage: supraviețuiește garantat unui refresh în aceeași
+ *  sesiune, chiar când WebView-ul telefonului pierde scrierile recente din localStorage
+ *  (raportat din nou de Alin, 18.12.2026: bifări noi dispărute după refresh, cele vechi rămase). */
+const MINE_SESSION_KEY = 'betpredict.mine.session.v1';
 
-function writeMine(tickets: Ticket[]) {
-  try { localStorage.setItem(MINE_KEY, JSON.stringify({ at: Date.now(), tickets })); } catch { /* fără stocare */ }
+interface MinePayload { at?: number; tickets?: Ticket[] }
+
+function writeMine(tickets: Ticket[]): boolean {
+  const payload = JSON.stringify({ at: Date.now(), tickets });
+  let ok = false;
+  try { localStorage.setItem(MINE_KEY, payload); ok = true; } catch { /* fără stocare */ }
+  try { sessionStorage.setItem(MINE_SESSION_KEY, payload); } catch { /* fără stocare */ }
+  return ok;
+}
+
+function readMinePayloads(): MinePayload[] {
+  const out: MinePayload[] = [];
+  try {
+    const p = JSON.parse(localStorage.getItem(MINE_KEY) || 'null') as MinePayload | null;
+    if (p && Array.isArray(p.tickets)) out.push(p);
+  } catch { /* cheie stricată — o ignorăm */ }
+  try {
+    const p = JSON.parse(sessionStorage.getItem(MINE_SESSION_KEY) || 'null') as MinePayload | null;
+    if (p && Array.isArray(p.tickets)) out.push(p);
+  } catch { /* cheie stricată — o ignorăm */ }
+  return out;
 }
 
 function readMine(): Ticket[] {
-  try {
-    const p = JSON.parse(localStorage.getItem(MINE_KEY) || 'null') as { tickets?: Ticket[] } | null;
-    return Array.isArray(p?.tickets) ? p.tickets : [];
-  } catch { return []; }
+  // unim toate copiile (localStorage + oglinda de sesiune): la refresh contează cea mai nouă bifare,
+  // indiferent care copie a apucat să se scrie pe disc
+  const byId = new Map<string, Ticket>();
+  for (const p of readMinePayloads()) for (const t of p.tickets ?? []) byId.set(String(t.id), t);
+  return [...byId.values()];
+}
+
+/** Când a fost scrisă ultima dată cheia mică (localStorage sau oglinda de sesiune). */
+export function mineStoredAt(): number {
+  return Math.max(0, ...readMinePayloads().map((p) => Number(p.at) || 0));
 }
 
 /** Scrie starea în localStorage. Dacă nu încape, taie progresiv din arhiva Robotului (date
@@ -121,8 +150,15 @@ function persist(s: State): State {
   ];
   for (const step of shrink) {
     step();
-    try { localStorage.setItem(KEY, JSON.stringify(out)); return out; } catch { /* spațiu plin — micșorăm și reîncercăm */ }
+    try {
+      localStorage.setItem(KEY, JSON.stringify(out));
+      // cheia mică se rescrie și DUPĂ starea mare: dacă prima scriere a picat pe spațiu plin,
+      // tăierea arhivei de mai sus a eliberat locul între timp (18.12.2026)
+      writeMine(out.myTickets ?? []);
+      return out;
+    } catch { /* spațiu plin — micșorăm și reîncercăm */ }
   }
+  writeMine(out.myTickets ?? []);
   return out;
 }
 
