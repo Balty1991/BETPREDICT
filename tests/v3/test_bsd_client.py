@@ -97,7 +97,7 @@ def test_chunked_encoding_error_then_success(make_client):
     # "Response ended prematurely") nu mosteneste ConnectionError, scapa printre
     # reincercari si oprea toata rularea. Acum se reincearca la fel ca restul.
     client, session = make_client({"events/": [
-        requests.ChunkedEncodingError("Response ended prematurely"),
+        requests.exceptions.ChunkedEncodingError("Response ended prematurely"),
         FakeResp(200, {"ok": 1}),
     ]})
     assert client.get("events/") == {"ok": 1}
@@ -106,7 +106,7 @@ def test_chunked_encoding_error_then_success(make_client):
 
 def test_chunked_encoding_error_exhausts_to_bsd_error(make_client):
     client, session = make_client({"events/": [
-        requests.ChunkedEncodingError("Response ended prematurely"),
+        requests.exceptions.ChunkedEncodingError("Response ended prematurely"),
     ]})
     with pytest.raises(BSDError):
         client.get("events/")
