@@ -97,8 +97,27 @@ const MINE_SESSION_KEY = 'betpredict.mine.session.v1';
 
 interface MinePayload { at?: number; tickets?: Ticket[] }
 
+/** Semnătura datelor PROPRII ale utilizatorului din biletele lui (id + bifat + miză).
+ *  Câmpurile reîmprospătate de server (scor, rezultat, cote) NU intră: ele se schimbă
+ *  fără ca bifarea să se fi schimbat și nu au voie să facă stocarea locală să pară
+ *  „mai nouă" decât copia din IndexedDB. */
+export function mineSignature(tickets: Ticket[]): string {
+  return tickets.map((t) => `${String(t.id)}:${t.followed ? 1 : 0}:${t.stake_lei ?? ''}:${t.stake ?? ''}`).join('|');
+}
+
 function writeMine(tickets: Ticket[]): boolean {
-  const payload = JSON.stringify({ at: Date.now(), tickets });
+  // „at" se mișcă DOAR când bifările se schimbă cu adevărat. Înainte, orice salvare
+  // (inclusiv rescrierea de la pornire din load()) ștampila cheia locală cu ora curentă,
+  // iar restaurarea din IndexedDB — care compară timpii — era respinsă exact la pornirea
+  // la rece unde era nevoie de ea: copia locală veche, fără bifările noi, părea „cea mai
+  // nouă", deși bifările supraviețuiseră doar în IndexedDB (Alin, 19.12.2026, a treia
+  // reapariție: bifări de dimineață dispărute seara, cele vechi rămase).
+  let at = Date.now();
+  const sig = mineSignature(tickets);
+  let newest: MinePayload | null = null;
+  for (const p of readMinePayloads()) if (!newest || (Number(p.at) || 0) > (Number(newest.at) || 0)) newest = p;
+  if (newest && Number(newest.at) && mineSignature(newest.tickets ?? []) === sig) at = Number(newest.at);
+  const payload = JSON.stringify({ at, tickets });
   let ok = false;
   try { localStorage.setItem(MINE_KEY, payload); ok = true; } catch { /* fără stocare */ }
   try { sessionStorage.setItem(MINE_SESSION_KEY, payload); } catch { /* fără stocare */ }

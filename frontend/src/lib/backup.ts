@@ -9,7 +9,7 @@
  *   Descărcări/BetPredict (rămâne și după dezinstalare), ca s-o poți importa pe orice dispozitiv.
  * - Importul îmbină (nu șterge nimic); cheile locale se completează doar unde lipsesc pe acest dispozitiv.
  */
-import { actions, getState, mineStoredAt, subscribeState, type State } from './store';
+import { actions, getState, mineSignature, mineStoredAt, subscribeState, type State } from './store';
 import { isNativeApp } from './native';
 import { roDay } from './format';
 import type { Ticket } from './types';
@@ -120,7 +120,14 @@ function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T
 interface MineRec { at: number; tickets: Ticket[] }
 
 async function saveMineRecord(tickets: Ticket[]): Promise<void> {
-  try { await txOn('mine', 'readwrite', (s) => s.put({ at: Date.now(), tickets } satisfies MineRec, 'current')); } catch { /* fără IndexedDB */ }
+  try {
+    // nu reștampilăm înregistrarea cu același conținut: „at" rămâne ora bifării reale,
+    // altfel o stare mai săracă, salvată mai târziu, ar părea „mai nouă" decât bifările
+    // și restaurarea de la pornire n-ar mai putea deosebi copiile (19.12.2026)
+    const cur = await readMineRecord();
+    if (cur && mineSignature(cur.tickets) === mineSignature(tickets)) return;
+    await txOn('mine', 'readwrite', (s) => s.put({ at: Date.now(), tickets } satisfies MineRec, 'current'));
+  } catch { /* fără IndexedDB */ }
 }
 
 async function readMineRecord(): Promise<MineRec | null> {
