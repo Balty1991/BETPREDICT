@@ -239,7 +239,7 @@ class BSDClient:
             self.stats["requests"] += 1
             try:
                 resp = self.session.get(url, params=params or None, headers=self._headers(), timeout=self.settings.timeout)
-            except (requests.ConnectionError, requests.Timeout) as exc:
+            except (requests.ConnectionError, requests.Timeout, requests.ChunkedEncodingError) as exc:
                 if attempt >= self.settings.max_retries:
                     raise BSDError(f"rețea: {type(exc).__name__} după {attempt + 1} încercări", path=ep) from None
                 self._backoff(attempt)

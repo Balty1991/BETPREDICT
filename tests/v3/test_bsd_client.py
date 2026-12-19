@@ -92,6 +92,27 @@ def test_network_error_then_success(make_client):
     assert client.get("events/") == {"ok": 1}
 
 
+def test_chunked_encoding_error_then_success(make_client):
+    # Regresie 19.12.2026: raspunsul BSD intrerupt la mijloc (ChunkedEncodingError,
+    # "Response ended prematurely") nu mosteneste ConnectionError, scapa printre
+    # reincercari si oprea toata rularea. Acum se reincearca la fel ca restul.
+    client, session = make_client({"events/": [
+        requests.ChunkedEncodingError("Response ended prematurely"),
+        FakeResp(200, {"ok": 1}),
+    ]})
+    assert client.get("events/") == {"ok": 1}
+    assert len(session.calls) == 2
+
+
+def test_chunked_encoding_error_exhausts_to_bsd_error(make_client):
+    client, session = make_client({"events/": [
+        requests.ChunkedEncodingError("Response ended prematurely"),
+    ]})
+    with pytest.raises(BSDError):
+        client.get("events/")
+    assert len(session.calls) == client.settings.max_retries + 1
+
+
 def test_403_not_entitled_is_remembered(make_client):
     client, session = make_client({"odds/value/": [FakeResp(403, {"code": "bookmakers_not_entitled"})]})
     with pytest.raises(EndpointNotEntitled):
