@@ -100,6 +100,27 @@ def test_leg_calibration_shrinks_toward_price_and_learns_losses():
     assert S.leg_calibration(_close_db(50, 50, ko="2026-11-19T07:00:00Z"), now)["selections"] == 0
 
 
+def test_load_recommended_survives_active_discovery_key():
+    # Regresie 20.12.2026: o cheie activată de discovery (H2O15) nu e în REC, deci
+    # leg_calibration nu-i populează q — load_recommended pica cu KeyError și trăgea
+    # după el super_refill, brief-ul și recomandatele. Cheia necalibrată intră cu
+    # șansa implicită (CAL_Q0 ponderat de segment), ca orice piață fără istoric.
+    from betpredict.builder import discovery
+
+    c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
+    discovery._ensure(c)
+    c.execute("INSERT INTO league (id, name) VALUES (1, 'Premier League')")
+    c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status, league_id) VALUES (1, '2026-11-14T15:00:00Z', 'h', 'a', 'notstarted', 1)")
+    c.execute("INSERT INTO rec_discovery (key, band_lo, band_hi, status, since) VALUES ('H2O15', 1.40, 1.60, 'activ', '2026-12-19')")
+    c.execute("INSERT INTO sb_offer (match_id, market_name, outcome, price, observed_at) VALUES (1, 'A doua repriză - Total goluri', 'Peste 1.5', 1.50, '2026-11-14T08:00:00Z')")
+    now = datetime(2026, 11, 14, 8, tzinfo=timezone.utc)
+    out = S.load_recommended(c, now)
+    got = [x for x in out if x.selection == "H2O15"]
+    assert len(got) == 1
+    assert got[0].extra["q"] == S.CAL_Q0
+    assert abs(got[0].p - min(0.97, S.CAL_Q0 / 1.50)) < 1e-9
+
+
 def test_overround_and_segment():
     pr = {("Final", "1"): 1.5, ("Final", "X"): 4.0, ("Final", "2"): 6.0}
     assert abs(S.overround(pr, ("Final", "1")) - (1 / 1.5 + 1 / 4 + 1 / 6)) < 1e-9

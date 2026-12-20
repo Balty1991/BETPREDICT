@@ -690,7 +690,11 @@ def load_recommended(conn: sqlite3.Connection, now: datetime) -> List:
             continue
         key = (mn, oc) if spec and grade == "B" else None
         if key:
-            q = cal["q"][(key, seg)]
+            # cheile activate de discovery nu sunt în REC, deci leg_calibration nu le
+            # populează q: fără istoric de calibrare intră cu șansa implicită, ca în
+            # ramura fără cheie de mai jos (20.12.2026: KeyError pe H2O15 a oprit
+            # super_refill, brief-ul și recomandatele)
+            q = cal["q"].get((key, seg), min(CAL_Q_MAX, CAL_Q0 * g))
             p = min(0.97, q / price)
         elif grade == LEAGUE_GRADE:  # tipar pe ligă (7 sezoane): jumătate din plusul istoric, cu efectul segmentului
             q = min(CAL_Q_MAX, (1 + roi / 2) * g)
