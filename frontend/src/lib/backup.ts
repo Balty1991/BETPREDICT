@@ -11,6 +11,7 @@
  */
 import { actions, getState, mineSignature, mineStoredAt, subscribeState, type State } from './store';
 import { isNativeApp } from './native';
+import { restoreMineFromNative, saveMineNative } from './mineNative';
 import { roDay } from './format';
 import type { Ticket } from './types';
 
@@ -252,8 +253,12 @@ let started = false;
 export function startAutoBackup() {
   if (started || typeof window === 'undefined') return;
   started = true;
-  void restoreMineFromRecord();
-  void restoreMineFromSnapshots();
+  // Stratul nativ întâi (cel mai durabil — SharedPreferences cu commit sincron), apoi plasele web;
+  // toate îmbină, niciuna nu șterge (20.12.2026).
+  void restoreMineFromNative().then(() => {
+    void restoreMineFromRecord();
+    void restoreMineFromSnapshots();
+  });
   let t: ReturnType<typeof setTimeout> | null = null;
   const later = () => { if (t) clearTimeout(t); t = setTimeout(() => { t = null; void autoSaveNow(); }, 20_000); };
   subscribeState(later);
@@ -261,15 +266,19 @@ export function startAutoBackup() {
   // la 400 ms (se scrie repede, fără tot instantaneul), iar instantaneul complet rămâne plasa a doua.
   // Sunt datele cele mai importante ale utilizatorului, iar fereastra în care un refresh sau
   // închiderea aplicației le-ar putea pierde din stocarea locală trebuie să fie cât mai mică.
-  let mineSig = getState().myTickets.map((x) => String(x.id)).join(',');
+  // Semnătura declanșatorului e mineSignature (id + bifat + miză), NU doar ID-urile: o schimbare
+  // de bifare/miză pe același set de bilete trebuie să declanșeze salvarea — cu semnătura doar din
+  // ID-uri, bifarea unui bilet deja salvat nu scria nimic în IndexedDB/stratul nativ (20.12.2026).
+  let mineSig = mineSignature(getState().myTickets);
   let mt: ReturnType<typeof setTimeout> | null = null;
   const flushMine = () => {
     if (mt) { clearTimeout(mt); mt = null; }
     void saveMineRecord(getState().myTickets);
+    void saveMineNative(getState().myTickets);
     void autoSaveNow();
   };
   subscribeState(() => {
-    const sig = getState().myTickets.map((x) => String(x.id)).join(',');
+    const sig = mineSignature(getState().myTickets);
     if (sig === mineSig) return;
     mineSig = sig;
     if (mt) clearTimeout(mt);

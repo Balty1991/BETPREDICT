@@ -188,6 +188,40 @@ public class BetPredictNativePlugin extends Plugin {
         }).start();
     }
 
+    /**
+     * Stratul durabil al bifărilor „Plasat" (20.12.2026): lista biletelor utilizatorului, scrisă de site
+     * la fiecare schimbare, în SharedPreferences propriu cu commit() SINCRON pe disc — supraviețuiește
+     * pierderii scrierilor WebView (localStorage/IndexedDB) care făcea bifările să dispară de pe telefon.
+     */
+    @PluginMethod
+    public void saveMine(PluginCall call) {
+        String payload = call.getString("payload");
+        if (payload == null || payload.isEmpty()) { call.reject("fără date"); return; }
+        try {
+            android.content.SharedPreferences sp = ctx().getSharedPreferences("betpredict_mine", Context.MODE_PRIVATE);
+            if (!sp.edit().putString("payload", payload).commit()) { call.reject("scriere eșuată"); return; }
+            JSObject o = new JSObject();
+            o.put("ok", true);
+            try { o.put("at", new JSONObject(payload).optLong("at", 0)); } catch (Exception ignored) { /* „at" e informativ */ }
+            call.resolve(o);
+        } catch (Exception e) {
+            call.reject(e.getMessage() == null ? "eroare la scriere" : e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void loadMine(PluginCall call) {
+        try {
+            android.content.SharedPreferences sp = ctx().getSharedPreferences("betpredict_mine", Context.MODE_PRIVATE);
+            String saved = sp.getString("payload", null);
+            JSObject o = new JSObject();
+            if (saved != null) o.put("payload", saved);
+            call.resolve(o);
+        } catch (Exception e) {
+            call.reject(e.getMessage() == null ? "eroare la citire" : e.getMessage());
+        }
+    }
+
     @PluginMethod
     public void openExternal(PluginCall call) {
         String url = call.getString("url");
