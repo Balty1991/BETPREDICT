@@ -1,18 +1,52 @@
 """Cornere din BSD (/events/{id}/stats/: stats.home/away.corner_kicks, stats.first_half.home/away.corner_kicks).
 
 Folosite la decontarea piețelor de cornere (total + prima repriză) și ca istoric pentru modelul de cornere.
-Prioritate: meciurile terminate recent / cu selecții de cornere în așteptare, apoi completare (backfill) sezon curent."""
+Prioritate: meciurile terminate recent / cu selecții de cornere în așteptare, apoi completare (backfill) sezon curent.
+Citirile eșuate se reîncearcă la 6 ore (fereastra ``recent``). Când BSD nu dă cornere deloc pentru un meci anume
+(deși liga are acoperire la alte meciuri), calea de reparare e ``MANUAL_CORNERS`` de mai jos: valoarea reală,
+verificată din surse externe, se scrie acolo și ``apply_manual`` o aplică la fiecare colectare și decontare —
+înainte de anularea „fără date” de la 72 h din ``settle.void_no_data_legs``."""
 
 from __future__ import annotations
 
 import sqlite3
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from betpredict.timeutil import canon_utc
 
 FETCH = """CREATE TABLE IF NOT EXISTS corner_fetch (match_id INTEGER PRIMARY KEY, fetched_at TEXT NOT NULL, ok INTEGER NOT NULL)"""
 BACKFILL_FROM = "2025-07-01"  # 25.10: și sezonul trecut (cornere R1 aveau doar ~3.8k meciuri)
+
+# Corecții manuale de cornere: meciuri la care BSD nu livrează deloc corner_kicks în /stats/ (răspuns valid, fără
+# statistica de cornere), deși meciul e terminat cu scor. Fără corecție, selecțiile cu cornere rămân nedecontate
+# până la anularea „fără date” de la 72 h — care ar fi și greșită când rezultatul real e cunoscut. Valorile se
+# verifică din surse externe independente ÎNAINTE de a fi scrise aici și se aplică la fiecare rulare (colectare
+# + decontare), peste ce e în baza de date, ca re-rulările să nu le piardă. match_id BSD → (cornere gazde, oaspeți).
+MANUAL_CORNERS: Dict[int, Tuple[int, int]] = {
+    # Wealdstone – Barrow AFC (National League, 20.12.2026, 1–1): BSD fără cornere; total real 9 (6–3),
+    # confirmat concordant din 4 surse la 22.12.2026: ScoreBat, FootballFallout, Sportmonks (via matchpal.io), notbet.
+    588374: (6, 3),
+}
+
+
+def apply_manual(conn: sqlite3.Connection, now: Optional[datetime] = None) -> int:
+    """Scrie în ``match`` cornerele din ``MANUAL_CORNERS`` (doar unde diferă de ce e salvat). Întoarce câte meciuri a corectat.
+    Marchează și ``corner_fetch`` ca rezolvat, ca ligile corectate manual să nu pară „oarbe” și colectarea să nu reîncerce degeaba."""
+    ensure(conn)
+    now = now or datetime.now(timezone.utc)
+    n = 0
+    with conn:
+        for mid, (h, a) in MANUAL_CORNERS.items():
+            row = conn.execute("SELECT corners_home, corners_away FROM match WHERE id=?", (mid,)).fetchone()
+            if row is None:
+                continue
+            if (row[0], row[1]) != (h, a):
+                conn.execute("UPDATE match SET corners_home=?, corners_away=? WHERE id=?", (h, a, mid))
+                n += 1
+            conn.execute("INSERT INTO corner_fetch VALUES (?,?,1) ON CONFLICT(match_id) DO UPDATE SET fetched_at=excluded.fetched_at, ok=1",
+                         (mid, canon_utc(now.isoformat())))
+    return n
 
 
 def ensure(conn: sqlite3.Connection) -> None:
@@ -37,6 +71,7 @@ def parse(js: Any):
 
 def collect(conn: sqlite3.Connection, client, recent_days: int = 3, backfill: int = 300, now: Optional[datetime] = None) -> Dict[str, int]:
     ensure(conn)
+    apply_manual(conn, now)
     now = now or datetime.now(timezone.utc)
     lo = canon_utc((now - timedelta(days=recent_days)).isoformat())
     retry = canon_utc((now - timedelta(hours=6)).isoformat())
@@ -88,3 +123,4 @@ def blind_leagues(conn: sqlite3.Connection, now: Optional[datetime] = None, days
     except sqlite3.Error:
         return set()
     return {lg for lg, n, k in rows if n >= min_n and (k or 0) / n < min_cov}
+

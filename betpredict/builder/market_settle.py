@@ -288,10 +288,14 @@ def label(key: str) -> str:
 
 def settle_sb_legs(conn: sqlite3.Connection) -> int:
     """Selecțiile de bilet din piețele găsite de Robot (market 'sb|0', selecția = cheia canonică)."""
-    from betpredict.ingest.corners import ensure as ensure_corners
+    from betpredict.ingest.corners import apply_manual, ensure as ensure_corners
     from betpredict.ingest.normalize import VOID_STATUSES
 
     ensure_corners(conn)  # coloanele cu cornerele de la pauză
+    try:
+        apply_manual(conn)  # corecțiile manuale de cornere (BSD fără date pe meci), ca în corner_tickets.settle_legs
+    except Exception:  # noqa: BLE001
+        pass
     cur = conn.cursor()
     cur.row_factory = sqlite3.Row
     n = 0
@@ -314,3 +318,4 @@ def settle_sb_legs(conn: sqlite3.Connection) -> int:
         conn.execute("UPDATE ticket_leg SET result=? WHERE rowid=?", (res, l["rid"]))
         n += 1
     return n
+

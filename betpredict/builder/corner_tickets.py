@@ -564,6 +564,13 @@ def stats_doc(conn, now: Optional[datetime] = None) -> Dict[str, Any]:
 
 
 def settle_legs(conn) -> int:
+    try:  # corecțiile manuale de cornere se aplică la FIECARE decontare (și la rulările fără colectare de cornere,
+        # ex. boost), înainte de anularea „fără date” de la 72 h — altfel un meci corectat manual ar fi anulat greșit
+        from betpredict.ingest.corners import apply_manual
+
+        apply_manual(conn)
+    except Exception:  # noqa: BLE001 — o corecție picată nu oprește decontarea restului
+        pass
     n = 0
     rows = conn.execute(
         """SELECT tl.ticket_id, tl.match_id, tl.market, tl.selection, b.result, b.legs_json
@@ -614,3 +621,4 @@ def settle_legs(conn) -> int:
             ("won" if won else "lost", r["ticket_id"], r["match_id"], r["market"], r["selection"]))
         n += 1
     return n
+
