@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router';
 import { Ticket as TicketIcon, Rocket, History, Target, Flag, Dices, Bot, FlaskConical, Sparkles, Trophy } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadTicketsHistory, loadTicketsHistoryLite } from '@/lib/data';
-import { useSettledTickets, useTodayBoard } from '@/lib/hooks';
+import { usePersistMySettlement, useSettledTickets, useTodayBoard } from '@/lib/hooks';
 import { useStore } from '@/lib/store';
 import { pickBoard } from '@/lib/board';
 import { todayRo } from '@/lib/format';
@@ -53,7 +53,10 @@ export default function TicketsPage() {
   const robotPast = pickBoard((history.data ?? []).filter((t) => (t.date ?? '') < today));
   // biletele jucate de mine („Îl joc”, generator): dacă biletul e și în lista Robotului se păstrează o singură dată
   const myTickets = useStore((s) => s.myTickets);
-  const mineSettled = useSettledTickets(myTickets).tickets;
+  const mineSet = useSettledTickets(myTickets);
+  const mineSettled = mineSet.tickets;
+  // rezultatele calculate se salvează în telefon: la următoarea deschidere biletele terminate nu mai apar „în joc”
+  usePersistMySettlement(mineSettled, myTickets);
   const robotIds = new Set([...todayAll, ...robotPast].map((t) => String(t.id)));
   const own = mineSettled.filter((t) => !robotIds.has(String(t.id)));
   const all = [...todayAll, ...robotPast, ...own]
@@ -81,7 +84,7 @@ export default function TicketsPage() {
   // Istoric: toate biletele încheiate (Variante în plus / Test doar dacă sunt pornite)
   const done = all.filter((t) => finished(t) && !shownTop.has(String(t.id)) && (!t.extra || showExtra) && (!t.test || showTest)).sort(byNewest);
 
-  const busy = loading || history.loading;
+  const busy = loading || history.loading || mineSet.loading;
   const focusT = focus ? (all.find((t) => String(t.id) === focus) ?? testDone.find((t) => String(t.id) === focus)) : undefined;
   const autoTab: Tab = !focusT ? 'top'
     : focusT.test ? 'test'

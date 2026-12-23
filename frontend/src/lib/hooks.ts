@@ -67,7 +67,8 @@ export function useSettledTickets(tickets: Ticket[]): { tickets: Ticket[]; loadi
     // eslint-disable-next-line react-hooks/set-state-in-effect -- identitate stabilă cerută de consumatori; setOut e no-op când decontarea nu s-a schimbat
     setOut((prev) => (sameSettlement(prev, next) ? prev : next));
   }, [days.data, tickets, known, scores.data]);
-  return { tickets: out, loading: days.loading };
+  // „loading” cât timp mai vin scorurile/rezultatele: altfel biletele încă nedecontate se numără „în joc” o clipă
+  return { tickets: out, loading: dates.length > 0 && (days.loading || scores.loading || history.loading || ssRes.loading) };
 }
 
 /** Persistă decontarea biletelor mele, ca rezultatele să rămână și offline. */
