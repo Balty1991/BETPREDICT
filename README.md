@@ -8,6 +8,8 @@ piramide cu reguli fixe și o statistică onestă a rezultatelor. Rulează integ
 > Pe selecții simple, cu cotele Superbet, rezultatul e marja casei (≈ −6%). Singurele locuri cu plus măsurat sunt cele unde
 > Superbet însuși dă bonus (SuperAvantaj, cote mărite). Biletele mari (cotă ≥ 80) sunt marcate **„distracție”**.
 
+> **Pentru Muse și alți agenți:** cerințele de lucru sunt în [`canal-muse/CERINTE.md`](canal-muse/CERINTE.md) — citește întâi [`canal-muse/README.md`](canal-muse/README.md).
+
 ---
 
 ## Ce face
