@@ -633,8 +633,27 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
         lite_json.append(y)
     write_json(out_root / "api" / "tickets" / "history_lite.json",
                {"schema": "betpredict.tickets_history_lite.v1", "tickets": lite_json})
+    # Rezultatele selecțiilor (ultimele 30 de zile), pentru decontarea biletelor mele în aplicație: în loc de
+    # history.json întreg (~10 MB, secunde de așteptare pe telefon), un fișier mic doar cu meci/piață/rezultat.
+    write_json(out_root / "api" / "tickets" / "leg_results.json", leg_results_doc(hist_json, today))
     repo.set_state(conn, "tickets.seen_fingerprints", _json.dumps({"fps": sorted(seen)}))
 
+
+
+def leg_results_doc(hist_json: list, today: date, days: int = 30) -> dict:
+    """[match_id, market, line, selection, result, score] pentru fiecare selecție decontată, fără dubluri."""
+    since = (today - timedelta(days=days)).isoformat()
+    seen: dict = {}
+    for x in hist_json:
+        if (x.get("date") or "") < since:
+            continue
+        for l in x.get("legs") or []:
+            r = l.get("result")
+            if not r or r == "pending" or l.get("match_id") is None:
+                continue
+            key = (l["match_id"], l.get("market"), l.get("line"), l.get("selection"))
+            seen.setdefault(key, [*key, r, l.get("score")])
+    return {"schema": "betpredict.leg_results.v1", "since": since, "legs": list(seen.values())}
 
 def publish_pyramid(conn: sqlite3.Connection, out_root: Path, today: date) -> None:
     """Publică separat Streak 1.20 și Value 2.00, cu bănci/istorice independente."""

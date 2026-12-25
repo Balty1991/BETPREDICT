@@ -6,7 +6,7 @@ import { getJSON } from './fetcher';
 import { todayRo, addDays } from './format';
 import { legacyDay, legacyDayIndex, legacyContext, legacyPyramidHistory } from './legacy';
 import { STATS_SINCE, isV3Prediction, isRecommended } from './rules';
-import type { Day, Meta, TicketsFile, PyramidState, StatsSummary, StatsSeries, CalibrationMarket, Learning, JournalRow, Match, MatchContext } from './types';
+import type { Day, Meta, TicketsFile, PyramidState, StatsSummary, StatsSeries, CalibrationMarket, Learning, JournalRow, Match, MatchContext, TicketLeg } from './types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -87,6 +87,14 @@ export async function loadScores(): Promise<Array<{ id: number; status: string; 
 export async function loadTicketsHistory(): Promise<TicketsFile['tickets']> {
   const h = await getJSON<{ tickets: TicketsFile['tickets'] }>('api/tickets/history.json');
   return h?.tickets ?? [];
+}
+
+/** Rezultatele selecțiilor din ultimele 30 de zile (fișier mic), pentru decontarea biletelor mele.
+ *  `null` dacă fișierul lipsește (site vechi): atunci se cade pe istoricul complet. */
+export async function loadLegResults(): Promise<Pick<TicketLeg, 'match_id' | 'market' | 'line' | 'selection' | 'result' | 'score'>[] | null> {
+  const r = await getJSON<{ legs: [number, string, number | null, string, string, string | null][] }>('api/tickets/leg_results.json');
+  if (!r?.legs) return null;
+  return r.legs.map(([match_id, market, line, selection, result, score]) => ({ match_id, market, line, selection, result, score } as Pick<TicketLeg, 'match_id' | 'market' | 'line' | 'selection' | 'result' | 'score'>));
 }
 
 /** Istoricul ușor (bilete încheiate fără selecții): pentru paginile principale; cel complet doar la cerere. */

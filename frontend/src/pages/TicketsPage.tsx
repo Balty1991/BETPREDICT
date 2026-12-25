@@ -84,7 +84,7 @@ export default function TicketsPage() {
   // Istoric: toate biletele încheiate (Variante în plus / Test doar dacă sunt pornite)
   const done = all.filter((t) => finished(t) && !shownTop.has(String(t.id)) && (!t.extra || showExtra) && (!t.test || showTest)).sort(byNewest);
 
-  const busy = loading || history.loading || mineSet.loading;
+  const busy = loading || history.loading;
   const focusT = focus ? (all.find((t) => String(t.id) === focus) ?? testDone.find((t) => String(t.id) === focus)) : undefined;
   const autoTab: Tab = !focusT ? 'top'
     : focusT.test ? 'test'
@@ -128,7 +128,7 @@ export default function TicketsPage() {
             <div className="eyebrow capitalize">{dateLabel}</div>
             <h1 className="font-display text-[28px] font-black leading-none tracking-tight">Bilete</h1>
           </div>
-          <span className="tk-live"><span className="tk-live-dot" />{busy ? '…' : robotLive + cornerLive + testTix.length + myActive.length} în joc</span>
+          <span className="tk-live"><span className="tk-live-dot" />{busy || mineSet.loading ? '…' : robotLive + cornerLive + testTix.length + myActive.length} în joc</span>
         </div>
         <div className="relative mt-3 rounded-2xl bg-background/35 px-3 py-2.5">
           <BudgetBar compact />
