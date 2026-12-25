@@ -1,5 +1,5 @@
 // BETPREDICT Service Worker — auto-update on deploy
-const VERSION = 'bp-v3-shell-20261010ux3';
+const VERSION = 'bp-v3-shell-20261225';
 const CACHE = `betpredict-${VERSION}`;
 
 // App shell — fișiere statice cache-uite
@@ -57,8 +57,8 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       fetch(req, { cache: 'no-store' })
         .then(res => {
-          const clone = res.clone();
-          caches.open(CACHE).then(c => c.put(req, clone));
+          // doar răspunsurile bune intră în cache (nu 404-urile) — și nu istoricul complet de ~10 MB
+          if (res.ok && !url.pathname.endsWith('/history.json')) { const clone = res.clone(); caches.open(CACHE).then(c => c.put(req, clone)); }
           return res;
         })
         .catch(() => caches.match(req))

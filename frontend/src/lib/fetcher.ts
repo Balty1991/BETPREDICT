@@ -10,6 +10,7 @@ const STALE_MS = 5 * 60 * 1000;
 const STALE_BIG_MS = 30 * 60 * 1000;
 const staleFor = (url: string) => (/history(_lite)?\.json$/.test(url) ? STALE_BIG_MS : STALE_MS);
 const stamps = new Map<string, number>();
+const FETCH_TIMEOUT_MS = 25_000;
 
 /**
  * Citește un JSON static publicat de pipeline. Fără autentificare, fără chei:
@@ -21,7 +22,10 @@ export function getJSON<T>(path: string, opts: { fresh?: boolean } = {}): Promis
   const url = `${BASE}${path}`;
   const t = stamps.get(url) ?? 0;
   if (!opts.fresh && cache.has(url) && Date.now() - t < staleFor(url)) return cache.get(url) as Promise<T | null>;
-  const p = fetch(url, { cache: 'no-cache' })
+  // limită de timp: o cerere care nu răspunde (WebView, rețea mobilă) nu are voie să țină pagina în „…” la nesfârșit
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), FETCH_TIMEOUT_MS) : null;
+  const p = fetch(url, { cache: 'no-cache', signal: ctl?.signal })
     .then(async (r) => {
       if (!r.ok) return null;
       const ct = r.headers.get('content-type') || '';
@@ -30,6 +34,7 @@ export function getJSON<T>(path: string, opts: { fresh?: boolean } = {}): Promis
     })
     .catch(() => null)
     .then((v) => {
+      if (timer) clearTimeout(timer);
       // un eșec (rețea, 404, JSON stricat) nu rămâne în cache: următoarea cerere reîncearcă imediat
       if (v === null && cache.get(url) === p) { cache.delete(url); stamps.delete(url); }
       return v;

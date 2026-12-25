@@ -53,8 +53,7 @@ export default function TicketsPage() {
   const robotPast = pickBoard((history.data ?? []).filter((t) => (t.date ?? '') < today));
   // biletele jucate de mine („Îl joc”, generator): dacă biletul e și în lista Robotului se păstrează o singură dată
   const myTickets = useStore((s) => s.myTickets);
-  const mineSet = useSettledTickets(myTickets);
-  const mineSettled = mineSet.tickets;
+  const mineSettled = useSettledTickets(myTickets).tickets;
   // rezultatele calculate se salvează în telefon: la următoarea deschidere biletele terminate nu mai apar „în joc”
   usePersistMySettlement(mineSettled, myTickets);
   const robotIds = new Set([...todayAll, ...robotPast].map((t) => String(t.id)));
@@ -128,7 +127,7 @@ export default function TicketsPage() {
             <div className="eyebrow capitalize">{dateLabel}</div>
             <h1 className="font-display text-[28px] font-black leading-none tracking-tight">Bilete</h1>
           </div>
-          <span className="tk-live"><span className="tk-live-dot" />{busy || mineSet.loading ? '…' : robotLive + cornerLive + testTix.length + myActive.length} în joc</span>
+          <span className="tk-live"><span className="tk-live-dot" />{busy ? '…' : robotLive + cornerLive + testTix.length + myActive.length} în joc</span>
         </div>
         <div className="relative mt-3 rounded-2xl bg-background/35 px-3 py-2.5">
           <BudgetBar compact />

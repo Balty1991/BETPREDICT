@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNow } from './clock';
 export { useNow } from './clock';
-import { useAsync } from './fetcher';
+import { getJSON, useAsync } from './fetcher';
 import { loadDay, loadMeta, loadScores, loadSsResults, loadTickets, loadTicketsHistory, loadLegResults } from './data';
 import { pickBoard, isLostTicket } from './board';
 import { useStore, actions } from './store';
@@ -20,7 +20,12 @@ export function useDays(dates: string[]) {
   const minOdds = useStore((s) => s.settings.minOdds);
   const key = dates.join(',');
    
-  return useAsync(async () => Promise.all(dates.map((d) => loadDay(d, minOdds))) as Promise<Array<Day | null>>, [key, minOdds]);
+  return useAsync(async () => {
+    // doar zilele publicate (api/days/index.json): pentru celelalte, fiecare cerere costa 1 + 7 fișiere 404 pe telefon
+    const idx = await getJSON<{ days?: string[] }>('api/days/index.json');
+    const have = idx?.days?.length ? new Set(idx.days) : null;
+    return Promise.all(dates.map((d) => (have && !have.has(d) ? Promise.resolve(null) : loadDay(d, minOdds)))) as Promise<Array<Day | null>>;
+  }, [key, minOdds]);
 }
 
 /** Decontează automat biletele (rezultatele vin din fișierele zilelor). */
@@ -38,10 +43,16 @@ export function useSettledTickets(tickets: Ticket[]): { tickets: Ticket[]; loadi
   const now = useNow();
   const dates = useMemo(() => {
     const s = new Set<string>();
-    for (const t of tickets) if (t.status === 'pending' || !t.status) for (const l of t.legs) if (l.kickoff_utc && Date.parse(l.kickoff_utc) < now) s.add(roDay(l.kickoff_utc));
+    // fișierele zilelor se publică doar pentru ultimele câteva zile: pentru meciuri mai vechi nu le mai cerem
+    // (zeci de cereri 404 pe telefon); acelea se decontează din leg_results.json și scores.json
+    const oldest = now - DAY_FILES_MS;
+    for (const t of tickets) if (t.status === 'pending' || !t.status) for (const l of t.legs) {
+      const k = l.kickoff_utc ? Date.parse(l.kickoff_utc) : NaN;
+      if (k < now) s.add(k >= oldest ? roDay(l.kickoff_utc as string) : 'old');
+    }
     return [...s].sort();
   }, [tickets, now]);
-  const days = useDays(dates);
+  const days = useDays(useMemo(() => dates.filter((d) => d !== 'old'), [dates]));
   const scores = useAsync(() => (dates.length ? loadScores() : Promise.resolve([])), [dates.length > 0]);
   // selecțiile fără scor simplu (cornere, cartonașe, Bet Builder, Stil) se decontează doar pe server: le luăm rezultatul
   // din istoricul biletelor Robotului (aceeași selecție, același meci), altfel copia mea ar rămâne „în curs” la nesfârșit
@@ -79,12 +90,20 @@ export function useSettledTickets(tickets: Ticket[]): { tickets: Ticket[]; loadi
 /** Persistă decontarea biletelor mele, ca rezultatele să rămână și offline. */
 export function usePersistMySettlement(settled: Ticket[], original: Ticket[]) {
   useEffect(() => {
-    const changed = settled.filter((t, i) => original[i] && t.id === original[i].id && (t.status !== original[i].status || t.settled_legs !== original[i].settled_legs));
+    // DOAR înainte: un bilet „în joc” trece la terminat sau la mai multe selecții decontate — niciodată înapoi.
+    // Fără regula asta, decontarea (calculată cu un pas în urmă) și copia salvată se rescriau una pe alta la
+    // nesfârșit (6 ↔ 16 selecții), iar pagina Bilete îngheța pe telefon (React #185, 25.12.2026).
+    const changed = settled.filter((t, i) => {
+      const o = original[i];
+      if (!o || t.id !== o.id || (o.status && o.status !== 'pending')) return false;
+      return (t.status !== 'pending' && !!t.status) || (t.settled_legs ?? 0) > (o.settled_legs ?? 0);
+    });
     if (changed.length) actions.updateTickets(changed);
   }, [settled, original]);
 }
 
 const NO_TICKETS: Ticket[] = [];
+const DAY_FILES_MS = 7 * 86_400_000;
 
 /** Lista de bilete de azi (aceeași pe Acasă și în Bilete): fără multi-zi și fără cele deja pierdute.
  *  Acasă nu decontează: decontarea trage fișierele zilelor (~1 MB) doar ca să ascundă un bilet pierdut. */
