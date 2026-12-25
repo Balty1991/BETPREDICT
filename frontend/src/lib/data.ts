@@ -89,7 +89,7 @@ export async function loadTicketsHistory(): Promise<TicketsFile['tickets']> {
   return h?.tickets ?? [];
 }
 
-/** Rezultatele selecțiilor din ultimele 30 de zile (fișier mic), pentru decontarea biletelor mele.
+/** Rezultatele selecțiilor din ultimele 90 de zile (fișier mic), pentru decontarea biletelor mele.
  *  `null` dacă fișierul lipsește (site vechi): atunci se cade pe istoricul complet. */
 export async function loadLegResults(): Promise<Pick<TicketLeg, 'match_id' | 'market' | 'line' | 'selection' | 'result' | 'score'>[] | null> {
   const r = await getJSON<{ legs: [number, string, number | null, string, string, string | null][] }>('api/tickets/leg_results.json');

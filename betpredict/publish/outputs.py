@@ -633,14 +633,14 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
         lite_json.append(y)
     write_json(out_root / "api" / "tickets" / "history_lite.json",
                {"schema": "betpredict.tickets_history_lite.v1", "tickets": lite_json})
-    # Rezultatele selecțiilor (ultimele 30 de zile), pentru decontarea biletelor mele în aplicație: în loc de
+    # Rezultatele selecțiilor (aceleași 90 de zile ca history.json; biletele mele „Plasat” pot fi vechi de o lună+), pentru decontarea biletelor mele în aplicație: în loc de
     # history.json întreg (~10 MB, secunde de așteptare pe telefon), un fișier mic doar cu meci/piață/rezultat.
     write_json(out_root / "api" / "tickets" / "leg_results.json", leg_results_doc(hist_json, today))
     repo.set_state(conn, "tickets.seen_fingerprints", _json.dumps({"fps": sorted(seen)}))
 
 
 
-def leg_results_doc(hist_json: list, today: date, days: int = 30) -> dict:
+def leg_results_doc(hist_json: list, today: date, days: int = 90) -> dict:
     """[match_id, market, line, selection, result, score] pentru fiecare selecție decontată, fără dubluri."""
     since = (today - timedelta(days=days)).isoformat()
     seen: dict = {}

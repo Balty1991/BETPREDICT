@@ -8,7 +8,7 @@ def test_leg_results_dedup_and_window():
     hist = [
         {"date": "2026-12-20", "legs": [leg, dict(leg), {**leg, "match_id": 2, "result": None}]},
         {"date": "2026-12-21", "legs": [{**leg, "match_id": 3, "result": "pending"}, {**leg, "selection": "AWAY", "result": "lost"}]},
-        {"date": "2026-10-01", "legs": [{**leg, "match_id": 9}]},  # în afara ferestrei de 30 de zile
+        {"date": "2026-09-01", "legs": [{**leg, "match_id": 9}]},  # în afara ferestrei de 90 de zile
     ]
     d = leg_results_doc(hist, date(2026, 12, 25))
     assert d["legs"] == [[1, "1x2", None, "HOME", "won", "2-1"], [1, "1x2", None, "AWAY", "lost", "2-1"]]
