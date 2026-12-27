@@ -22,6 +22,8 @@ interface MuseTier {
   legs_settled: number;
   leg_rate: number | null;
   best: number | null;
+  /** Cotele reale numărate pe treaptă (doar la Muse): [de la, până la). */
+  range?: [number, number | null];
 }
 
 /** Același lucru pentru Robot, pe ținta echivalentă (s10…s500). */
@@ -56,9 +58,9 @@ interface Analyst { name: string; url: string; intro: string; empty: string; rob
 const MUSE: Analyst = {
   name: 'Muse',
   url: 'api/muse.json',
-  intro: 'Biletele alese zilnic de Muse, comparate cu Robotul pe aceleași ținte de cotă. Muse alege din statistici publice, separat de modelul aplicației.',
+  intro: 'Biletele alese zilnic de Muse, comparate cu Robotul la cote apropiate. Muse alege din statistici publice, separat de modelul aplicației.',
   empty: 'Biletele noi apar dimineața, odată cu oferta zilei.',
-  robotNote: 'Robotul joacă aceste ținte de mai demult, deci are mai multe bilete.',
+  robotNote: 'Biletele Muse sunt puse pe rând după cota lor reală, nu după ținta anunțată. Robotul joacă aceste ținte de mai demult, deci are mai multe bilete.',
 };
 const CLAUDE: Analyst = {
   name: 'Claude',
@@ -69,7 +71,7 @@ const CLAUDE: Analyst = {
 };
 
 const TARGET_LABEL: Record<string, string> = {
-  m10: '~10', m50: '~50', m100: '~100', m500: '~500', e10: '~10', e100: '~100', e500: '~500', e1000: '~1.000',
+  m5: 'sub 5', m10: '~10', m50: '~50', m100: '~100', m500: '~500', e10: '~10', e100: '~100', e500: '~500', e1000: '~1.000',
   c10: 'clasic ~10', c100: 'clasic ~100', c500: 'clasic ~500', c1000: 'clasic ~1.000',
 };
 const robotOf = (variant?: string) => `s${(variant ?? '').slice(1)}`;
@@ -140,11 +142,13 @@ function Summary({ d, who }: { d: MuseDoc; who: Analyst }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-border/60">
-          {d.stats.tiers.filter((m) => m.n > 0 || !(m.variant ?? '').startsWith('c')).map((m) => {
+          {d.stats.tiers.filter((m) => m.n > 0 || !/^(c|m5$)/.test(m.variant ?? '')).map((m) => {
             const r = d.robot.find((x) => x.variant === robotOf(m.variant));
             return (
               <tr key={m.variant}>
-                <th scope="row" className="py-1.5 text-left font-semibold">{TARGET_LABEL[m.variant ?? ''] ?? m.target}</th>
+                <th scope="row" className="py-1.5 text-left font-semibold">{TARGET_LABEL[m.variant ?? ''] ?? m.target}
+                  {m.range && m.variant !== 'm5' && <span className="num ml-1.5 text-[10px] font-normal text-muted-foreground">{m.range[1] ? `${m.range[0]}–${m.range[1]}` : `peste ${m.range[0]}`}</span>}
+                </th>
                 <td className="py-1.5 text-right"><span className="num">{m.won}/{m.n}</span> · <Roi v={m.roi} /></td>
                 <td className="py-1.5 text-right">{r ? <><span className="num">{r.won}/{r.n}</span> · <Roi v={r.roi} /></> : '—'}</td>
               </tr>

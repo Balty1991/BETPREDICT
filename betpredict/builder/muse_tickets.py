@@ -19,6 +19,13 @@ from typing import Any, Dict, List, Optional
 KIND = "muse"
 PICKS_PATH = Path(__file__).resolve().parent.parent / "muse_picks.json"
 TARGETS = (("m10", 10), ("m50", 50), ("m100", 100), ("m500", 500))
+# Statistica se ține după cota reală, nu după ținta scrisă de Muse: 20–26.12 biletele „de 500” aveau cote de 18–101, iar cel
+# câștigat pe 20.12 (36,68) apărea ca o reușită la ~500. Pragurile sunt la jumătatea distanței (geometric) dintre ținte.
+REAL_TIERS = (("m5", 0, 5), ("m10", 5, 22), ("m50", 22, 70), ("m100", 70, 220), ("m500", 220, None))
+
+
+def real_tier(odds: Optional[float]) -> str:
+    return next(v for v, _lo, hi in REAL_TIERS if hi is None or float(odds or 0) < hi)
 
 
 def _norm(s: str) -> str:
@@ -118,7 +125,8 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     return {"tickets": made}
 
 
-def _agg(conn: sqlite3.Connection, variant: Optional[str], kind: str = KIND, since: Optional[str] = None) -> Dict[str, Any]:
+def _agg(conn: sqlite3.Connection, variant: Optional[str], kind: str = KIND, since: Optional[str] = None,
+         lo: Optional[float] = None, hi: Optional[float] = None) -> Dict[str, Any]:
     q = "SELECT id, status, total_odds FROM ticket WHERE kind=? AND status!='replaced'"
     args: List[Any] = [kind]
     if since:
@@ -127,6 +135,12 @@ def _agg(conn: sqlite3.Connection, variant: Optional[str], kind: str = KIND, sin
     if variant:
         q += " AND variant=?"
         args.append(variant)
+    if lo is not None:
+        q += " AND total_odds>=?"
+        args.append(lo)
+    if hi is not None:
+        q += " AND total_odds<?"
+        args.append(hi)
     rows = conn.execute(q, args).fetchall()
     done = [r for r in rows if r["status"] in ("won", "lost")]
     won = [r for r in done if r["status"] == "won"]
@@ -149,8 +163,8 @@ def _agg(conn: sqlite3.Connection, variant: Optional[str], kind: str = KIND, sin
 
 
 def stats_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, Any]:
-    """Monitorizarea biletelor Muse: pe țintă și total — jucate, câștigate, ROI la miză egală, selecții intrate."""
-    tiers = [{"variant": v, "target": t, **_agg(conn, v)} for v, t in TARGETS]
+    """Monitorizarea biletelor Muse: pe cota reală și total — jucate, câștigate, ROI la miză egală, selecții intrate."""
+    tiers = [{"variant": v, "target": dict(TARGETS).get(v, 5), "range": [lo, hi], **_agg(conn, None, lo=lo, hi=hi)} for v, lo, hi in REAL_TIERS]
     return {"tiers": tiers, "total": _agg(conn, None)}
 
 
@@ -159,7 +173,10 @@ def muse_doc(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
     from betpredict.publish.outputs import ticket_json
 
     def tj(rows) -> List[Dict[str, Any]]:
-        return [x for x in (ticket_json(conn, t) for t in rows) if not x.get("below_label")]
+        out = [x for x in (ticket_json(conn, t) for t in rows) if not x.get("below_label")]
+        for x in out:  # titlul și istoricul arată treapta cotei reale
+            x["variant"] = real_tier(x.get("total_odds"))
+        return out
 
     # Biletele de azi PLUS cele încă în joc din zilele trecute: un bilet pe
     # orizont de 2–7 zile nu are voie să dispară din rubrică a doua zi.

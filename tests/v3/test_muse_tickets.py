@@ -58,8 +58,9 @@ def test_muse_stats_after_settlement(monkeypatch, tmp_path):
     assert tot["n"] == 2 and tot["won"] == 1 and tot["pending"] == 0
     assert tot["roi"] == round(3.6 / 2 - 1, 4)
     assert tot["legs_hit"] == 2 and tot["legs_settled"] == 3
-    t10 = next(t for t in s["tiers"] if t["variant"] == "m10")
-    assert t10["won"] == 1 and t10["leg_rate"] == 1.0
+    m5 = next(t for t in s["tiers"] if t["variant"] == "m5")  # cota reală 3,60: nu se numără la ~10
+    assert m5["won"] == 1 and m5["n"] == 2 and m5["legs_hit"] == 2
+    assert sum(t["n"] for t in s["tiers"]) == tot["n"]
     doc = M.muse_doc(c, date(2026, 11, 14))
     assert doc["schema"] == "betpredict.muse.v1" and len(doc["today"]) == 2 and len(doc["history"]) == 2
 
@@ -84,3 +85,8 @@ def test_muse_multiday_ticket_matches_future_leg(monkeypatch, tmp_path):
     # A doua zi biletul încă în joc rămâne vizibil în documentul publicat.
     doc = M.muse_doc(c, date(2026, 11, 15))
     assert len(doc["today"]) == 1 and doc["today"][0]["status"] == "pending"
+
+
+def test_real_tier_uses_actual_odds():
+    """20.12: „~500” cu cota 36,68 a câștigat și umfla treapta ~500."""
+    assert [M.real_tier(x) for x in (2.85, 8.97, 25.99, 34.97, 36.68, 96.39, 242.9, 536)] == ["m5", "m10", "m50", "m50", "m50", "m100", "m500", "m500"]
