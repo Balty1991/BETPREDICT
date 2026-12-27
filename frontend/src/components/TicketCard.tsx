@@ -111,6 +111,7 @@ export function ticketTitle(t: Ticket) {
     return names[t.variant ?? ''] ?? (v ? `Cornere ${v.toLocaleString('ro-RO')}+` : 'Cornere');
   }
   if (t.created_by === 'user') return 'Biletul meu';
+  if (t.kind === 'claude') return `Bilet Claude ~${(t.target_odds ?? Math.round(t.total_odds)).toLocaleString('ro-RO')}`;
   if (t.kind === 'acca_value') return `Bilet de valoare · ${t.legs.length} selecții`;
   if (t.kind === 'acca_double') return 'Dublu de valoare';
   if (t.kind === 'acca_calea') return t.variant_label ?? 'Calea 100+';
@@ -184,7 +185,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
   const safe = isSafeTicket(t) && t.created_by !== 'user';
   const ticketPlayable = t.playable === true;
   const isSupersocial = t.kind === 'acca_stil' || t.variant === 'stil_supersocial';
-  const negEv = !playMode && t.created_by !== 'user' && !t.followed && t.kind !== 'pyramid' && t.kind !== 'acca_calea' && t.kind !== 'acca_safe'
+  const negEv = !playMode && t.created_by !== 'user' && !t.followed && t.kind !== 'pyramid' && t.kind !== 'claude' && t.kind !== 'acca_calea' && t.kind !== 'acca_safe'
     && (isSupersocial ? ticketPlayable && (t.informational || (t.ev ?? 0) < 0)
       : t.kind !== 'acca_stil' && t.variant !== 'stil_supersocial' && (t.informational || (t.ev ?? 0) < 0));
   const Icon = t.kind === 'pyramid' ? Triangle : t.created_by === 'user' ? User : safe ? ShieldCheck : TicketIcon;
@@ -195,7 +196,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
   const exper = !ticketPlayable && (t.paper === true || ['acca_test', 'acca_stil', 'acca_mono'].includes(t.kind ?? '') || t.variant === 'stil_supersocial');
   const hasBoost = t.kind !== 'acca_boost' && t.legs.some((l) => l.market === 'boost');
   const chip = t.variant === 't100' || t.variant === 't1000' || t.variant === 't10000' ? (t.bucket ?? '') : t.lottery ? 'Loterie' : t.kind === 'acca_stil' || t.variant === 'stil_supersocial' ? '' : (t.bucket ?? '').replace(/\(vechi\)/i, '').trim();
-  const variantNote = t.kind !== 'pyramid' && t.kind !== 'acca_stil' && t.variant !== 'stil_supersocial' && !safe && t.variant_label && t.target_odds && !t.variant_label.includes('_') ? t.variant_label : null;
+  const variantNote = t.kind !== 'pyramid' && t.kind !== 'claude' && t.kind !== 'acca_stil' && t.variant !== 'stil_supersocial' && !safe && t.variant_label && t.target_odds && !t.variant_label.includes('_') ? t.variant_label : null;
   return (
     <article id={`bilet-${t.id}`} data-product={t.kind === 'pyramid' ? 'pyr' : t.kind === 'acca_corners' ? 'corners' : 'other'} className={cn('card card-hover flex flex-col overflow-hidden scroll-mt-24', wanted && 'bilet-focus', t.status === 'won' && 'border-[hsl(var(--win)/0.5)]', t.status === 'lost' && 'opacity-85')}>
       <header className={cn('flex items-center gap-2.5 px-4 pb-2.5 pt-3.5', t.kind === 'pyramid' ? 'ticket-top-pyr' : safe ? 'ticket-top-safe' : 'ticket-top')}>
@@ -238,6 +239,12 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
         <p className="mx-4 mb-1 flex items-start gap-1.5 rounded-lg bg-primary/10 px-2.5 py-1.5 text-[11px] font-medium">
           <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0 text-warn" aria-hidden />
           <span><b>{(t as { calea_tier_label?: string }).calea_tier_label ?? 'Calea 100+'} · șansă onestă ~{(t.p_ticket * 100).toFixed(2)}% (1 din {Math.round(1 / t.p_ticket)}).</b> EV cu SuperBonus {((t.ev ?? 0) * 100).toFixed(0)}%. Miză {Math.round((Number(t.stake_units ?? t.stake) || 0.1) * 10)} lei; reguli înghețate, bilanț separat pe trepte.</span>
+        </p>
+      ) : null}
+      {t.kind === 'claude' && t.status === 'pending' && t.p_ticket ? (
+        <p className="mx-4 mb-1 flex items-start gap-1.5 rounded-lg bg-primary/10 px-2.5 py-1.5 text-[11px] font-medium">
+          <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0 text-warn" aria-hidden />
+          <span><b>Intră cam 1 din {Math.round(1 / t.p_ticket).toLocaleString('ro-RO')}.</b> Pe termen lung tot casa câștigă ({((t.ev ?? 0) * 100).toFixed(0)}% din miză, cu SuperBonus): miză mică.</span>
         </p>
       ) : null}
       {!!t.no_data?.length && (

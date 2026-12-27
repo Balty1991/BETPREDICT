@@ -1,0 +1,159 @@
+"""Biletele Claude — analiza lui Claude, scrisă de mână, meci cu meci.
+
+Alegerile stau în ``betpredict/claude_picks.json`` (făcute citind dosarul din ``scripts/claude_dossier.py``: preț corect
+Pinnacle, formă, clasament, absențe, întâlniri directe). Builderul doar le verifică și le inserează ca bilete
+``kind='claude'`` (~10 / ~100 / ~500 / ~1.000); decontarea, istoricul și statistica folosesc mecanismele obișnuite.
+
+Regulile de structură vin din reconstrucția 13.11–26.12.2026 (1.698 de meciuri, cote Superbet și Pinnacle la aceeași oră):
+  * cotă pe selecție 1,60–2,45: la 1,70–2,40 șansa Pinnacle s-a confirmat (52,2% → 52,3%, 44,2% → 44,7%), peste 2,40 nu;
+  * puține selecții: marja (~5%) se plătește la fiecare, deci ~7 selecții pentru cota 100, nu ~14;
+  * fără selecții „prea bune” (raport ≥ 0,98 față de Pinnacle): au ieșit −9…−19%, sunt cote rămase în urmă dintr-un motiv.
+Nicio regulă nu face biletele profitabile pe termen lung: cresc doar șansa de a intra la aceeași cotă.
+"""
+from __future__ import annotations
+
+import json
+import math
+import sqlite3
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence
+
+from betpredict.timeutil import canon_utc
+
+KIND = "claude"
+PICKS_PATH = Path(__file__).resolve().parent.parent / "claude_picks.json"
+TARGETS = (("c10", 10), ("c100", 100), ("c500", 500), ("c1000", 1000))
+SINCE = "2026-12-27"
+MAX_DRIFT = 0.12      # cota Superbet scăzută cu peste 12% față de analiză: biletul nu mai e cel analizat, nu se publică
+
+
+def devig(prices: Sequence[float]) -> List[float]:
+    """Șansele corecte dintr-o piață completă (metoda puterii: scoate mai multă marjă din cotele mari)."""
+    lo, hi = 0.5, 2.0
+    for _ in range(50):
+        k = (lo + hi) / 2
+        if sum((1 / x) ** k for x in prices) > 1:
+            lo = k
+        else:
+            hi = k
+    return [(1 / x) ** hi for x in prices]
+
+
+def fair_board(conn: sqlite3.Connection, match_id: int, now: datetime, max_age_h: float = 8) -> List[Dict[str, Any]]:
+    """Selecțiile cu cotă Superbet și șansă corectă din Pinnacle (1X2, șansă dublă, total goluri), la ultima citire."""
+    last: Dict[tuple, tuple] = {}
+    for src, mk, ln, oc, dec, at in conn.execute(
+            """SELECT source, market, line, UPPER(outcome), decimal, observed_at FROM odds_snapshot
+               WHERE match_id=? AND source IN ('superbet','bsd:pinnacle') AND period='FT' AND observed_at>=? AND observed_at<=?""",
+            (match_id, canon_utc((now - timedelta(hours=max_age_h)).isoformat()), canon_utc(now.isoformat()))):
+        k = (src, mk, float(ln or 0), oc)
+        if dec and dec > 1 and (k not in last or at > last[k][0]):
+            last[k] = (at, float(dec))
+    pin = {k[1:]: v[1] for k, v in last.items() if k[0] == "bsd:pinnacle"}
+    fair: Dict[tuple, float] = {}
+    x = [pin.get(("1x2", 0.0, o)) for o in ("HOME", "DRAW", "AWAY")]
+    if all(x):
+        h, d, a = devig(x)
+        fair.update({("1x2", 0.0, "HOME"): h, ("1x2", 0.0, "DRAW"): d, ("1x2", 0.0, "AWAY"): a,
+                     ("double_chance", 0.0, "1X"): h + d, ("double_chance", 0.0, "12"): h + a, ("double_chance", 0.0, "X2"): d + a})
+    for (mk, ln, oc), o in pin.items():
+        u = pin.get((mk, ln, "UNDER"))
+        if mk == "over_under" and oc == "OVER" and u and ln % 1 == 0.5:
+            fair[(mk, ln, "OVER")], fair[(mk, ln, "UNDER")] = devig([o, u])
+    out = []
+    for (mk, ln, oc), p in sorted(fair.items()):
+        sb = last.get(("superbet", mk, ln, oc))
+        if sb:
+            out.append({"market": mk, "line": ln, "selection": oc, "odds": sb[1], "p": round(p, 4), "q": round(p * sb[1], 4)})
+    return out
+
+
+def _load_picks() -> Dict[str, Any]:
+    try:
+        return json.loads(PICKS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _price_now(conn: sqlite3.Connection, leg: Dict[str, Any]) -> Optional[float]:
+    r = conn.execute("""SELECT decimal FROM odds_snapshot WHERE match_id=? AND source='superbet' AND period='FT' AND market=? AND line=?
+                        AND UPPER(outcome)=? ORDER BY observed_at DESC LIMIT 1""",
+                     (leg["match_id"], leg["market"], float(leg.get("line") or 0), leg["selection"])).fetchone()
+    return float(r[0]) if r and r[0] else None
+
+
+def _insert(conn: sqlite3.Connection, t: Dict[str, Any], target: float, legs: List[Dict[str, Any]], day: str, created: str) -> None:
+    from betpredict.builder.calea100 import superbonus
+
+    total = math.prod(x["odds"] for x in legs)
+    p = math.prod(x["p"] for x in legs)
+    bonus = superbonus(sum(1 for x in legs if x["odds"] >= 1.35))
+    payout = total + (total - 1) * bonus
+    notes = {"claude": True, "superbonus": bonus, "payout_bonus": round(payout, 2),
+             "leg_p": {f"{x['match_id']}|{x['selection']}": round(x["p"], 4) for x in legs},
+             "leg_reasons": [{"m": x["match_id"], "s": x["selection"], "r": [x["reason"]]} for x in legs if x.get("reason")],
+             "reasons": [r for r in (t.get("why"), f"Șansa biletului după prețul corect Pinnacle: ~1 la {max(1, round(1 / p))}.") if r]}
+    with conn:
+        tid = conn.execute(
+            """INSERT INTO ticket (kind, variant, created_by, target_odds, total_odds, p_ticket, ev, stake, status, created_at, notes, day)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (KIND, t["variant"], "claude", target, round(total, 2), round(p, 8), round(p * payout - 1, 4), 1.0, "pending", created,
+             json.dumps(notes, ensure_ascii=False), day)).lastrowid
+        for x in legs:
+            conn.execute("INSERT INTO ticket_leg (ticket_id, prediction_id, match_id, market, selection, odds, odds_source) VALUES (?,?,?,?,?,?,?)",
+                         (tid, None, x["match_id"], f"{x['market']}|{float(x.get('line') or 0):g}", x["selection"], x["odds"], "superbet"))
+
+
+def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
+    """Inserează biletele zilei (o singură dată pe zi și variantă). Un bilet cu un meci lipsă, nepotrivit, început sau cu cota
+    căzută se sare întreg, cu motivul în raport: mai bine lipsește decât să apară altceva decât am analizat."""
+    now = now or datetime.now(timezone.utc)
+    targets = dict(TARGETS)
+    made, skipped = 0, []
+    for t in ((_load_picks().get("days") or {}).get(today.isoformat()) or {}).get("tickets") or []:
+        v = t.get("variant")
+        if v not in targets or not t.get("legs"):
+            continue
+        if conn.execute("SELECT 1 FROM ticket WHERE kind=? AND variant=? AND day=?", (KIND, v, today.isoformat())).fetchone():
+            continue
+        legs, bad = [], None
+        for leg in t["legs"]:
+            m = conn.execute("SELECT home_name, away_name, kickoff_utc FROM match WHERE id=?", (leg["match_id"],)).fetchone()
+            price = _price_now(conn, leg)
+            name = f"{leg.get('home')} - {leg.get('away')}"
+            if not m or (m[0], m[1]) != (leg.get("home"), leg.get("away")):
+                bad = f"{name}: meciul nu se potrivește cu baza"
+            elif canon_utc(m[2]) <= canon_utc(now.isoformat()):
+                bad = f"{name}: a început"
+            elif not price or price < float(leg["odds"]) * (1 - MAX_DRIFT):
+                bad = f"{name}: cota {leg['odds']} → {price}"
+            if bad:
+                break
+            legs.append({**leg, "odds": price, "p": float(leg["p"])})
+        if bad:
+            skipped.append(f"{v}: {bad}")
+            continue
+        _insert(conn, t, targets[v], legs, today.isoformat(), now.isoformat(timespec="seconds").replace("+00:00", "Z"))
+        made += 1
+    return {"tickets": made, **({"skipped": skipped} if skipped else {})}
+
+
+def claude_doc(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
+    """api/claude.json: aceeași formă ca api/muse.json, cu Robotul numărat din aceeași zi de start."""
+    from betpredict.builder.muse_tickets import _agg
+    from betpredict.publish.outputs import ticket_json
+
+    def tj(where: str, *args) -> List[Dict[str, Any]]:
+        rows = conn.execute(f"SELECT * FROM ticket WHERE kind=? AND {where}", (KIND, *args)).fetchall()
+        return [ticket_json(conn, t) for t in rows]
+
+    tiers = [{"variant": v, "target": t, "expected": conn.execute(
+        "SELECT ROUND(COALESCE(SUM(p_ticket),0),2) FROM ticket WHERE kind=? AND variant=? AND status IN ('won','lost')", (KIND, v)).fetchone()[0],
+        **_agg(conn, v, KIND)} for v, t in TARGETS]
+    robot = [{"variant": f"s{t}", "target": t, **_agg(conn, f"s{t}", "acca_super", SINCE)} for _v, t in TARGETS]
+    day = (_load_picks().get("days") or {}).get(today.isoformat()) or {}
+    return {"schema": "betpredict.claude.v1", "date": today.isoformat(), "since": SINCE, "note": day.get("note"),
+            "today": tj("(day=? OR status='pending') ORDER BY day DESC, target_odds, id", today.isoformat()),
+            "history": tj("status IN ('won','lost','void','partial') ORDER BY day DESC, id DESC LIMIT 60"),
+            "stats": {"tiers": tiers, "total": _agg(conn, None, KIND)}, "robot": robot}

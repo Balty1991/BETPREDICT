@@ -118,9 +118,12 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     return {"tickets": made}
 
 
-def _agg(conn: sqlite3.Connection, variant: Optional[str]) -> Dict[str, Any]:
+def _agg(conn: sqlite3.Connection, variant: Optional[str], kind: str = KIND, since: Optional[str] = None) -> Dict[str, Any]:
     q = "SELECT id, status, total_odds FROM ticket WHERE kind=? AND status!='replaced'"
-    args: List[Any] = [KIND]
+    args: List[Any] = [kind]
+    if since:
+        q += " AND day>=?"
+        args.append(since)
     if variant:
         q += " AND variant=?"
         args.append(variant)

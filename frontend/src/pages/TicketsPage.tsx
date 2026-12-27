@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
-import { Ticket as TicketIcon, Rocket, History, Target, Flag, Dices, Bot, FlaskConical, Sparkles, Trophy } from 'lucide-react';
+import { Ticket as TicketIcon, Rocket, History, Target, Flag, Dices, Bot, FlaskConical, Brain, Sparkles, Trophy } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadTicketsHistory, loadTicketsHistoryLite } from '@/lib/data';
 import { usePersistMySettlement, useSettledTickets, useTodayBoard } from '@/lib/hooks';
@@ -10,7 +10,7 @@ import { todayRo } from '@/lib/format';
 import { BudgetBar } from '@/components/BudgetBar';
 import { Empty } from '@/components/kit';
 import { HistoryTab } from '@/components/tickets/HistoryTab';
-import { MuseTab } from '@/components/tickets/MuseTab';
+import { ClaudeTab, MuseTab } from '@/components/tickets/MuseTab';
 import { TestTab } from '@/components/tickets/TestTab';
 import { TopTab } from '@/components/tickets/TopTab';
 import { ExtraSet } from '@/components/tickets/ExtraSet';
@@ -23,13 +23,13 @@ import {
 import type { Ticket } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-type Tab = 'top' | 'robot' | 'cornere' | 'test' | 'muse' | 'mele' | 'istoric';
-const TABS: Tab[] = ['top', 'robot', 'cornere', 'test', 'muse', 'mele', 'istoric'];
+type Tab = 'top' | 'robot' | 'cornere' | 'test' | 'claude' | 'muse' | 'mele' | 'istoric';
+const TABS: Tab[] = ['top', 'robot', 'cornere', 'test', 'claude', 'muse', 'mele', 'istoric'];
 
 const byLiveThenP = (a: Ticket, b: Ticket) => Number(finished(a)) - Number(finished(b)) || (b.p_ticket ?? 0) - (a.p_ticket ?? 0);
 const legPctOf = (x?: number | null) => (x == null ? '–' : `${Math.round(x * 100)}%`);
 
-/** Bilete, pe file: Robot · Cornere · Test · Muse · Ale mele · Istoric. Fiecare filă: un rând de rezumat, rubricile
+/** Bilete, pe file: Robot · Cornere · Test · Claude · Muse · Ale mele · Istoric. Fiecare filă: un rând de rezumat, rubricile
  *  (Azi → alte zile → ~50 → bilete mari) și, la final, statisticile pliate („Cum merg”). */
 export default function TicketsPage() {
   const today = todayRo();
@@ -112,6 +112,7 @@ export default function TicketsPage() {
     { value: 'robot', label: 'Robot', icon: <Bot className="h-[18px] w-[18px]" />, n: robotLive },
     { value: 'cornere', label: 'Cornere', icon: <Flag className="h-[18px] w-[18px]" />, n: cornerLive },
     ...(showTest || testTix.length || tab === 'test' ? [{ value: 'test' as Tab, label: 'Test', icon: <FlaskConical className="h-[18px] w-[18px]" />, n: testTix.length }] : []),
+    { value: 'claude', label: 'Claude', icon: <Brain className="h-[18px] w-[18px]" /> },
     { value: 'muse', label: 'Muse', icon: <Sparkles className="h-[18px] w-[18px]" /> },
     ...(myActive.length || tab === 'mele' ? [{ value: 'mele' as Tab, label: 'Ale mele', icon: <TicketIcon className="h-[18px] w-[18px]" />, n: myActive.length }] : []),
     { value: 'istoric', label: 'Istoric', icon: <History className="h-[18px] w-[18px]" />, n: historyFull.data ? done.length : undefined },
@@ -224,6 +225,7 @@ export default function TicketsPage() {
 
       {tab === 'test' && <TestTab tickets={testTix} done={testDone} track={track.data} ctrack={ctrack.data} busy={busy} focusId={focus || undefined} />}
 
+      {tab === 'claude' && <ClaudeTab />}
       {tab === 'muse' && <MuseTab />}
 
       {tab === 'mele' && (

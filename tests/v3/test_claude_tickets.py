@@ -1,0 +1,76 @@
+import json
+import sqlite3
+from datetime import date, datetime, timezone
+
+from betpredict.builder import claude_tickets as C
+from betpredict.store import db as DB
+
+DAY, NOW = date(2026, 12, 27), datetime(2026, 12, 27, 8, tzinfo=timezone.utc)
+
+
+def _leg(mid, home, away, market, sel, line, odds, p):
+    return {"match_id": mid, "home": home, "away": away, "date": "2026-12-27", "market": market, "selection": sel, "line": line,
+            "odds": odds, "p": p, "reason": "motiv"}
+
+
+def _setup(monkeypatch, tmp_path, tickets):
+    f = tmp_path / "picks.json"
+    f.write_text(json.dumps({"days": {"2026-12-27": {"note": "zi bună", "tickets": tickets}}}), encoding="utf-8")
+    monkeypatch.setattr(C, "PICKS_PATH", f)
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    DB.init_db(c)
+    for i, (h, a, ko) in enumerate([("Alpha", "Beta", "18"), ("Gamma", "Delta", "18"), ("Epsilon", "Zeta", "07")], start=1):
+        c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?,?,?,?,'notstarted')", (i, f"2026-12-27T{ko}:00:00Z", h, a))
+        for src, mk, ln, oc, o in (("superbet", "1x2", 0, "HOME", 2.0), ("bsd:pinnacle", "1x2", 0, "HOME", 2.0), ("bsd:pinnacle", "1x2", 0, "DRAW", 3.6),
+                                   ("bsd:pinnacle", "1x2", 0, "AWAY", 3.9), ("superbet", "over_under", 2.5, "UNDER", 1.8)):
+            c.execute("INSERT INTO odds_snapshot (match_id, source, market, line, period, outcome, decimal, observed_at) VALUES (?,?,?,?,'FT',?,?,'2026-12-27T07:00:00Z')",
+                      (i, src, mk, ln, oc, o))
+    c.commit()
+    return c
+
+
+GOOD = {"variant": "c10", "why": "de ce", "legs": [_leg(1, "Alpha", "Beta", "1x2", "HOME", 0, 1.95, 0.48),
+                                                  _leg(2, "Gamma", "Delta", "over_under", "UNDER", 2.5, 1.8, 0.53)]}
+
+
+def test_build_uses_live_price_and_is_idempotent(monkeypatch, tmp_path):
+    c = _setup(monkeypatch, tmp_path, [GOOD])
+    assert C.build(c, DAY, NOW) == {"tickets": 1}
+    assert C.build(c, DAY, NOW) == {"tickets": 0}
+    t = c.execute("SELECT * FROM ticket").fetchone()
+    assert (t["kind"], t["created_by"], t["total_odds"], t["target_odds"]) == ("claude", "claude", 3.6, 10)  # cota de acum 2,00, nu 1,95
+    assert round(t["p_ticket"], 4) == round(0.48 * 0.53, 4) and t["ev"] < 0
+    assert [r[0] for r in c.execute("SELECT market FROM ticket_leg ORDER BY rowid")] == ["1x2|0", "over_under|2.5"]
+
+
+def test_build_skips_whole_ticket(monkeypatch, tmp_path):
+    bad = [{"variant": "c10", "legs": [_leg(1, "Alpha", "Altcineva", "1x2", "HOME", 0, 2.0, 0.48)]},  # alt meci
+           {"variant": "c100", "legs": [GOOD["legs"][0], _leg(3, "Epsilon", "Zeta", "1x2", "HOME", 0, 2.0, 0.48)]},  # început
+           {"variant": "c500", "legs": [_leg(1, "Alpha", "Beta", "1x2", "HOME", 0, 2.4, 0.48)]}]  # cota a căzut
+    c = _setup(monkeypatch, tmp_path, bad)
+    rep = C.build(c, DAY, NOW)
+    assert rep["tickets"] == 0 and len(rep["skipped"]) == 3
+    assert c.execute("SELECT COUNT(*) FROM ticket").fetchone()[0] == 0
+
+
+def test_fair_board_and_doc(monkeypatch, tmp_path):
+    c = _setup(monkeypatch, tmp_path, [GOOD])
+    b = {(x["market"], x["selection"]): x for x in C.fair_board(c, 1, NOW)}
+    assert set(b) == {("1x2", "HOME")} and 0.46 < b[("1x2", "HOME")]["p"] < 0.5  # doar ce are și Superbet, și Pinnacle
+    C.build(c, DAY, NOW)
+    d = C.claude_doc(c, DAY)
+    assert len(d["today"]) == 1 and d["note"] == "zi bună" and d["today"][0]["legs"][0]["reasons"] == ["motiv"]
+    c.execute("UPDATE ticket SET status='won'")
+    c.commit()
+    d = C.claude_doc(c, DAY)
+    assert d["stats"]["total"]["won"] == 1 and len(d["history"]) == 1
+
+
+def test_published_picks_are_well_formed():
+    for day, doc in (C._load_picks().get("days") or {}).items():
+        for t in doc["tickets"]:
+            assert t["variant"] in dict(C.TARGETS), day
+            ids = [x["match_id"] for x in t["legs"]]
+            assert len(ids) == len(set(ids)), f"{day} {t['variant']}: meci repetat"
+            assert all(x["reason"] and 1.6 <= x["odds"] <= 2.45 for x in t["legs"])

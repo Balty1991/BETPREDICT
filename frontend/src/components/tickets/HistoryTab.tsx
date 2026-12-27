@@ -17,14 +17,15 @@ export interface HistoryTabProps {
   focusId?: string;        // ?bilet=<id> — biletul de evidențiat și derulat
 }
 
-type Prod = 'all' | 'robot' | 'cornere' | 'test' | 'muse' | 'mele';
+type Prod = 'all' | 'robot' | 'cornere' | 'test' | 'claude' | 'muse' | 'mele';
 type Res = 'all' | 'won' | 'lost';
 
-const MUSE_TARGET: Record<string, string> = { m10: '~10', m50: '~50', m100: '~100', m500: '~500' };
-const PROD_LABEL: Record<Prod, string> = { all: 'Toate', robot: 'Robot', cornere: 'Cornere', test: 'Test', muse: 'Muse', mele: 'Ale mele' };
+const MUSE_TARGET: Record<string, string> = { m10: '~10', m50: '~50', m100: '~100', m500: '~500', c10: '~10', c100: '~100', c500: '~500', c1000: '~1.000' };
+const PROD_LABEL: Record<Prod, string> = { all: 'Toate', robot: 'Robot', cornere: 'Cornere', test: 'Test', claude: 'Claude', muse: 'Muse', mele: 'Ale mele' };
 const DAYS_STEP = 7;
 
 const isMuse = (t: Ticket) => t.kind === 'muse';
+const isClaude = (t: Ticket) => t.kind === 'claude';
 const isCorner = (t: Ticket) => t.kind === 'acca_corners';
 const mine = (t: Ticket) => t.created_by === 'user' || !!t.followed;
 const dayOf = (t: Ticket) => t.date ?? t.created_at?.slice(0, 10) ?? '';
@@ -40,7 +41,8 @@ const inProd = (t: Ticket, p: Prod) => {
     case 'cornere': return isCorner(t) && !t.test;
     case 'test': return !!t.test;
     case 'muse': return isMuse(t);
-    case 'mele': return mine(t) && !isMuse(t);
+    case 'claude': return isClaude(t);
+    case 'mele': return mine(t) && !isMuse(t) && !isClaude(t);
   }
 };
 const inRes = (t: Ticket, r: Res) => r === 'all' || (r === 'won' ? isWon(t) : isLost(t));
@@ -49,7 +51,7 @@ const inRes = (t: Ticket, r: Res) => r === 'all' || (r === 'won' ? isWon(t) : is
 const profit = (t: Ticket) => (isWon(t) ? (t.total_odds ?? 0) - 1 : isVoid(t) ? 0 : -1);
 
 const rowTitle = (t: Ticket) => {
-  if (isMuse(t)) return `Muse · țintă ${MUSE_TARGET[t.variant ?? ''] ?? tierLabel(t)}`;
+  if (isMuse(t) || isClaude(t)) return `${isClaude(t) ? 'Claude' : 'Muse'} · țintă ${MUSE_TARGET[t.variant ?? ''] ?? tierLabel(t)}`;
   if (t.kind === 'acca_super') return `${t.test ? 'Test · ' : ''}Cotă ${tierLabel(t)}`;
   if (isCorner(t) && t.test) return `Test · Cornere ${tierLabel(t)}`;
   return undefined;
@@ -77,10 +79,11 @@ const teamText = (t: Ticket) => t.legs.map((l) => `${l.home ?? ''} ${l.away ?? '
 
 /** Fila Istoric: toate biletele încheiate, cu filtre pe produs și rezultat, grupate pe zile. */
 export function HistoryTab({ done, busy, focusId }: HistoryTabProps) {
-  // Biletele Muse nu vin în `done`: le aduce fila singură din api/muse.json.
+  // Biletele Muse și Claude nu vin în `done`: le aduce fila singură din fișierele lor.
   const muse = useAsync(() => getJSON<{ history?: Ticket[] }>('api/muse.json').catch(() => null), []);
   const seen = new Set(done.map((t) => String(t.id)));
-  const museDone = (muse.data?.history ?? []).filter((t) => finished(t) && !seen.has(String(t.id)));
+  const claude = useAsync(() => getJSON<{ history?: Ticket[] }>('api/claude.json').catch(() => null), []);
+  const museDone = [...(muse.data?.history ?? []), ...(claude.data?.history ?? [])].filter((t) => finished(t) && !seen.has(String(t.id)));
   const all = [...done, ...museDone].sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || String(b.id).localeCompare(String(a.id), undefined, { numeric: true }));
 
   // TicketRow se evidențiază singur când ?bilet= e în adresă; altfel îl încadrăm noi.

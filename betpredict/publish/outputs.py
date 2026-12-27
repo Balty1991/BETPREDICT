@@ -406,6 +406,8 @@ def ticket_bucket(kind: Optional[str], variant: Optional[str], notes: Optional[D
         return "Test"
     if kind == "acca_calea":
         return "Calea 100+"
+    if kind in ("claude", "muse"):
+        return kind.capitalize()
     if kind.startswith("acca_"):
         return "Acumulator"
     return "Altele"
@@ -555,6 +557,12 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
         from betpredict.builder.muse_tickets import muse_doc
 
         write_json(out_root / "api" / "muse.json", muse_doc(conn, today))
+    except Exception:  # noqa: BLE001 — rubrica nu oprește publicarea biletelor
+        pass
+    try:  # biletele Claude (analiza scrisă de mână) → api/claude.json
+        from betpredict.builder.claude_tickets import claude_doc
+
+        write_json(out_root / "api" / "claude.json", claude_doc(conn, today))
     except Exception:  # noqa: BLE001 — rubrica nu oprește publicarea biletelor
         pass
     try:
