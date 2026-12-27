@@ -23,13 +23,33 @@ def side(ctx: dict, k: str) -> str:
     s, f = (ctx.get("standings") or {}).get(k) or {}, (ctx.get("form") or {}).get(k) or {}
     v = f.get("venue") or {}
     out = f"loc {s.get('position', '?')}/{s.get('teams', '?')} {s.get('points', '?')}p/{s.get('played', '?')}m gd{s.get('gd', '?')} {s.get('zone') or ''}"
-    out += f" | ult.{f.get('played', 0)}: {f.get('w', 0)}-{f.get('d', 0)}-{f.get('l', 0)} g{f.get('gf', 0)}:{f.get('ga', 0)} {f.get('sequence', '')}(←cel mai nou)"
+    out += f" | ult.{f.get('played', 0)}: {f.get('w', 0)}-{f.get('d', 0)}-{f.get('l', 0)} g{f.get('gf', 0)}:{f.get('ga', 0)} {f.get('sequence', '')}(cel mai nou primul)"
     if v:
         out += f" | {'acasă' if k == 'home' else 'depl.'} {v.get('played')}m ppm{v.get('ppm')} g{v.get('gf')}:{v.get('ga')}"
     ab = (ctx.get("absences") or {}).get(k) or []
     if ab:
         out += " | absenți: " + ", ".join(str((a.get("name") or a.get("player")) if isinstance(a, dict) else a) for a in ab[:8])
     return out
+
+
+def recent(conn: sqlite3.Connection, team: int, before: str, home: bool) -> str:
+    """Ultimele 12 meciuri din bază, cel mai nou primul; la final doar cele acasă/în deplasare, ca în meciul analizat."""
+    rows = conn.execute("""SELECT home_id, ft_home, ft_away FROM match WHERE (home_id=? OR away_id=?) AND status='finished' AND ft_home IS NOT NULL
+                           AND kickoff_utc<? ORDER BY kickoff_utc DESC LIMIT 12""", (team, team, before)).fetchall()
+    g = [(h == team, *((a, b) if h == team else (b, a))) for h, a, b in rows]
+    seq = "".join("W" if x > y else "D" if x == y else "L" for _, x, y in g)
+    return (f"12m {seq}(cel mai nou primul) g{sum(x for _, x, _ in g)}:{sum(y for *_, y in g)} O2.5 {sum(x + y > 2 for _, x, y in g)}/{len(g)} "
+            f"O3.5 {sum(x + y > 3 for _, x, y in g)}/{len(g)} | {'acasă' if home else 'depl.'}: " + " ".join(f"{x}-{y}" for v, x, y in g if v == home))
+
+
+def moves(conn: sqlite3.Connection, mid: int) -> str:
+    out = []
+    for mk, ln, oc, lab in (("1x2", 0, "HOME", "1"), ("1x2", 0, "AWAY", "2"), ("over_under", 2.5, "OVER", "peste 2.5")):
+        r = [x[0] for x in conn.execute("""SELECT decimal FROM odds_snapshot WHERE match_id=? AND source='bsd:pinnacle' AND period='FT' AND market=?
+                                           AND line=? AND UPPER(outcome)=? ORDER BY observed_at""", (mid, mk, ln, oc))]
+        if r:
+            out.append(f"{lab} {r[0]}→{r[-1]}")
+    return ", ".join(out)
 
 
 def main() -> None:
@@ -58,6 +78,9 @@ def main() -> None:
               f" | peste 2.5 {f.get(('over_under', 2.5, 'OVER'), 0):.0%}]")
         print("  G", side(ctx, "home"))
         print("  O", side(ctx, "away"))
+        print("  G", recent(conn, m["home_id"], m["kickoff_utc"], True))
+        print("  O", recent(conn, m["away_id"], m["kickoff_utc"], False))
+        print("  Pinnacle:", moves(conn, m["id"]))
         h = ctx.get("h2h") or {}
         if h.get("total"):
             print(f"  H2H {h['total']}: {h.get('home_wins')}-{h.get('draws')}-{h.get('away_wins')} avg {h.get('avg_goals')} | "
