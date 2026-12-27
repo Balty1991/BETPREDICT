@@ -1,7 +1,7 @@
 """Dosarul meciurilor pentru biletele Claude: tot ce știm despre fiecare meci, pe câteva rânduri, ca analiza să se facă citind.
 
-Nu alege nimic. Arată doar selecțiile care au voie pe bilet după regulile de structură (vezi ``claude_tickets``):
-cotă 1,60–2,45 și raport cotă Superbet × șansă corectă Pinnacle între 0,925 și 0,98.
+Nu alege nimic. Rândul „→” arată 1X2 și totalurile; rândurile „*” arată cele mai bine plătite selecții din toată oferta de goluri
+Superbet, cel mult una pe familie de piață (``claude_markets``); „+” arată cotele mărite peste prețul corect.
 
     python scripts/claude_dossier.py --db data.db --hours 48
 """
@@ -16,7 +16,9 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from betpredict.builder.claude_markets import best_markets  # noqa: E402
 from betpredict.builder.claude_tickets import fair_board  # noqa: E402
+from betpredict.timeutil import canon_utc  # noqa: E402
 
 
 def side(ctx: dict, k: str) -> str:
@@ -68,7 +70,9 @@ def main() -> None:
     for m in rows:
         board = fair_board(conn, m["id"], now, a.max_age)
         opts = [b for b in board if 1.60 <= b["odds"] <= 2.45 and 0.925 <= b["q"] < 0.98]
-        if not opts:
+        best = best_markets(conn, m["id"], canon_utc((now - timedelta(hours=a.max_age)).isoformat()), canon_utc(now.isoformat()))
+        best = [b for b in best if b["q"] >= 0.94]
+        if not opts and not best:
             continue
         ctx = json.loads(m["context_json"] or "{}")
         ko = datetime.fromisoformat(m["kickoff_utc"].replace("Z", "+00:00")).astimezone(ZoneInfo("Europe/Bucharest"))
@@ -86,6 +90,10 @@ def main() -> None:
             print(f"  H2H {h['total']}: {h.get('home_wins')}-{h.get('draws')}-{h.get('away_wins')} avg {h.get('avg_goals')} | "
                   + ", ".join(f"{r['home'][:10]} {r['score']} {r['away'][:10]}" for r in (h.get("recent") or [])[:4]))
         print("  →", " ; ".join(f"{b['market']}|{b['line']:g} {b['selection']} @{b['odds']:.2f} p{b['p']:.0%} q{b['q']:.3f}" for b in opts))
+        for b in best:
+            print(f"  * {b['key'][3:]} @{b['odds']:.2f} p{b['p']:.0%}" + (f" ramb{b['refund']:.0%}" if b["refund"] > .005 else "") + f" q{b['q']:.3f}")
+        for n, i, pr, ev in conn.execute("SELECT name, info, price, ev FROM sb_boost WHERE match_id=? AND last_seen>=? AND ev>0", (m["id"], canon_utc((now - timedelta(hours=3)).isoformat()))):
+            print(f"  + cotă mărită: {n} {i or ''} @{pr:.2f} ev{ev:+.1%}")
 
 
 if __name__ == "__main__":

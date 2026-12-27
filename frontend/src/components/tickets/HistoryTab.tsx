@@ -20,7 +20,7 @@ export interface HistoryTabProps {
 type Prod = 'all' | 'robot' | 'cornere' | 'test' | 'claude' | 'muse' | 'mele';
 type Res = 'all' | 'won' | 'lost';
 
-const MUSE_TARGET: Record<string, string> = { m10: '~10', m50: '~50', m100: '~100', m500: '~500', c10: '~10', c100: '~100', c500: '~500', c1000: '~1.000' };
+const MUSE_TARGET: Record<string, string> = { m10: '~10', m50: '~50', m100: '~100', m500: '~500', e10: '~10', e100: '~100', e500: '~500', e1000: '~1.000', c10: '~10', c100: '~100', c500: '~500', c1000: '~1.000' };
 const PROD_LABEL: Record<Prod, string> = { all: 'Toate', robot: 'Robot', cornere: 'Cornere', test: 'Test', claude: 'Claude', muse: 'Muse', mele: 'Ale mele' };
 const DAYS_STEP = 7;
 

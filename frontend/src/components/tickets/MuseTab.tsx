@@ -63,13 +63,14 @@ const MUSE: Analyst = {
 const CLAUDE: Analyst = {
   name: 'Claude',
   url: 'api/claude.json',
-  intro: 'Bilete făcute de Claude citind meciurile unul câte unul: preț corect, formă, clasament, absențe. Motivul fiecărei alegeri e pe bilet. Puține selecții, la cote între 1,60 și 2,45.',
+  intro: 'Bilete făcute de Claude citind meciurile unul câte unul: preț corect, formă, clasament, absențe. La fiecare meci alege cea mai bine plătită piață de goluri din oferta Superbet, la cote între 1,50 și 2,60. Motivul e pe bilet.',
   empty: 'Biletele apar aici după ce Claude face analiza zilei.',
   robotNote: 'Robotul e numărat din aceeași zi de start ca biletele Claude.',
 };
 
 const TARGET_LABEL: Record<string, string> = {
-  m10: '~10', m50: '~50', m100: '~100', m500: '~500', c10: '~10', c100: '~100', c500: '~500', c1000: '~1.000',
+  m10: '~10', m50: '~50', m100: '~100', m500: '~500', e10: '~10', e100: '~100', e500: '~500', e1000: '~1.000',
+  c10: 'clasic ~10', c100: 'clasic ~100', c500: 'clasic ~500', c1000: 'clasic ~1.000',
 };
 const robotOf = (variant?: string) => `s${(variant ?? '').slice(1)}`;
 /** Sub atâtea bilete decontate nu tragem concluzii. */
@@ -79,7 +80,7 @@ const PAGE = 8;
 const settled = (t: Ticket) => t.status === 'won' || t.status === 'lost' || t.status === 'partial' || t.status === 'void';
 const byDateDesc = (a: Ticket, b: Ticket) => String(b.date ?? '').localeCompare(String(a.date ?? ''));
 // Data apare deja pe rând („Azi”, „Ieri”…), deci titlul rămâne scurt.
-const ticketTitle = (t: Ticket, who: Analyst) => `${who.name} · cotă ${TARGET_LABEL[t.variant ?? ''] ?? ''}`;
+const ticketTitle = (t: Ticket, who: Analyst) => `${who.name} · ${(TARGET_LABEL[t.variant ?? ''] ?? '').startsWith('clasic') ? '' : 'cotă '}${TARGET_LABEL[t.variant ?? ''] ?? ''}`;
 
 function roiTone(roi: number | null | undefined) {
   return roi == null ? '' : roi >= 0 ? 'text-win' : 'text-loss';
@@ -105,7 +106,9 @@ function SectionHead({ title, count, children }: { title: string; count?: number
 function Summary({ d, who }: { d: MuseDoc; who: Analyst }) {
   const t = d.stats.total;
   const few = t.n < MIN_N;
-  const robotAll = d.stats.tiers.map((x) => d.robot.find((r) => r.variant === robotOf(x.variant))).filter((r): r is RobotTier => !!r);
+  // Două serii Claude pe aceeași țintă: Robotul se numără o singură dată.
+  const variants = new Set(d.stats.tiers.map((x) => robotOf(x.variant)));
+  const robotAll = d.robot.filter((r) => variants.has(r.variant ?? ''));
   const rWon = robotAll.reduce((s, r) => s + r.won, 0);
   const rN = robotAll.reduce((s, r) => s + r.n, 0);
   // ROI total la miză egală = media ROI-urilor ponderată cu numărul de bilete decontate.
@@ -137,7 +140,7 @@ function Summary({ d, who }: { d: MuseDoc; who: Analyst }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-border/60">
-          {d.stats.tiers.map((m) => {
+          {d.stats.tiers.filter((m) => m.n > 0 || !(m.variant ?? '').startsWith('c')).map((m) => {
             const r = d.robot.find((x) => x.variant === robotOf(m.variant));
             return (
               <tr key={m.variant}>

@@ -42,6 +42,22 @@ def _sb_pick(conn: sqlite3.Connection, match_id: int, market: str, outcome: str)
     return {"market": market, "outcome": outcome, **({"ref": r[0]} if r and r[0] else {})}
 
 
+def _claude_label(x: Dict[str, Any]) -> str:
+    """Piața generală pe înțeles, cu numele echipelor: „Câștigă Anderlecht”, nu „Final: 1”."""
+    mn, _, oc = str(x["selection"] or "")[3:].partition("|")
+    h, a = x["home"], x["away"]
+    win = {"1": f"Câștigă {h}", "2": f"Câștigă {a}", "X": "Egal"}
+    named = oc.replace("{H}", h).replace("{A}", a)
+    if mn == "Final":
+        return win.get(oc, x["label"])
+    if mn.startswith("Egal - Pariul"):
+        return f"{named}, la egal se rambursează"
+    if mn == "1X2 & GG":
+        r, _, gg = oc.partition(" & ")
+        return f"{win.get(r, r)} & {'ambele marchează' if gg == 'Da' else 'nu marchează ambele'}"
+    return f"{mn.replace('{H}', h).replace('{A}', a)}: {named}"
+
+
 def _sb_general_pick(conn: sqlite3.Connection, match_id: int, key: str) -> Optional[Dict[str, Any]]:
     """Cheia generală „SB:piață|ieșire” (echipele ca {H}/{A}) → piața și selecția exact cum sunt în oferta Superbet, cu id-urile."""
     from betpredict.builder import market_settle as MS
@@ -226,6 +242,8 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         why = leg_why.get((x["match_id"], x["selection"]))
         if why:
             x["reasons"] = why
+        if t["kind"] == "claude" and x["market"] == "sb":
+            x["label"] = _claude_label(x)
         if x["market"] == "interval" and not x["result"]:
             x["label"] = "Interval 2–6 goluri"
             x["sb_pick"] = _sb_pick(conn, x["match_id"], "Interval goluri", x["selection"])

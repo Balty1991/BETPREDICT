@@ -5,6 +5,7 @@ Pinnacle, formă, clasament, absențe, întâlniri directe). Builderul doar le v
 ``kind='claude'`` (~10 / ~100 / ~500 / ~1.000); decontarea, istoricul și statistica folosesc mecanismele obișnuite.
 
 Regulile de structură vin din reconstrucția 13.11–26.12.2026 (1.698 de meciuri, cote Superbet și Pinnacle la aceeași oră):
+  Seria extinsă (e…, din 27.12.2026) alege la fiecare meci din toate piețele de goluri: vezi ``claude_markets``. Seria c…:
   * cotă pe selecție 1,60–2,45: la 1,70–2,40 șansa Pinnacle s-a confirmat (52,2% → 52,3%, 44,2% → 44,7%), peste 2,40 nu;
   * puține selecții: marja (~5%) se plătește la fiecare, deci ~7 selecții pentru cota 100, nu ~14;
   * fără selecții „prea bune” (raport ≥ 0,98 față de Pinnacle): au ieșit −9…−19%, sunt cote rămase în urmă dintr-un motiv.
@@ -23,7 +24,8 @@ from betpredict.timeutil import canon_utc
 
 KIND = "claude"
 PICKS_PATH = Path(__file__).resolve().parent.parent / "claude_picks.json"
-TARGETS = (("c10", 10), ("c100", 100), ("c500", 500), ("c1000", 1000))
+# c… = prima serie (doar 1X2 și total goluri); e… = seria extinsă: cea mai bună piață de goluri a fiecărui meci
+TARGETS = (("e10", 10), ("e100", 100), ("e500", 500), ("e1000", 1000), ("c10", 10), ("c100", 100), ("c500", 500), ("c1000", 1000))
 SINCE = "2026-12-27"
 MAX_DRIFT = 0.12      # cota Superbet scăzută cu peste 12% față de analiză: biletul nu mai e cel analizat, nu se publică
 
@@ -77,6 +79,11 @@ def _load_picks() -> Dict[str, Any]:
 
 
 def _price_now(conn: sqlite3.Connection, leg: Dict[str, Any]) -> Optional[float]:
+    if leg["market"] == "sb":  # orice piață de goluri, cu cheia generală „SB:piață|ieșire”
+        from betpredict.builder.claude_markets import current_offer
+        from betpredict.builder.market_settle import split_key
+
+        return current_offer(conn, leg["match_id"]).get(split_key(leg["selection"]))
     r = conn.execute("""SELECT decimal FROM odds_snapshot WHERE match_id=? AND source='superbet' AND period='FT' AND market=? AND line=?
                         AND UPPER(outcome)=? ORDER BY observed_at DESC LIMIT 1""",
                      (leg["match_id"], leg["market"], float(leg.get("line") or 0), leg["selection"])).fetchone()
@@ -87,7 +94,8 @@ def _insert(conn: sqlite3.Connection, t: Dict[str, Any], target: float, legs: Li
     from betpredict.builder.calea100 import superbonus
 
     total = math.prod(x["odds"] for x in legs)
-    p = math.prod(x["p"] for x in legs)
+    p = math.prod(x["p"] + x.get("refund", 0) for x in legs)  # rambursat = selecția nu pierde biletul
+    back = math.prod((x["p"] * x["odds"] + x.get("refund", 0)) for x in legs)
     bonus = superbonus(sum(1 for x in legs if x["odds"] >= 1.35))
     payout = total + (total - 1) * bonus
     notes = {"claude": True, "superbonus": bonus, "payout_bonus": round(payout, 2),
@@ -98,7 +106,7 @@ def _insert(conn: sqlite3.Connection, t: Dict[str, Any], target: float, legs: Li
         tid = conn.execute(
             """INSERT INTO ticket (kind, variant, created_by, target_odds, total_odds, p_ticket, ev, stake, status, created_at, notes, day)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (KIND, t["variant"], "claude", target, round(total, 2), round(p, 8), round(p * payout - 1, 4), 1.0, "pending", created,
+            (KIND, t["variant"], "claude", target, round(total, 2), round(p, 8), round(back * payout / total - 1, 4), 1.0, "pending", created,
              json.dumps(notes, ensure_ascii=False), day)).lastrowid
         for x in legs:
             conn.execute("INSERT INTO ticket_leg (ticket_id, prediction_id, match_id, market, selection, odds, odds_source) VALUES (?,?,?,?,?,?,?)",
@@ -151,9 +159,9 @@ def claude_doc(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
     tiers = [{"variant": v, "target": t, "expected": conn.execute(
         "SELECT ROUND(COALESCE(SUM(p_ticket),0),2) FROM ticket WHERE kind=? AND variant=? AND status IN ('won','lost')", (KIND, v)).fetchone()[0],
         **_agg(conn, v, KIND)} for v, t in TARGETS]
-    robot = [{"variant": f"s{t}", "target": t, **_agg(conn, f"s{t}", "acca_super", SINCE)} for _v, t in TARGETS]
+    robot = [{"variant": f"s{t}", "target": t, **_agg(conn, f"s{t}", "acca_super", SINCE)} for t in (10, 100, 500, 1000)]
     day = (_load_picks().get("days") or {}).get(today.isoformat()) or {}
     return {"schema": "betpredict.claude.v1", "date": today.isoformat(), "since": SINCE, "note": day.get("note"),
-            "today": tj("(day=? OR status='pending') ORDER BY day DESC, target_odds, id", today.isoformat()),
+            "today": tj("(day=? OR status='pending') ORDER BY day DESC, variant LIKE 'c%', target_odds, id", today.isoformat()),
             "history": tj("status IN ('won','lost','void','partial') ORDER BY day DESC, id DESC LIMIT 60"),
             "stats": {"tiers": tiers, "total": _agg(conn, None, KIND)}, "robot": robot}

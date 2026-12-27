@@ -111,7 +111,7 @@ export function ticketTitle(t: Ticket) {
     return names[t.variant ?? ''] ?? (v ? `Cornere ${v.toLocaleString('ro-RO')}+` : 'Cornere');
   }
   if (t.created_by === 'user') return 'Biletul meu';
-  if (t.kind === 'claude') return `Bilet Claude ~${(t.target_odds ?? Math.round(t.total_odds)).toLocaleString('ro-RO')}`;
+  if (t.kind === 'claude') return `Bilet Claude ~${(t.target_odds ?? Math.round(t.total_odds)).toLocaleString('ro-RO')}${t.variant?.startsWith('c') ? ' · clasic' : ''}`;
   if (t.kind === 'acca_value') return `Bilet de valoare · ${t.legs.length} selecții`;
   if (t.kind === 'acca_double') return 'Dublu de valoare';
   if (t.kind === 'acca_calea') return t.variant_label ?? 'Calea 100+';

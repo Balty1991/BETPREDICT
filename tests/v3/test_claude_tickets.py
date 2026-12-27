@@ -73,7 +73,7 @@ def test_published_picks_are_well_formed():
             assert t["variant"] in dict(C.TARGETS), day
             ids = [x["match_id"] for x in t["legs"]]
             assert len(ids) == len(set(ids)), f"{day} {t['variant']}: meci repetat"
-            assert all(x["reason"] and 1.6 <= x["odds"] <= 2.45 for x in t["legs"])
+            assert all(x["reason"] and (1.5 <= x["odds"] <= 2.6 if x["market"] == "sb" else 1.6 <= x["odds"] <= 2.45) for x in t["legs"])
 
 
 def test_every_ticket_run_mode_inserts_analyst_tickets(monkeypatch, tmp_path):
@@ -90,3 +90,45 @@ def test_every_ticket_run_mode_inserts_analyst_tickets(monkeypatch, tmp_path):
     DB.init_db(c)
     R.run_pipeline(c, "offline", tmp_path, None)  # același traseu ca refresh/daily, fără rețea
     assert sorted(calls) == ["claude", "muse"]
+
+
+def _offer(c, rows):
+    c.execute("ALTER TABLE sb_offer ADD COLUMN ref TEXT")  # ca în ingest/superbet.py
+    for mn, oc, price, at in rows:
+        c.execute("INSERT INTO sb_offer (match_id, market_name, outcome, price, observed_at) VALUES (1,?,?,?,?)", (mn, oc, price, at))
+    c.execute("INSERT INTO odds_snapshot (match_id, source, market, line, period, outcome, decimal, observed_at) VALUES "
+              "(1,'bsd:pinnacle','over_under',2.5,'FT','OVER',1.95,'2026-12-27T07:00:00Z'), (1,'bsd:pinnacle','over_under',2.5,'FT','UNDER',1.95,'2026-12-27T07:00:00Z')")
+    c.commit()
+
+
+OFFER = [("Final", "1", 2.0, "2026-12-27T07:00:00Z"), ("Final", "X", 3.4, "2026-12-27T07:00:00Z"), ("Final", "2", 3.7, "2026-12-27T07:00:00Z"),
+         ("Egal - Pariul se rambursează (DNB)", "Alpha", 1.5, "2026-12-27T07:00:00Z"), ("Egal - Pariul se rambursează (DNB)", "Beta", 2.5, "2026-12-27T07:00:00Z"),
+         ("Interval goluri", "2-4", 1.6, "2026-12-27T07:00:00Z"), ("Interval goluri", "1-3", 2.4, "2026-12-26T07:00:00Z")]  # ultima: scoasă din ofertă
+
+
+def test_goal_markets_priced_from_pinnacle(monkeypatch, tmp_path):
+    from betpredict.builder import claude_markets as M
+
+    c = _setup(monkeypatch, tmp_path, [])
+    _offer(c, OFFER)
+    span = ("2026-12-27T00:00:00Z", "2026-12-27T08:00:00Z")
+    fair = {b["selection"]: b["p"] for b in C.fair_board(c, 1, NOW)}
+    win = M.price_pick(c, 1, "SB:Final|1", *span)
+    dnb = M.price_pick(c, 1, "SB:Egal - Pariul se rambursează (DNB)|{H}", *span)
+    assert abs(win["p"] - fair["HOME"]) < 0.002  # grila redă exact prețul corect 1X2
+    assert abs(dnb["p"] - win["p"]) < 0.001 and 0.2 < dnb["refund"] < 0.32
+    assert M.price_pick(c, 1, "SB:Interval goluri|1-3", *span) is None  # preț vechi, piață scoasă
+    assert {b["market"] for b in M.best_markets(c, 1, *span)} >= {"Final", "Interval goluri"}
+
+
+def test_general_market_leg_with_refund(monkeypatch, tmp_path):
+    key = "SB:Egal - Pariul se rambursează (DNB)|{H}"
+    leg = {**_leg(1, "Alpha", "Beta", "sb", key, 0, 1.5, 0.48), "refund": 0.27}
+    c = _setup(monkeypatch, tmp_path, [{"variant": "e10", "why": "de ce", "legs": [leg]}])
+    _offer(c, OFFER)
+    assert C.build(c, DAY, NOW) == {"tickets": 1}
+    t = c.execute("SELECT * FROM ticket").fetchone()
+    assert (round(t["p_ticket"], 4), round(t["ev"], 4), t["target_odds"]) == (0.75, round(0.48 * 1.5 + 0.27 - 1, 4), 10)
+    assert tuple(c.execute("SELECT market, selection FROM ticket_leg").fetchone()) == ("sb|0", key)
+    leg = C.claude_doc(c, DAY)["today"][0]["legs"][0]
+    assert leg["label"] == "Alpha, la egal se rambursează" and leg["sb_pick"]["outcome"] == "Alpha"
