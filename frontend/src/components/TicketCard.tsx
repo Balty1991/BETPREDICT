@@ -1,7 +1,7 @@
 import { PlayOnSuperbet, legWebUrl } from './PlayOnSuperbet';
 import { isBigTicket } from '@/lib/fun';
 import { SuperbetLink } from './SuperbetLink';
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Trash2, Copy, CheckCircle2, XCircle, Clock, MinusCircle, Ticket as TicketIcon, Triangle, ChevronDown, ChevronUp, User, ShieldCheck, AlertTriangle, Share2, HelpCircle, Plus, ExternalLink } from 'lucide-react';
 import type { Ticket } from '@/lib/types';
@@ -14,6 +14,7 @@ import { HELP } from '@/lib/ui';
 import { toast } from 'sonner';
 import { isSafeTicket, settledOdds } from '@/lib/robot';
 import { stakePct, suggestedLei, budgetLei, weekSpent, daySpent, dailyCapLei } from '@/lib/stake';
+import { SECTIONS } from '@/lib/sections';
 import { useNow } from '@/lib/clock';
 import { InsurePanel } from './InsurePanel';
 
@@ -545,7 +546,7 @@ export function TicketRow({ t, title, hero, lead }: { t: Ticket; title?: string;
     t.status === 'won' && settledOdds(t) != null ? `cota redusă de la ${fo(t.total_odds)}` : null,
   ].filter(Boolean) as string[];
   return (
-    <button type="button" id={`bilet-${t.id}`} onClick={() => setOpen(true)} aria-expanded={false}
+    <button type="button" id={`bilet-${t.id}`} onClick={() => setOpen(true)} aria-expanded={false} style={{ '--acc': `var(--${SECTIONS.find((x) => x.match(t))?.tone ?? 'primary'})` } as CSSProperties}
       className={cn('nv-ticket scroll-mt-24', wanted && 'bilet-focus', t.status === 'won' && 'is-won', lost && 'is-lost')}>
       <span className="flex w-full items-center gap-3">
         {lead}
@@ -557,8 +558,7 @@ export function TicketRow({ t, title, hero, lead }: { t: Ticket; title?: string;
           </span>
           <span className="nv-ticket-m">{meta.map((m, i) => <span key={m}>{m}{i < meta.length - 1 ? ' ·' : ''} </span>)}</span>
         </span>
-        <span className="nv-ticket-o num">{fo(settledOdds(t) ?? t.total_odds)}</span>
-        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="nv-stub"><span className="nv-ticket-o num">{fo(settledOdds(t) ?? t.total_odds)}</span><small>cotă</small></span>
       </span>
       {started && t.status !== 'won' && pr.st.length > 1 && <span className="nv-ticket-bar"><LegBar st={pr.st} /></span>}
     </button>

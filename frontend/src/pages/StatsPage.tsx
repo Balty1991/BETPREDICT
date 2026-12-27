@@ -13,6 +13,7 @@ import { Pyramid140Stats } from '@/components/Pyramid140View';
 import { CornerTrack, NearMiss, RuleCheck, TrackStats } from '@/components/tickets/stats';
 import type { CornerDoc, RuleDoc, TrackDoc } from '@/components/tickets/shared';
 import { Figures, Head, More, NavRow, PageTop, SecMark, Switcher, acc, oddTxt, roiTone, roiTxt } from '@/components/nova/ui';
+import { WinsHero } from '@/components/nova/Hero';
 import type { Ticket } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -50,7 +51,8 @@ function Hub() {
   return (
     <div className="nv-page">
       <PageTop title="Statistici" sub="Cifrele și biletele câștigate, pe rubrici" help={HELP} />
-      <NavHero loading={loading} n={wonAll.length} week={wonAll.filter((t) => (t.date ?? '') >= week).length} best={best} />
+      <WinsHero loading={loading} n={wonAll.length} week={wonAll.filter((t) => (t.date ?? '') >= week).length} best={best && oddTxt(wonOdds(best))}
+        days={Array.from({ length: 14 }, (_, i) => addDays(todayRo(), i - 13)).map((d) => ({ d, n: wonAll.filter((t) => t.date === d).length }))} />
 
       <section>
         <Head title="Pe rubrici" />
@@ -61,7 +63,7 @@ function Hub() {
               return (
                 <NavRow key={s.id} to={`/statistici?rubrica=${s.id}`} mark={<SecMark id={s.id} />} name={s.name}
                   hint={t.n ? <><b className={cn('num', t.won && 'text-win')}>{t.won}</b> din <span className="num">{t.n}</span> câștigate{t.pending ? ` · ${t.pending} în joc` : ''}</> : t.pending ? `${t.pending} în joc, niciunul terminat` : 'niciun bilet încă'}
-                  right={<span className={cn('nv-val num', roiTone(t.roi) === 'win' && 'text-win', roiTone(t.roi) === 'loss' && 'text-loss')}>{roiTxt(t.roi)}</span>} />
+                  right={<span className={cn('nv-val nv-pill num', roiTone(t.roi) === 'win' && 'text-win', roiTone(t.roi) === 'loss' && 'text-loss')}>{roiTxt(t.roi)}</span>} />
               );
             })}
           </div>
@@ -77,17 +79,6 @@ function Hub() {
         </div>
       </section>
     </div>
-  );
-}
-
-function NavHero({ loading, n, week, best }: { loading: boolean; n: number; week: number; best: Ticket | null }) {
-  return (
-    <a href="#/statistici?rubrica=castigate" className="nv-hero nv-hero-win">
-      <span className="nv-hero-k"><Trophy className="h-4 w-4" />Bilete câștigate</span>
-      <span className="nv-hero-v num">{loading ? '…' : n}</span>
-      <span className="nv-hero-s">{loading ? '' : <>{week} în ultimele 7 zile{best ? <> · cel mai mare la cota <b className="num">{oddTxt(wonOdds(best))}</b> ({sectionTitle(best)})</> : null}</>}</span>
-      <span className="nv-hero-go">Vezi-le pe toate</span>
-    </a>
   );
 }
 
@@ -147,7 +138,7 @@ function SectionStats({ sec }: { sec: SectionDef }) {
   return (
     <div className="nv-page" style={acc(sec.tone)}>
       <PageTop back={BACK} mark={<SecMark id={sec.id} size="lg" />} title={sec.name} sub={sec.hint} help={HELP} />
-      <div className="nv-panel">
+      <div className="nv-panel nv-panel-acc">
         <Figures items={[
           { k: 'Câștigate', v: loading ? '…' : <>{t.won}<small>/{t.n}</small></>, tone: t.won ? 'win' : '' },
           { k: 'Rezultat', v: loading ? '…' : roiTxt(t.roi), tone: roiTone(t.roi) },

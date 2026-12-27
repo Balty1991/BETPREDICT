@@ -211,3 +211,113 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 :root:root .gen-bar { box-shadow: 0 -8px 24px -16px rgb(0 0 0 / 0.6); }
 .nv-page .text-\[9px\], .nv-page .text-\[9\.5px\], .nv-page .text-\[10px\], .nv-page .text-\[10\.5px\] { font-size: 11px; }
 .nv-page .text-\[11px\], .nv-page .text-\[11\.5px\] { font-size: 12px; }
+
+/* ── 14. Adâncime și culoare ─────────────────────────────────────────────
+   Cifre în Geist (fără zero tăiat), carduri cu lumină pe culoarea rubricii,
+   bilete cu cotor perforat, cardul principal ca un bilet adevărat. */
+:root:root { --font-num: var(--font-ui); }
+:root:root .num, :root:root .big-num { font-feature-settings: "tnum" 1, "zero" 0; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+:root.dark { --nv-surface: 234 30% 10.5%; --nv-line: 230 50% 88% / 0.09; --nv-top: 0 0% 100% / 0.07; }
+:root:not(.dark) { --nv-top: 0 0% 100% / 0; }
+:root:root .app-shell { background-image:
+  radial-gradient(75% 30% at 8% 0%, hsl(262 90% 58% / 0.30), transparent 72%),
+  radial-gradient(70% 28% at 100% 6%, hsl(205 95% 52% / 0.20), transparent 72%),
+  radial-gradient(90% 30% at 60% 104%, hsl(300 80% 50% / 0.12), transparent 70%) !important; }
+:root:not(.dark) .app-shell { background-image: radial-gradient(75% 30% at 8% 0%, hsl(262 90% 70% / 0.26), transparent 72%), radial-gradient(70% 28% at 100% 6%, hsl(200 95% 62% / 0.22), transparent 72%) !important; }
+:root:root .nv-top h1 { font-size: clamp(34px, 9.4vw, 42px) !important; font-weight: 720 !important; }
+:root:root .casa-top { border-bottom: 0; }
+
+.nv-list, .nv-panel, .nv-ticket, .nv-tile, .nv-pick button, .nv-search, .nv-more:not(.nv-list > *), .nv-toggle { box-shadow: inset 0 1px 0 hsl(var(--nv-top)), 0 14px 30px -22px rgb(0 0 0 / 0.8); }
+:root:not(.dark) :is(.nv-list, .nv-panel, .nv-ticket, .nv-tile, .nv-pick button, .nv-search) { box-shadow: 0 1px 2px rgb(40 30 90 / 0.05), 0 12px 28px -20px rgb(60 40 150 / 0.35); }
+
+/* semnele rubricilor: pline, luminoase */
+.nv-mark { color: hsl(234 45% 9%); background: linear-gradient(145deg, hsl(var(--acc)), hsl(var(--acc) / 0.72)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 8px 18px -8px hsl(var(--acc) / 0.75); }
+:root:not(.dark) .nv-mark { color: #fff; background: hsl(var(--acc)); }
+.nv-pick button[aria-pressed='true'] .nv-mark { color: hsl(234 45% 9%); }
+:root:not(.dark) .nv-pick button[aria-pressed='true'] .nv-mark { color: #fff; }
+
+/* dale colorate */
+.nv-tile, .nv-pick button { background: radial-gradient(120% 110% at 0% 0%, hsl(var(--acc) / 0.24), transparent 68%), hsl(var(--nv-surface)); border-color: hsl(var(--acc) / 0.2); border-radius: 20px; }
+:root:not(.dark) :is(.nv-tile, .nv-pick button) { background: radial-gradient(120% 110% at 0% 0%, hsl(var(--acc) / 0.13), transparent 70%), #fff; }
+.nv-pick button[aria-pressed='true'] { background: radial-gradient(130% 130% at 0% 0%, hsl(var(--acc) / 0.42), hsl(var(--acc) / 0.10) 75%), hsl(var(--nv-surface)); box-shadow: inset 0 0 0 1px hsl(var(--acc)), 0 14px 28px -16px hsl(var(--acc) / 0.8); }
+.nv-tile { transition: transform var(--dur-2) var(--ease-out); }
+.nv-tile:active, .nv-ticket:active { transform: scale(0.98); }
+.nv-pick .nv-pick-n { font-size: 20px; font-weight: 680; }
+.nv-panel-acc { background: radial-gradient(110% 130% at 0% 0%, hsl(var(--acc) / 0.28), transparent 65%), hsl(var(--nv-surface)); border-color: hsl(var(--acc) / 0.25); border-radius: 24px; padding: 20px 18px; }
+.nv-panel-acc .nv-figs dd { font-size: 24px; font-weight: 700; }
+.nv-panel-acc .nv-figs { grid-template-columns: 1.25fr 1fr 1fr 0.7fr !important; }
+.nv-pill { padding: 5px 10px; border-radius: 99px; font-size: 14px; background: hsl(var(--muted)); }
+.nv-pill.text-win { background: hsl(var(--win) / 0.15); }
+.nv-pill.text-loss { background: hsl(var(--loss) / 0.13); }
+
+/* comutatorul: pastilă clară, ca lumina colorată să rămână pe cardul principal */
+.nv-switch { border-radius: 99px; }
+.nv-switch button { border-radius: 99px; }
+.nv-switch button[aria-pressed='true'], .nv-switch button[aria-pressed='true'] span { color: hsl(var(--background)); }
+.nv-switch button[aria-pressed='true'] { background: hsl(var(--foreground)); box-shadow: 0 6px 16px -8px rgb(0 0 0 / 0.6); }
+.nv-switch button[aria-pressed='true'] .nv-n { color: hsl(var(--background) / 0.7); }
+.nv-soft button[aria-pressed='true'], .nv-soft button[aria-pressed='true'] span { color: hsl(var(--foreground)) !important; }
+.nv-soft button[aria-pressed='true'] { background: hsl(var(--primary) / 0.2); box-shadow: none; }
+
+/* biletul: corp + cotor cu perforație */
+.nv-ticket { position: relative; padding: 0 0 0 16px; border-radius: 20px; overflow: hidden; }
+.nv-ticket > span:first-child { align-items: stretch; min-height: 74px; }
+.nv-ticket > span:first-child > * { align-self: center; }
+.nv-ticket > span:first-child > .nv-stub { position: relative; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; width: 92px; background: linear-gradient(160deg, hsl(var(--acc) / 0.26), hsl(var(--acc) / 0.10)); border-left: 2px dashed hsl(var(--background)); }
+.nv-stub::before, .nv-stub::after { content: ''; position: absolute; left: -8px; width: 14px; height: 14px; border-radius: 99px; background: hsl(var(--background)); }
+.nv-stub::before { top: -8px; } .nv-stub::after { bottom: -8px; }
+.nv-stub small { margin-top: 2px; font-size: 11.5px; color: hsl(var(--muted-foreground)); }
+.nv-ticket-o { font-size: 21px; font-weight: 700; }
+.nv-ticket.is-won { --acc: var(--win) !important; border-color: hsl(var(--win) / 0.32); }
+.nv-ticket.is-won .nv-stub { --acc: var(--win); }
+.nv-ticket.is-lost .nv-stub { background: hsl(var(--muted) / 0.7); }
+.nv-ticket-bar { margin: 0; padding: 8px 16px 12px 0; border-top: 1px solid hsl(var(--nv-line)); }
+.nv-ticket-t { font-size: 16px; font-weight: 660; }
+
+/* cardul principal */
+.nv-hero { padding: 22px 20px 18px; border-radius: 28px; background:
+  radial-gradient(70% 90% at 100% 0%, hsl(190 95% 55% / 0.75), transparent 62%), radial-gradient(80% 90% at 0% 100%, hsl(312 85% 52% / 0.55), transparent 62%), linear-gradient(135deg, hsl(262 78% 45%), hsl(232 80% 42%));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.32), 0 30px 50px -28px hsl(256 90% 50% / 0.95); }
+.nv-hero-win { background: radial-gradient(70% 90% at 100% 0%, hsl(170 80% 38% / 0.75), transparent 62%), radial-gradient(80% 90% at 0% 100%, hsl(200 90% 32% / 0.7), transparent 62%), linear-gradient(135deg, hsl(158 85% 20%), hsl(180 80% 20%)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 30px 50px -28px hsl(164 90% 32% / 0.9); }
+.nv-hero > * { position: relative; }
+.nv-hero > .nv-pitch { position: absolute; inset: 0; width: 100%; height: 100%; color: #fff; opacity: 0.13; z-index: -1; }
+.nv-hero-v { display: block; margin-top: 6px; font-size: 68px; font-weight: 740; letter-spacing: -0.055em !important; }
+.nv-hero-s { display: block; font-size: 15px; }
+.nv-hero-go { flex: none; justify-content: center; width: 48px; height: 48px; margin: 0; padding: 0; }
+.nv-hero-m { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 650; }
+.nv-hero-l { display: block; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; color: rgb(255 255 255 / 0.9); }
+.nv-tear { align-self: stretch; height: 0; margin: 18px -20px 16px; border-top: 2px dashed rgb(255 255 255 / 0.35); }
+.nv-tear::before, .nv-tear::after { content: ''; position: absolute; top: -12px; width: 22px; height: 22px; border-radius: 99px; background: hsl(var(--background)); }
+.nv-tear::before { left: -11px; } .nv-tear::after { right: -11px; }
+.nv-ring { position: relative; flex: none; width: 82px; height: 82px; }
+.nv-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); fill: rgb(10 8 50 / 0.28); stroke: rgb(255 255 255 / 0.22); stroke-width: 6; }
+.nv-ring .v { fill: none; stroke: #fff; stroke-linecap: round; }
+.nv-ring > span { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.nv-ring b { font-size: 19px; font-weight: 720; } .nv-ring small { font-size: 11.5px; }
+.nv-axis { display: flex; width: 100%; margin-top: 20px; }
+.nv-axis > span { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.nv-axis > span + span::before { content: ''; position: absolute; top: 7px; right: 50%; width: 100%; height: 2px; background: rgb(255 255 255 / 0.35); }
+.nv-axis i { position: relative; z-index: 1; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 99px; border: 3px solid #fff; background: hsl(250 75% 42%); }
+.nv-axis .w i { background: #fff; color: hsl(158 85% 28%); } .nv-axis .w svg { width: 12px; height: 12px; stroke-width: 4; } .nv-axis .l i { background: hsl(350 90% 62%); }
+.nv-axis small { min-height: 15px; font-size: 12px; font-weight: 550; }
+.nv-bars { display: flex; align-items: flex-end; gap: 5px; height: 78px; flex: 1; max-width: 190px; }
+.nv-bars i { flex: 1; border-radius: 5px; background: rgb(255 255 255 / 0.28); } .nv-bars i.on { background: linear-gradient(180deg, #fff, hsl(160 80% 76%)); }
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes nv-rise { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes nv-grow { from { transform: scaleY(0); } }
+  @keyframes nv-draw { from { stroke-dasharray: 0 400; } }
+  .nv-page > * { animation: nv-rise 420ms var(--ease-out) backwards; }
+  .nv-page > :nth-child(2) { animation-delay: 40ms; } .nv-page > :nth-child(3) { animation-delay: 80ms; } .nv-page > :nth-child(n+4) { animation-delay: 120ms; }
+  .nv-bars i { transform-origin: bottom; animation: nv-grow 600ms var(--ease-out) backwards 150ms; }
+  .nv-ring .v { animation: nv-draw 900ms var(--ease-out) backwards 150ms; }
+}
+@media (max-width: 370px) { .nv-hero-v { font-size: 56px; } .nv-ring { width: 72px; height: 72px; } .nv-panel-acc .nv-figs dd { font-size: 20px; } }
+:root:root .casa-top { background: transparent !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.nv-sticky { background: none; pointer-events: none; } .nv-sticky > * { pointer-events: auto; }
+.nv-sticky .nv-switch { background: hsl(var(--elevated)); box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.7); }
+:root:root .filter-bar { background: linear-gradient(hsl(var(--background) / 0.9) 70%, transparent); }
+:root:root .filter-bar { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root:root .filter-bar button:not([aria-pressed='true']), :root:root .filter-bar label { background: hsl(var(--elevated)); }
+.nv-pyr { --acc: var(--sec-piramida); background: radial-gradient(110% 90% at 0% 0%, hsl(var(--acc) / 0.26), transparent 65%), hsl(var(--nv-surface)); border-color: hsl(var(--acc) / 0.25); border-radius: 24px; }
+.nv-pyr-odd { font-size: 34px; font-weight: 720; }

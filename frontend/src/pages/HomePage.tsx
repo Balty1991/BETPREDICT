@@ -1,16 +1,17 @@
 import { Link } from 'react-router';
-import { AlertTriangle, ArrowRight, Calculator, LineChart, Search, Trophy } from 'lucide-react';
+import { AlertTriangle, Calculator, LineChart, Search, Trophy } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTodayBoard, useMeta, useNow } from '@/lib/hooks';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadPyramidSafe, loadTicketsHistoryLite } from '@/lib/data';
-import { addDays, longDay, odds as fo, pct, roTime, todayRo } from '@/lib/format';
+import { addDays, longDay, odds as fo, roTime, todayRo } from '@/lib/format';
 import { TicketRow } from '@/components/TicketCard';
 import { AnalystBrief } from '@/components/AnalystBrief';
 import { Skeleton } from '@/components/kit';
 import { afterReset, byOdds, finished, firstKick, rowTitle } from '@/components/tickets/shared';
 import { useHomeOrder, HomeOrderButton, type HomeSection } from '@/components/HomeOrder';
 import { Head, More, NavRow, SecMark, acc } from '@/components/nova/ui';
+import { TicketHero } from '@/components/nova/Hero';
 import { openSearch } from '@/components/nova/SearchSheet';
 import type { Ticket } from '@/lib/types';
 
@@ -97,14 +98,7 @@ export default function HomePage() {
       <button type="button" className="nv-search nv-search-btn" onClick={openSearch}><Search className="h-5 w-5 text-muted-foreground" aria-hidden /><span>Caută o echipă sau o rubrică</span></button>
 
       {loading ? <Skeleton className="h-52 w-full rounded-3xl" /> : main ? (
-        <Link to={`/bilete?fila=robot&bilet=${main.id}`} className="nv-hero">
-          <span className="nv-hero-k">Biletul zilei</span>
-          <span className="nv-hero-v num">{fo(main.total_odds)}</span>
-          <span className="nv-hero-s">
-            {main.legs.length} meciuri · șansă {pct(main.p_ticket, 1)} · {Number.isFinite(kick) && kick > now ? `începe la ${roTime(new Date(kick).toISOString())}` : finished(main) ? (main.status === 'won' ? 'câștigat' : 'terminat') : 'în joc'}
-          </span>
-          <span className="nv-hero-go">Vezi biletul<ArrowRight className="h-4 w-4" /></span>
-        </Link>
+        <TicketHero t={main} state={Number.isFinite(kick) && kick > now ? `începe la ${roTime(new Date(kick).toISOString())}` : finished(main) ? (main.status === 'won' ? 'câștigat' : 'terminat') : 'în joc'} />
       ) : (
         <div className="nv-hero"><span className="nv-hero-k">Biletul zilei</span><span className="nv-hero-s">Azi nu sunt destule meciuri potrivite pentru un bilet de ~10. Vezi celelalte rubrici mai jos.</span></div>
       )}
@@ -114,8 +108,8 @@ export default function HomePage() {
         <Tile to="/bilete?fila=cornere" tone="sec-cornere" mark={<SecMark id="cornere" size="sm" />} name="Cornere" value={loading ? '…' : cornere ? `${cornere} bilete` : 'vezi rubrica'} />
         <Tile to="/bilete?fila=claude" tone="sec-claude" mark={<SecMark id="claude" size="sm" />} name="Claude" value={count(claude)} />
         <Tile to="/bilete?fila=muse" tone="sec-muse" mark={<SecMark id="muse" size="sm" />} name="Muse" value={count(muse)} />
-        <Tile to="/statistici?rubrica=castigate" mark={<span className="nv-ico nv-ico-sm nv-ico-win"><Trophy /></span>} name="Câștigate" value={history.loading ? '…' : `${won} în 7 zile`} />
-        <Tile to="/generator" mark={<span className="nv-ico nv-ico-sm"><Calculator /></span>} name="Generator" value="bilet propriu" />
+        <Tile to="/statistici?rubrica=castigate" mark={<span className="nv-mark nv-mark-sm"><Trophy /></span>} tone="win" name="Câștigate" value={history.loading ? '…' : `${won} în 7 zile`} />
+        <Tile to="/generator" tone="sec-extra" mark={<span className="nv-mark nv-mark-sm"><Calculator /></span>} name="Generator" value="bilet propriu" />
       </nav>
 
       {order.map((k) => blocks[k])}
