@@ -378,7 +378,8 @@ function legState(l: Ticket['legs'][number], now: number): LegState {
   if (r === 'won' || r === 'half_won') return 'won';
   if (r === 'lost' || r === 'half_lost') return 'lost';
   if (r === 'void') return 'void';
-  return l.kickoff_utc && Date.parse(l.kickoff_utc) <= now ? 'live' : 'open';
+  const ko = l.kickoff_utc ? Date.parse(l.kickoff_utc) : NaN;
+  return ko <= now && ko > now - 72 * 3600_000 ? 'live' : 'open'; // după 3 zile fără rezultat nu se mai joacă
 }
 
 const GEN_FMT = new Intl.DateTimeFormat('ro-RO', { timeZone: 'Europe/Bucharest', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -412,6 +413,7 @@ function statusLabel(t: Ticket, live: number, now = Date.now()): { text: string;
   if (t.status === 'won') return { text: 'Câștigat', tone: PILL.win };
   if (t.status === 'lost' || t.legs.some((l) => l.result === 'lost')) return { text: 'Pierdut', tone: PILL.loss };
   if (t.status === 'void') return { text: 'Anulat', tone: PILL.warn };
+  if (t.legs.length && t.legs.every((l) => l.result || (!!l.kickoff_utc && Date.parse(l.kickoff_utc) < now - 72 * 3600_000))) return { text: 'Fără rezultat', tone: PILL.pending };
   if (live || t.legs.some((l) => l.kickoff_utc && Date.parse(l.kickoff_utc) <= now)) return { text: 'În joc', tone: 'bg-primary/15 text-primary' };
   return { text: 'Neînceput', tone: PILL.pending };
 }

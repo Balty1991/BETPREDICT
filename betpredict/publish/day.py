@@ -239,8 +239,12 @@ def write_day(conn: sqlite3.Connection, day: date, out_root: Path) -> Path:
     return path
 
 
-def write_recent_scores(conn: sqlite3.Connection, out_root: Path, today: date, days: int = 21) -> Path:
-    """Scoruri pentru biletele salvate după ce fișierul zilei a ieșit din index (ține doar câteva zile)."""
+def write_recent_scores(conn: sqlite3.Connection, out_root: Path, today: date, days: int = 60) -> Path:
+    """Scoruri pentru biletele salvate după ce fișierul zilei a ieșit din index (ține doar câteva zile).
+
+    60 de zile: cu 21, biletele nedeschise la timp pe telefon rămâneau „în joc” pentru totdeauna (27.12.2026, bilete din 21.11).
+    Meciurile amânate sau anulate vin fără scor, doar cu starea: aplicația le trece la cota 1.00 după regula Superbet (48 h).
+    """
     lo = (today - timedelta(days=days)).isoformat()
     hi = (today + timedelta(days=1)).isoformat()
     rows = conn.execute(
@@ -258,6 +262,9 @@ def write_recent_scores(conn: sqlite3.Connection, out_root: Path, today: date, d
         if r["corners_home"] is not None and r["corners_away"] is not None:
             item["corners"] = [r["corners_home"], r["corners_away"]]
         matches.append(item)
+    matches += [{"id": r[0], "status": r[1]} for r in conn.execute(
+        """SELECT id, lower(status) FROM match WHERE kickoff_utc >= ? AND kickoff_utc < ? AND ft_home IS NULL
+           AND lower(status) IN ('postponed', 'canceled', 'cancelled', 'abandoned')""", (lo, hi))]
     return write_json(Path(out_root) / "api" / "scores.json", {"days": days, "matches": matches})
 
 

@@ -55,3 +55,22 @@ def test_won_multiplier_uses_the_odds_actually_paid():
     assert settled_odds(c, 3) == 2.0
     assert won_multiplier(c, 3, 10.0, json.dumps({"superbonus": 10})) == 2.1  # cornerele țin bonusul în procente
     assert won_multiplier(c, 1, 10.0, None) == 10.0
+
+
+def test_recent_scores_keep_two_months_and_postponed(tmp_path):
+    """Biletele din 21.11 rămâneau „în joc”: fișierul ținea 21 de zile și fără meciurile amânate."""
+    import json
+    import sqlite3
+    from datetime import date
+
+    from betpredict.publish.day import write_recent_scores
+    from betpredict.store import db as DB
+
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    DB.init_db(c)
+    c.executemany("INSERT INTO match (id, kickoff_utc, home_name, away_name, status, ft_home, ft_away) VALUES (?,?,'A','B',?,?,?)", [
+        (1, "2026-11-21T15:00:00Z", "finished", 2, 1), (2, "2026-11-21T15:00:00Z", "postponed", None, None),
+        (3, "2026-12-27T15:00:00Z", "notstarted", None, None), (4, "2026-10-01T15:00:00Z", "finished", 0, 0)])
+    d = json.loads(write_recent_scores(c, tmp_path, date(2026, 12, 27)).read_text(encoding="utf-8"))
+    assert {m["id"]: (m["status"], m.get("ft")) for m in d["matches"]} == {1: ("finished", [2, 1]), 2: ("postponed", None)}

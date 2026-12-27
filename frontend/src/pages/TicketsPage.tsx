@@ -1,14 +1,15 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Ticket as TicketIcon, Rocket, Target, Flag, Dices, Trophy } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadTicketsHistory, loadTicketsHistoryLite } from '@/lib/data';
-import { usePersistMySettlement, useSettledTickets, useTodayBoard } from '@/lib/hooks';
+import { useNow, usePersistMySettlement, useSettledTickets, useTodayBoard } from '@/lib/hooks';
 import { useStore } from '@/lib/store';
 import { pickBoard } from '@/lib/board';
 import { todayRo } from '@/lib/format';
 import { BudgetLine } from '@/components/BudgetBar';
-import { NavRow, PageTop, SecMark, Switcher, acc } from '@/components/nova/ui';
+import { TicketRow } from '@/components/TicketCard';
+import { Head, More, NavRow, PageTop, SecMark, Switcher, acc } from '@/components/nova/ui';
 import { sectionOf, type SectionId } from '@/lib/sections';
 import { Empty } from '@/components/kit';
 import { HistoryTab } from '@/components/tickets/HistoryTab';
@@ -19,7 +20,7 @@ import { TopTab } from '@/components/tickets/TopTab';
 import { ExtraSet } from '@/components/tickets/ExtraSet';
 import { Group, Heroes, Ladder, Rows } from '@/components/tickets/parts';
 import {
-  afterReset, bigLbl, byKick, byNewest, byOdds, cornerDay, dayOf, finished, isCorner, isLong, isMid, isShort, mine, rowTitle, sumAgg,
+  afterReset, bigLbl, byKick, byNewest, byOdds, cornerDay, dayOf, finished, isCorner, isLong, isMid, isShort, mine, noResult, rowTitle, sumAgg,
   type CornerDoc, type TrackDoc,
 } from '@/components/tickets/shared';
 import type { Ticket } from '@/lib/types';
@@ -34,6 +35,7 @@ export default function TicketsPage() {
   const today = todayRo();
   const { full, map, loading } = useTodayBoard(today);
   const [params, setParams] = useSearchParams();
+  const [doneN, setDoneN] = useState(10);
   const tabParam = params.get('fila') as Tab | null;
   const focus = params.get('bilet') ?? '';
   // Istoricul ușor vine primul (paginile nu mai plătesc parsarea celor ~6 MB); cel complet, cu selecțiile biletelor
@@ -78,7 +80,12 @@ export default function TicketsPage() {
   const testTix = active.filter((t) => t.test && (isLong(t) || isCorner(t)));
   const testDone = (history.data ?? []).filter((t) => t.test && finished(t) && afterReset(t)).sort(byNewest);
   // Ale mele
-  const myActive = active.filter((t) => t.kind !== 'acca_super' && !isCorner(t) && mine(t)).sort(byKick);
+  const now = useNow();
+  const myLeft = active.filter((t) => t.kind !== 'acca_super' && !isCorner(t) && mine(t)).sort(byKick);
+  const myActive = myLeft.filter((t) => !noResult(t, now));
+  const myLost = myLeft.filter((t) => noResult(t, now));
+  const myDone = all.filter((t) => mine(t) && finished(t)).sort(byNewest);
+  const myWon = myDone.filter((t) => t.status === 'won').length;
   // Istoric: toate biletele încheiate (Variante în plus / Test doar dacă sunt pornite)
   const done = all.filter((t) => finished(t) && !shownTop.has(String(t.id)) && (!t.extra || showExtra) && (!t.test || showTest)).sort(byNewest);
 
@@ -212,6 +219,19 @@ export default function TicketsPage() {
           <Group icon={<TicketIcon className="h-5 w-5" />} tone="sec-mele" title="Ale mele" count={myActive.length} sub="Biletele marcate „Îl joc” și cele făcute în Generator. Cele terminate sunt în Statistici și la „Terminate”.">
             <Rows list={myActive} busy={busy} empty={<>Niciun bilet al tău în joc. Apasă „Îl joc” pe orice bilet sau fă unul în <Link to="/generator" className="font-semibold text-primary">Generator</Link>.</>} />
           </Group>
+          {myDone.length > 0 && (
+            <div>
+              <Head title="Terminate" n={myDone.length} />
+              <p className="nv-sum mb-2"><b className="num text-win">{myWon}</b> {myWon === 1 ? 'câștigat' : 'câștigate'} · le ai și la „Terminate”, pe zile</p>
+              <div className="space-y-2">{myDone.slice(0, doneN).map((t) => <TicketRow key={String(t.id)} t={t} title={rowTitle(t)} />)}</div>
+              {myDone.length > doneN && <button type="button" className="btn btn-outline mt-2 w-full" onClick={() => setDoneN(doneN + 15)}>Mai multe ({myDone.length - doneN})</button>}
+            </div>
+          )}
+          {myLost.length > 0 && (
+            <More title={`Fără rezultat (${myLost.length})`} hint="Lipsește rezultatul unui meci sau numărul de cornere">
+              <div className="space-y-2">{myLost.map((t) => <TicketRow key={String(t.id)} t={t} title={rowTitle(t)} />)}</div>
+            </More>
+          )}
           <StatsLink id="mele" />
         </div>
       )}
