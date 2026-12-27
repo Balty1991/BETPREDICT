@@ -74,3 +74,19 @@ def test_published_picks_are_well_formed():
             ids = [x["match_id"] for x in t["legs"]]
             assert len(ids) == len(set(ids)), f"{day} {t['variant']}: meci repetat"
             assert all(x["reason"] and 1.6 <= x["odds"] <= 2.45 for x in t["legs"])
+
+
+def test_every_ticket_run_mode_inserts_analyst_tickets(monkeypatch, tmp_path):
+    """27.12: rulările refresh/daily săreau pasul, deci biletele apăreau abia la prima rulare closing/boost."""
+    from betpredict.builder import muse_tickets as M
+    from betpredict.pipeline import run as R
+
+    monkeypatch.setattr(R, "bootstrap", lambda conn: {})  # fără descărcarea istoricului
+    calls = []
+    monkeypatch.setattr(C, "build", lambda *a: calls.append("claude") or {"tickets": 0})
+    monkeypatch.setattr(M, "build", lambda *a: calls.append("muse") or {"tickets": 0})
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    DB.init_db(c)
+    R.run_pipeline(c, "offline", tmp_path, None)  # același traseu ca refresh/daily, fără rețea
+    assert sorted(calls) == ["claude", "muse"]

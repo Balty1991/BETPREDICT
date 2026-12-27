@@ -337,10 +337,15 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
 
     def refill_tickets() -> None:
         """Bilete mari pierdute/terminate → altele pe aceeași țintă, la fiecare rulare (nu doar la cele de 6 ore)."""
-        for name, mod in (("super_refill", "betpredict.builder.super_tickets"), ("corners_refill", "betpredict.builder.corner_tickets"),
-                          # biletele Muse: pas propriu (înainte rulau doar când Robotul mai avea bilete de făcut)
-                          ("muse_tickets", "betpredict.builder.muse_tickets"),
-                          ("claude_tickets", "betpredict.builder.claude_tickets")):
+        run_builders(("super_refill", "betpredict.builder.super_tickets"), ("corners_refill", "betpredict.builder.corner_tickets"))
+        analyst_tickets()
+
+    def analyst_tickets() -> None:
+        """Biletele Muse și Claude (alese în afara Robotului): la fiecare tip de rulare, ca să apară la prima după publicarea lor."""
+        run_builders(("muse_tickets", "betpredict.builder.muse_tickets"), ("claude_tickets", "betpredict.builder.claude_tickets"))
+
+    def run_builders(*steps: tuple) -> None:
+        for name, mod in steps:
             try:
                 import importlib
 
@@ -503,6 +508,7 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
         # doar le generează dacă lipsesc. „AZI NU” se reevaluează cât timp mai sunt meciuri.
         report["steps"]["tickets"] = build_horizon(conn, today, days_ahead, now, rebuild_today=rebuild_tickets,
                                                    refresh_future=mode == "daily" or rebuild_tickets)
+        analyst_tickets()
         tick("tickets")
         # 08.11.2026: piramidele, loteria, Calea 100+, mono, test, tiparul 80% și segmentele
         # nu se mai generează. Pe jurnal au pierdut, iar plafonul nou e 10–15 acumulatori scurți.
