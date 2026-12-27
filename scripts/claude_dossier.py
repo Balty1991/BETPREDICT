@@ -3,6 +3,13 @@
 Nu alege nimic. Rândul „→” arată 1X2 și totalurile; rândurile „*” arată cele mai bine plătite selecții din toată oferta de goluri
 Superbet, cel mult una pe familie de piață (``claude_markets``); „+” arată cotele mărite peste prețul corect.
 
+Ce s-a verificat (27.12.2026), ca să nu se aleagă după impresii:
+  * forma NU e un motiv: pe 40.017 echipe la cote 1,50–2,60 (22 de ligi, 2020–2026) cele în formă peste așteptări au întors 0,981 din
+    prețul corect, cele sub așteptări 1,021; la fel în 6 din 7 sezoane. Întâlnirile directe și odihna: niciun efect.
+  * „Sub” a mers mai bine decât „Peste” din 13.11, dar pe 49.663 de meciuri diferența e zero: noroc, nu regulă;
+  * cota Superbet crescută cu peste 1,5% în 24 h e capcană („⚠”): valoarea la închidere 0,947 față de 0,959;
+  * la aceeași cotă de bilet, mai puține selecții la 1,9–2,5 dau șansă cu ~10–20% mai mare decât multe la 1,6.
+
     python scripts/claude_dossier.py --db data.db --hours 48
 """
 from __future__ import annotations
@@ -42,6 +49,19 @@ def recent(conn: sqlite3.Connection, team: int, before: str, home: bool) -> str:
     seq = "".join("W" if x > y else "D" if x == y else "L" for _, x, y in g)
     return (f"12m {seq}(cel mai nou primul) g{sum(x for _, x, _ in g)}:{sum(y for *_, y in g)} O2.5 {sum(x + y > 2 for _, x, y in g)}/{len(g)} "
             f"O3.5 {sum(x + y > 3 for _, x, y in g)}/{len(g)} | {'acasă' if home else 'depl.'}: " + " ".join(f"{x}-{y}" for v, x, y in g if v == home))
+
+
+def risen(conn: sqlite3.Connection, mid: int, now: datetime) -> str:
+    """Selecțiile a căror cotă Superbet a crescut cu peste 1,5% în ultimele 24 h: piața merge împotriva lor."""
+    last, old, day = {}, {}, canon_utc((now - timedelta(hours=24)).isoformat())
+    for mk, ln, oc, x, at in conn.execute("""SELECT market, line, UPPER(outcome), decimal, observed_at FROM odds_snapshot WHERE match_id=? AND source='superbet'
+                                             AND period='FT' ORDER BY observed_at""", (mid,)):
+        k = (mk, float(ln or 0), oc)
+        last[k] = x
+        if at <= day:
+            old[k] = x
+    return ", ".join(f"{mk}{f' {ln:g}' if ln else ''} {oc} {old[k]:.2f}→{x:.2f}" for k, x in last.items() for mk, ln, oc in [k]
+                     if k in old and x > old[k] * 1.015 and 1.5 <= x <= 2.6)
 
 
 def moves(conn: sqlite3.Connection, mid: int) -> str:
@@ -85,6 +105,9 @@ def main() -> None:
         print("  G", recent(conn, m["home_id"], m["kickoff_utc"], True))
         print("  O", recent(conn, m["away_id"], m["kickoff_utc"], False))
         print("  Pinnacle:", moves(conn, m["id"]))
+        up = risen(conn, m["id"], now)
+        if up:
+            print("  ⚠ cotă Superbet în creștere:", up)
         h = ctx.get("h2h") or {}
         if h.get("total"):
             print(f"  H2H {h['total']}: {h.get('home_wins')}-{h.get('draws')}-{h.get('away_wins')} avg {h.get('avg_goals')} | "

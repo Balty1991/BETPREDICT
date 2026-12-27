@@ -132,3 +132,20 @@ def test_general_market_leg_with_refund(monkeypatch, tmp_path):
     assert tuple(c.execute("SELECT market, selection FROM ticket_leg").fetchone()) == ("sb|0", key)
     leg = C.claude_doc(c, DAY)["today"][0]["legs"][0]
     assert leg["label"] == "Alpha, la egal se rambursează" and leg["sb_pick"]["outcome"] == "Alpha"
+
+
+def test_day_overlap_is_limited_across_series():
+    """27.12: Arezzo - Vicenza era pe 4 din 8 bilete, fiindcă limita se verifica pe fiecare serie în parte."""
+    import importlib.util
+    from pathlib import Path
+
+    import pytest
+
+    spec = importlib.util.spec_from_file_location("wp", Path(__file__).resolve().parents[2] / "scripts" / "claude_write_picks.py")
+    wp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(wp)
+    wp.check_overlap([("e10", [1, 2]), ("e100", [3, 4]), ("e500", [3, 5])])
+    with pytest.raises(AssertionError, match="maximum 2"):
+        wp.check_overlap([("e100", [3]), ("e500", [3]), ("c100", [3])])
+    with pytest.raises(AssertionError, match="~10"):
+        wp.check_overlap([("e10", [1]), ("e100", [1])])

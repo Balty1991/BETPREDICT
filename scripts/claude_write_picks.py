@@ -4,6 +4,8 @@ Intrare: {"day": "AAAA-LL-ZZ", "note": "...", "reasons": {"<match_id>|SB:<piaț�
           "tickets": [{"variant": "c10", "why": "...", "legs": ["<cheie>", ...]}]}
 Cheile „SB:” sunt cele din dosar (rândurile „*”, orice piață de goluri); merge și forma veche „<match_id>|<piață>|<linie>|<selecție>”.
 Biletele zilei deja scrise la alte variante rămân. Refuză selecțiile fără preț corect, din afara regulilor de structură sau folosite de mai mult de 2 ori.
+Un meci apare pe cel mult 2 bilete ale zilei, socotind și variantele scrise mai devreme, iar meciurile de pe biletul ~10 nu se repetă:
+pe 27.12.2026 un singur egal (Arezzo - Vicenza) era pe 4 din 8 bilete.
 """
 from __future__ import annotations
 
@@ -21,10 +23,24 @@ from betpredict.builder.claude_tickets import PICKS_PATH, TARGETS, _load_picks, 
 from betpredict.timeutil import canon_utc  # noqa: E402
 
 
+def check_overlap(tickets: list) -> None:
+    """``tickets`` = (variantă, meciuri). Ridică eroare dacă un meci strică prea multe bilete ale zilei."""
+    uses = collections.Counter(m for _, ids in tickets for m in ids)
+    small = {m for v, ids in tickets if v.lstrip("ec") == "10" for m in ids}
+    for m, n in uses.items():
+        assert n <= 2, f"{m}: meciul e pe {n} bilete ale zilei (maximum 2)"
+        assert n == 1 or m not in small, f"{m}: e pe biletul ~10, nu se repetă pe altul"
+
+
 def main(db: str, src: str) -> None:
     conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     spec = json.loads(Path(src).read_text(encoding="utf-8"))
-    now, uses, out = datetime.now(timezone.utc), collections.Counter(), []
+    doc = _load_picks() or {"schema": "betpredict.claude_picks.v1", "days": {}}
+    new = {t["variant"] for t in spec["tickets"]}
+    kept = [t for t in (doc["days"].get(spec["day"]) or {}).get("tickets") or [] if t["variant"] not in new]
+    check_overlap([(t["variant"], [int(k.split("|", 1)[0]) for k in t["legs"]]) for t in spec["tickets"]]
+                  + [(t["variant"], [x["match_id"] for x in t["legs"]]) for t in kept])
+    now, out = datetime.now(timezone.utc), []
     for t in spec["tickets"]:
         legs = []
         for key in t["legs"]:
@@ -40,8 +56,6 @@ def main(db: str, src: str) -> None:
                 lim = (1.60, 2.45, 0.92, 0.985)
             assert m and b, f"{key}: fără meci, ofertă sau preț corect"
             assert lim[0] <= b["odds"] <= lim[1] and lim[2] <= b["q"] < lim[3], f"{key}: în afara regulilor {b}"
-            uses[mid] += 1
-            assert uses[mid] <= 2, f"{key}: meciul e pe mai mult de 2 bilete"
             legs.append({"match_id": int(mid), "home": m[0], "away": m[1], "date": m[2][:10], "market": mk, "line": float(ln),
                          "selection": sel, "odds": b["odds"], "p": b["p"], **({"refund": b["refund"]} if b.get("refund", 0) > 0.0005 else {}), "reason": spec["reasons"][key]})
         assert len({x["match_id"] for x in legs}) == len(legs), "două selecții din același meci"
@@ -50,9 +64,6 @@ def main(db: str, src: str) -> None:
         assert t["variant"] in dict(TARGETS)
         print(f"{t['variant']}: {len(legs)} selecții, cotă {total:.2f}, 1 la {1 / p:.0f}")
         out.append({"variant": t["variant"], "why": t["why"], "legs": legs})
-    doc = _load_picks() or {"schema": "betpredict.claude_picks.v1", "days": {}}
-    new = {t["variant"] for t in out}
-    kept = [t for t in (doc["days"].get(spec["day"]) or {}).get("tickets") or [] if t["variant"] not in new]
     doc["days"][spec["day"]] = {"note": spec["note"], "tickets": out + kept}
     PICKS_PATH.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
