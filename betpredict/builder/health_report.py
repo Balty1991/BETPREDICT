@@ -121,16 +121,15 @@ def market_roi(conn: sqlite3.Connection, now: datetime, days: int = DAYS) -> Lis
 
 def _ticket_series(conn: sqlite3.Connection, kind: str, since: str) -> List[Tuple[str, str, float, int, float]]:
     """(variant, day, plată la 1 leu cu bonus, câștigat?, șansa promisă) pe biletele terminate, în ordine cronologică."""
+    from betpredict.settle import won_multiplier
+
     out = []
-    for v, st, odds, notes, day, extra, pt in conn.execute(
-            "SELECT variant, status, total_odds, notes, COALESCE(settled_at, created_at), notes LIKE '%\"extra\": true%', p_ticket FROM ticket "
-            "WHERE kind=? AND status IN ('won','lost') AND created_at>=? ORDER BY COALESCE(settled_at, created_at)", (kind, since)):
+    for tid, v, st, odds, notes, day, extra, pt in conn.execute(
+            "SELECT id, variant, status, total_odds, notes, COALESCE(settled_at, created_at), notes LIKE '%\"extra\": true%', p_ticket FROM ticket "
+            "WHERE kind=? AND status IN ('won','lost') AND created_at>=? ORDER BY COALESCE(settled_at, created_at)", (kind, since)).fetchall():
         if extra:
             continue
-        try:
-            pay = float(json.loads(notes or "{}").get("payout_bonus") or odds or 0)
-        except ValueError:
-            pay = float(odds or 0)
+        pay = won_multiplier(conn, tid, odds, notes)
         out.append((str(v), str(day)[:10], pay, 1 if st == "won" else 0, float(pt or 0)))
     return out
 

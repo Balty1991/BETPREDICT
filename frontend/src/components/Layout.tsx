@@ -1,5 +1,5 @@
 import { NavLink, Outlet, Link, useLocation } from 'react-router';
-import { RotateCw, Settings, Moon, Sun, Home, List, Ticket, Layers, CalendarDays, BarChart3, Bot, LayoutGrid, ChevronRight } from 'lucide-react';
+import { RotateCw, Settings, Moon, Sun, Home, List, Ticket, Layers, CalendarDays, BarChart3, Calculator, Menu, Search, Trophy, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
@@ -14,6 +14,8 @@ import { toast } from 'sonner';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Suspense } from 'react';
 import { Loading, Sheet } from './kit';
+import { NavRow } from './nova/ui';
+import { SearchSheet } from './nova/SearchSheet';
 
 /** Navigarea principală: doar produsele de bază. */
 const NAV = [
@@ -24,37 +26,37 @@ const NAV = [
   { to: '/statistici', label: 'Statistici', icon: BarChart3 },
 ];
 
-/** Instrumentele secundare, în meniul „Mai mult”. */
-const MORE = [
-  { to: '/generator', label: 'Generator', hint: 'Bilet construit după regulile tale', icon: Bot },
-  { to: '/istoric', label: 'Istoric', hint: 'Zilele trecute, pe rezultate', icon: CalendarDays },
-  { to: '/setari', label: 'Setări', hint: 'Bancă, buget, notificări, temă', icon: Settings },
+/** Meniul din colț: tot ce nu e în bara de jos, pe grupe. */
+const MENU = [
+  { title: 'Unelte', items: [
+    { to: '/generator', label: 'Generator', hint: 'Fă-ți propriul bilet', icon: Calculator },
+    { to: '/statistici?rubrica=castigate', label: 'Bilete câștigate', hint: 'Toate, cu selecțiile lor', icon: Trophy },
+    { to: '/istoric', label: 'Predicții pe zile', hint: 'Câte selecții au intrat', icon: CalendarDays },
+  ] },
+  { title: 'Aplicația', items: [
+    { to: '/setari?grup=buget', label: 'Buget și mize', hint: 'Plafonul pe zi și pe săptămână', icon: Wallet },
+    { to: '/setari', label: 'Setări', hint: 'Notificări, sincronizare, copie', icon: Settings },
+  ] },
 ];
-const ORDER = [...NAV.map((n) => n.to), ...MORE.map((n) => n.to)];
-const isMore = (p: string) => MORE.some((m) => p.startsWith(m.to));
+const ORDER = [...NAV.map((n) => n.to), '/generator', '/istoric', '/setari'];
 
-function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+function MenuSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const theme = useStore((s) => s.settings.theme);
-  const loc = useLocation();
+  const [busy, setBusy] = useState(false);
   return (
-    <Sheet open={open} onClose={onClose} title="Mai mult" subtitle="Instrumente secundare. Esențialul e în bara de jos.">
-      <ul className="more-list">
-        {MORE.map((m) => (
-          <li key={m.to}>
-            <Link to={m.to} onClick={onClose} className={cn('more-item', loc.pathname.startsWith(m.to) && 'is-on')}>
-              <span className="more-ico"><m.icon className="h-[18px] w-[18px]" /></span>
-              <span className="min-w-0 flex-1"><span className="more-name">{m.label}</span><span className="more-hint">{m.hint}</span></span>
-              <ChevronRight className="h-4 w-4 shrink-0 opacity-60" />
-            </Link>
-          </li>
-        ))}
-        <li>
-          <button type="button" className="more-item w-full text-left" onClick={() => actions.setSettings({ theme: theme === 'dark' ? 'light' : 'dark' })}>
-            <span className="more-ico">{theme === 'dark' ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}</span>
-            <span className="min-w-0 flex-1"><span className="more-name">{theme === 'dark' ? 'Temă deschisă' : 'Temă închisă'}</span><span className="more-hint">Acum: {theme === 'dark' ? 'închisă' : 'deschisă'}</span></span>
-          </button>
-        </li>
-      </ul>
+    <Sheet open={open} onClose={onClose} title="Meniu">
+      {MENU.map((g) => (
+        <section key={g.title} className="mb-4">
+          <h3 className="nv-label">{g.title}</h3>
+          <div className="nv-list">
+            {g.items.map((m) => <NavRow key={m.to} to={m.to} onClick={onClose} mark={<span className="nv-ico"><m.icon /></span>} name={m.label} hint={m.hint} />)}
+          </div>
+        </section>
+      ))}
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" className="nv-btn2" onClick={() => actions.setSettings({ theme: theme === 'dark' ? 'light' : 'dark' })}>{theme === 'dark' ? <Sun /> : <Moon />}{theme === 'dark' ? 'Temă deschisă' : 'Temă închisă'}</button>
+        <button type="button" className="nv-btn2" disabled={busy} title="Ca închis și redeschis" onClick={() => { setBusy(true); void hardRefresh(); }}><RotateCw className={cn(busy && 'animate-spin')} />Reîmprospătează</button>
+      </div>
       <p className="more-foot">Estimări, nu garanții. Marja casei e reală. Joacă doar ce îți permiți să pierzi. 18+</p>
     </Sheet>
   );
@@ -149,16 +151,6 @@ async function hardRefresh() {
   window.location.reload();
 }
 
-function RefreshButton() {
-  const [busy, setBusy] = useState(false);
-  return (
-    <button type="button" className="casa-tool" aria-label="Reîmprospătează aplicația" title="Reîmprospătează (ca închis și redeschis)"
-      disabled={busy} onClick={() => { setBusy(true); void hardRefresh(); }}>
-      <RotateCw className={cn('h-4 w-4', busy && 'animate-spin')} />
-    </button>
-  );
-}
-
 export function Layout() {
   const theme = useStore((s) => s.settings.theme);
   const loc = useLocation();
@@ -168,10 +160,18 @@ export function Layout() {
     const el = document.documentElement; el.classList.add('bp-shell');
     return () => el.classList.remove('bp-shell');
   }, []);
-  useEffect(() => { scroller.current?.scrollTo(0, 0); window.scrollTo(0, 0); }, [loc.pathname]);
+  const sub = new URLSearchParams(loc.search).get('rubrica');
+  useEffect(() => { scroller.current?.scrollTo(0, 0); window.scrollTo(0, 0); }, [loc.pathname, sub]);
   const rank = (p: string) => { const i = ORDER.findIndex((to) => (to === '/' ? p === '/' : p.startsWith(to))); return i < 0 ? 10 : i; };
   const [more, setMore] = useState(false);
   const closeMore = useCallback(() => setMore(false), []);
+  const [find, setFind] = useState(false);
+  const closeFind = useCallback(() => setFind(false), []);
+  useEffect(() => {
+    const on = () => setFind(true);
+    window.addEventListener('bp:search', on);
+    return () => window.removeEventListener('bp:search', on);
+  }, []);
   const [navState, setNavState] = useState<{ path: string; dir: 'fwd' | 'back' }>(() => ({ path: loc.pathname, dir: 'fwd' }));
   if (navState.path !== loc.pathname) setNavState({ path: loc.pathname, dir: rank(loc.pathname) >= rank(navState.path) ? 'fwd' : 'back' });
   const dir = navState.dir;
@@ -201,16 +201,11 @@ export function Layout() {
                 <n.icon className="h-4 w-4" />{n.label}
               </NavLink>
             ))}
-            <button type="button" className={cn('casa-tab casa-tab-desk', isMore(loc.pathname) && 'is-on')} aria-haspopup="dialog" onClick={() => setMore(true)}>
-              <LayoutGrid className="h-4 w-4" />Mai mult
-            </button>
           </nav>
           <div className="casa-tools ml-auto">
             <StatusDot />
-            <RefreshButton />
-            <button className="casa-tool" aria-label={theme === 'dark' ? 'Temă deschisă' : 'Temă închisă'} onClick={() => actions.setSettings({ theme: theme === 'dark' ? 'light' : 'dark' })}>
-              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
+            <button type="button" className="casa-tool" aria-label="Caută în aplicație" onClick={() => setFind(true)}><Search className="h-[18px] w-[18px]" /></button>
+            <button type="button" className="casa-tool" aria-label="Meniu" aria-haspopup="dialog" aria-expanded={more} onClick={() => setMore(true)}><Menu className="h-[18px] w-[18px]" /></button>
           </div>
         </div>
       </header>
@@ -219,7 +214,7 @@ export function Layout() {
       <main className="mx-auto max-w-6xl px-4 pb-8 pt-4 md:px-6 md:py-6">
         <div className="min-h-[60vh]"><ErrorBoundary key={loc.pathname}><Suspense fallback={<Loading />}><div key={`${loc.pathname}-${gen}`} className={`page-enter page-${dir}`}><Outlet /></div></Suspense></ErrorBoundary></div>
         <footer className="casa-foot">
-          Biletul de cotă ~10, biletele lungi și piramida de 1,45. Estimări, nu garanții. Marja casei e reală. 18+
+          Estimări, nu garanții. 18+
         </footer>
       </main>
       </div>
@@ -228,7 +223,7 @@ export function Layout() {
         {NAV.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end}
             onClick={(e) => {
-              if (loc.pathname === n.to) { e.preventDefault(); document.getElementById('bp-scroll')?.scrollTo({ top: 0, behavior: 'smooth' }); }
+              if (loc.pathname === n.to && !loc.search) { e.preventDefault(); document.getElementById('bp-scroll')?.scrollTo({ top: 0, behavior: 'smooth' }); }
             }}
             className={({ isActive }) => cn('casa-tab', isActive && 'is-on')}>
             {({ isActive }) => (
@@ -239,12 +234,9 @@ export function Layout() {
             )}
           </NavLink>
         ))}
-        <button type="button" className={cn('casa-tab', (more || isMore(loc.pathname)) && 'is-on')} aria-haspopup="dialog" aria-expanded={more} onClick={() => setMore(true)}>
-          <span className="casa-tab-ico"><LayoutGrid className="h-[20px] w-[20px]" strokeWidth={more || isMore(loc.pathname) ? 2.3 : 1.8} /></span>
-          <span>Mai mult</span>
-        </button>
       </nav>
-      <MoreSheet open={more} onClose={closeMore} />
+      <MenuSheet open={more} onClose={closeMore} />
+      <SearchSheet open={find} onClose={closeFind} />
       <WinWatcher />
     </div>
   );

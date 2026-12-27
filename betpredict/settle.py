@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -299,6 +300,34 @@ def settle_orphan_legs(conn: sqlite3.Connection, now: Optional[datetime] = None)
             conn.execute("UPDATE ticket_leg SET result=? WHERE rowid=?", (res, r["rid"]))
             n += 1
     return n
+
+
+def settled_odds(conn: sqlite3.Connection, ticket_id: int) -> Optional[float]:
+    """Cota la care s-a plătit un bilet câștigat cu selecții anulate sau pe jumătate (Superbet o recalculează);
+    None când toate selecțiile au intrat întregi, deci cota scrisă pe bilet e cea plătită."""
+    legs = conn.execute("SELECT odds, result FROM ticket_leg WHERE ticket_id=?", (ticket_id,)).fetchall()
+    if not any(r in ("void", "half_won", "half_lost") for _, r in legs) or any(r in (None, "lost") for _, r in legs):
+        return None
+    mult = 1.0
+    for odds, r in legs:
+        mult *= leg_factor(r, odds) or 0.0
+    return round(mult, 2)
+
+
+def won_multiplier(conn: sqlite3.Connection, ticket_id: int, total_odds: Optional[float], notes: Optional[str]) -> float:
+    """Cât a plătit un bilet câștigat la 1 leu, cu SuperBonus. O selecție pe jumătate pierdută taie plata la jumătate:
+    fără corecția asta un bilet de ~10 care a plătit 1,43 intra în ROI cu 10,6."""
+    try:
+        n = json.loads(notes or "{}") or {}
+    except ValueError:
+        n = {}
+    eff = settled_odds(conn, ticket_id)
+    if eff is None:
+        return float(n.get("payout_bonus") or total_odds or 0)
+    bonus = float(n.get("superbonus") or 0)
+    if bonus > 1:
+        bonus /= 100  # biletele de cornere îl țin în procente
+    return round(eff + bonus * max(0.0, eff - 1), 2)
 
 
 def ticket_outcome(legs: List, stake: float, notes: Optional[str]) -> Optional[tuple]:

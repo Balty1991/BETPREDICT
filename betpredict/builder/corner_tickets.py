@@ -536,11 +536,10 @@ def stats_doc(conn, now: Optional[datetime] = None) -> Dict[str, Any]:
     extra_rows = [r for r in rows if _ex(r)]
     rows = [r for r in rows if not _ex(r)]  # variantele în plus au urmărirea lor („extra”)
 
+    from betpredict.settle import won_multiplier
+
     def pay(r) -> float:
-        try:
-            return float(json.loads(r[5] or "{}").get("payout_bonus") or r[3] or 0)
-        except ValueError:
-            return float(r[3] or 0)
+        return won_multiplier(conn, r[0], r[3], r[5])
 
     def agg(rs) -> Dict[str, Any]:
         done = [r for r in rs if r[2] in ("won", "lost")]

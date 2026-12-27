@@ -46,52 +46,12 @@ export function NearMiss({ n, fila = 'istoric' }: { n?: Near; fila?: string }) {
   );
 }
 
-/** O familie de bilete: câștigate din jucate, bara „câștigate vs așteptat”, ROI, câte sunt în joc. */
-function TrackTile({ title, emoji, a, note }: { title: string; emoji: string; a: Agg; note: string }) {
-  const max = Math.max(1, a.n);
-  return (
-    <div className="relative overflow-hidden rounded-2xl border border-white/5 bg-gradient-to-br from-primary/15 via-[hsl(var(--elevated))] to-[hsl(var(--elevated))] p-3">
-      <div className="flex items-center justify-between">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{emoji} {title}</span>
-        {a.pending > 0 && <span className="rounded-full bg-primary/20 px-2 py-0.5 text-[10px] font-bold text-primary">{a.pending} în joc</span>}
-      </div>
-      <div className="mt-1 flex items-end gap-1">
-        <span className="num text-3xl font-black leading-none text-win">{a.won}</span>
-        <span className="num pb-0.5 text-sm font-bold text-muted-foreground">/ {a.n} câștigate</span>
-      </div>
-      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-        <div className="h-full rounded-full bg-[hsl(var(--win))]" style={{ width: `${(a.won / max) * 100}%` }} />
-      </div>
-      <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
-        <span>așteptat {a.expected.toFixed(1)}</span>
-        <span>ROI <b className={cn((a.roi ?? 0) >= 0 ? 'text-win' : 'text-loss')}>{pct(a.roi)}</b></span>
-      </div>
-      <div className="mt-1 text-[10px] text-muted-foreground">{note}</div>
-    </div>
-  );
-}
-
 /** Urmărirea biletelor Robotului de la noul început: ~10 și lungi, ROI la miză egală, selecții intrate, ultimele rezultate. */
 export function TrackStats({ d }: { d?: TrackDoc | null }) {
   if (!d?.all) return null;
   const legPct = d.leg_hit == null ? null : Math.round(d.leg_hit * 100);
   return (
     <section className="card space-y-3 p-3" aria-label="Urmărire bilete Robot">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/15 text-base">📈</span>
-          <div className="leading-tight">
-            <h2 className="text-sm font-extrabold">Urmărire Robot</h2>
-            <p className="text-[11px] text-muted-foreground">{d.all.n} terminate · {d.all.pending} în joc</p>
-          </div>
-        </div>
-        {d.since && <span className="rounded-full border px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">din {new Date(d.since).toLocaleDateString('ro-RO', { day: 'numeric', month: 'short', timeZone: 'Europe/Bucharest' })}</span>}
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <TrackTile title="Cotă ~10" emoji="🎯" a={d.short} note="până la 4 pe zi · iese ~1 din 8" />
-        {d.mid && (d.mid.n > 0 || d.mid.pending > 0) && <TrackTile title="Cotă ~50" emoji="🎲" a={d.mid} note="2–3 pe zi · iese ~1 din 60" />}
-        <TrackTile title="Lungi" emoji="🚀" a={d.long} note={d.long.best ? `record ${Math.round(d.long.best).toLocaleString('ro-RO')}` : '100 – 10.000 · cu SuperBonus'} />
-      </div>
       <div className="flex items-center gap-3 rounded-xl bg-[hsl(var(--elevated))] px-3 py-2">
         <div className="min-w-0 flex-1">
           <div className="flex justify-between text-[11px]"><span className="text-muted-foreground">Selecții intrate</span><b>{legPct == null ? '–' : `${legPct}%`} <span className="font-normal text-muted-foreground">din {d.legs}</span></b></div>
@@ -106,10 +66,6 @@ export function TrackStats({ d }: { d?: TrackDoc | null }) {
         )}
       </div>
       <NearMiss n={d.near} />
-      <details className="text-[11px] text-muted-foreground">
-        <summary className="cursor-pointer font-semibold text-primary">Cum citesc cifrele</summary>
-        <p className="mt-1 leading-snug">„Câștigate / jucate” numără doar biletele terminate. „Așteptat” = câte ar fi trebuit să iasă după șansa lor: dacă cele câștigate țin pasul, regulile merg. ROI la miză egală, cu SuperBonus inclus. Un bilet de ~10 iese cam 1 din 11, unul lung foarte rar.</p>
-      </details>
     </section>
   );
 }
@@ -120,17 +76,6 @@ export function CornerTrack({ d }: { d?: CornerDoc | null }) {
   const legPct = d.leg_hit == null ? null : Math.round(d.leg_hit * 100);
   return (
     <div className="card space-y-2.5 p-3" aria-label="Urmărire bilete cornere">
-      <div className="grid grid-cols-[1fr_auto] items-start gap-2">
-        <TrackTile title="Cornere" emoji="🚩" a={d.all} note={d.all.best ? `record ${Math.round(d.all.best).toLocaleString('ro-RO')}` : `${d.active_target} în joc, până la ${d.active_max} în zilele bune`} />
-        <div className="flex flex-col gap-1">
-          {d.tiers.filter((x) => x.n || x.pending).map((x) => (
-            <span key={x.variant} className="num flex items-center justify-between gap-2 rounded-lg bg-[hsl(var(--elevated))] px-2 py-1 text-[10px]">
-              <b>{Number(x.target).toLocaleString('ro-RO')}</b>
-              <span className="text-muted-foreground"><span className="text-win">{x.won}</span>/{x.n}{x.pending ? ` · ${x.pending}▶` : ''}</span>
-            </span>
-          ))}
-        </div>
-      </div>
       <div className="flex items-center gap-3 rounded-xl bg-[hsl(var(--elevated))] px-3 py-2">
         <div className="min-w-0 flex-1">
           <div className="flex justify-between text-[11px]"><span className="text-muted-foreground">Selecții intrate</span><b>{legPct == null ? '–' : `${legPct}%`} <span className="font-normal text-muted-foreground">din {d.legs}</span></b></div>
@@ -160,7 +105,7 @@ export function RuleCheck({ d }: { d?: RuleDoc | null }) {
   return (
     <details className="card group px-3 py-2.5">
       <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-extrabold">
-        <span>🧪 Verificarea regulilor</span>
+        <span>Verificarea regulilor</span>
         <span className="text-[11px] font-semibold text-primary group-open:hidden">Arată</span><span className="hidden text-[11px] font-semibold text-primary group-open:inline">Ascunde</span>
       </summary>
       <p className="mt-1 text-[11px] text-muted-foreground">Regulile noi din 25 nov., verificate pe meciurile jucate de atunci (date pe care nu au fost făcute). O dată pe săptămână, cele contrazise clar se opresc singure. Sub {d.min_n} selecții nu se decide nimic.</p>

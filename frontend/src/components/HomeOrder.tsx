@@ -4,11 +4,11 @@ import { Sheet } from './kit';
 
 /** Secțiunile de pe Acasă (brief-ul zilei). */
 export type HomeSection = 'brief' | 's10' | 'pyramid' | 'long' | 'bank';
-const DEFAULT: HomeSection[] = ['brief', 's10', 'pyramid', 'long', 'bank'];
+const DEFAULT: HomeSection[] = ['s10', 'pyramid', 'brief', 'long', 'bank'];
 const LABEL: Record<HomeSection, string> = {
-  brief: 'Rezumatul analistului', s10: 'Biletul de cotă ~10', pyramid: 'Piramida 1,45', long: 'Bilete lungi', bank: 'Banca',
+  brief: 'Rezumatul analistului', s10: 'Celelalte bilete de ~10', pyramid: 'Piramide', long: 'Bilete mari în joc', bank: 'Banca',
 };
-const KEY = 'bp.home.order.v3'; // v3: Acasă = brief-ul zilei (cele trei produse de bază)
+const KEY = 'bp.home.order.v4'; // v4: biletele înaintea analizei
 
 function read(): HomeSection[] {
   try {

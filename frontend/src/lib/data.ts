@@ -103,6 +103,13 @@ export async function loadTicketsHistoryLite(): Promise<TicketsFile['tickets']> 
   return h?.tickets ?? [];
 }
 
+/** Biletele câștigate, cu selecții (fișier mic). Pe un site publicat înainte de fișierul acesta se cade pe istoricul complet. */
+export async function loadTicketsWon(): Promise<TicketsFile['tickets']> {
+  const h = await getJSON<{ tickets: TicketsFile['tickets'] }>('api/tickets/won.json');
+  if (h?.tickets) return h.tickets;
+  return (await loadTicketsHistory()).filter((t) => t.status === 'won');
+}
+
 /** Rezultatele selecțiilor Stil pe meci (w/l/v), inclusiv cornere și cartonașe — pentru biletele mele. */
 export async function loadSsResults(): Promise<Record<string, Record<string, 'w' | 'l' | 'v'>>> {
   const r = await getJSON<{ results: Record<string, Record<string, 'w' | 'l' | 'v'>> }>('api/supersocial/results.json');

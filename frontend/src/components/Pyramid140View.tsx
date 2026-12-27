@@ -3,10 +3,11 @@ import { leiRo } from '@/components/YourStake';
 import { useAsync } from '@/lib/fetcher';
 import { loadPyramid, loadPyramid140, loadPyramidGoal130, loadPyramidMici, loadPyramidMix, loadPyramidRisk, loadPyramidSafe } from '@/lib/data';
 import { odds as fo, pct, lei } from '@/lib/format';
-import { Card, Loading, Stat, SectionTitle, Badge, Notice, PriceNote } from '@/components/kit';
+import { Card, Loading, Stat, Badge, Notice, PriceNote } from '@/components/kit';
 import { TicketCard, HeroTicket, isLostTicket } from '@/components/TicketCard';
 import type { PyramidBacktest } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { Figures, More } from '@/components/nova/ui';
 import { ActionCard, type PyrAction } from '@/components/PyramidAction';
 
 /** Miza mea de start pe piramidă (lei), aleasă manual; ținută pe telefon. Implicit 2 lei (minimul Superbet). */
@@ -151,10 +152,10 @@ const COPY: Record<Track, { eyebrow: string; title: string; text: string; lost: 
   '2.00': { eyebrow: 'Value · cotă 1.85–2.20', title: 'Piramida Value 2.00',
     text: 'Începe cu piețele standard 1X2, peste/sub goluri, GG/NG, șansă dublă și egal returnat din ligi non-top; dacă nu există combinație eligibilă, extinde la toate ligile fără să relaxeze filtrele. Maximum 4 evenimente, cel puțin 1.40 pe selecție, cotă totală 1.85–2.20, praguri de șansă și EV, maximum 10 pași. Piețele experimentale rămân pe hârtie. Retragerea orientativă este 50% din profit; nu creștem miza după pierdere.',
     lost: 'Mâine Piramida Value 2.00 reîncepe de la treapta 1.' },
-  '1.20': { eyebrow: 'Cotă ~1,45 pe pas · jumătate din bancă', title: 'Piramida 1,45',
+  '1.20': { eyebrow: 'Jumătate din bancă pe pas', title: 'Piramida 1,45',
     text: 'O selecție sigură de 1,38–1,55 sau două mici de 1,15–1,25 din ligi diferite, din predicțiile recomandate pentru meciurile de azi (10–24, doar cluburi). Le luăm pe cele cu șansa cea mai mare (~65–70% pe pas). Până pe 11.12 piramida era la cota ~2: un pas ieșea cam o dată din două, iar seriile nu treceau de 2 pași. La ~1,45 seriile merg mai departe (la 70% pe pas, 3 la rând în ~1 din 3 serii). Pui jumătate din bancă. La treptele 3, 6 și 9 se retrage automat jumătate din bancă. Fără selecții potrivite, ziua e pauză.',
     lost: 'S-a pierdut jumătatea pusă. Seria continuă cu ce a rămas.' },
-  sa: { eyebrow: 'Un favorit pe zi · cotă ~1.45 · SuperAvantaj', title: 'Piramida SuperAvantaj',
+  sa: { eyebrow: 'Un favorit pe zi, cotă ~1,45', title: 'Piramida SuperAvantaj',
     text: 'Un singur favorit pe zi (gazdă sau oaspete, cotă 1,30–1,60), doar din meciurile cu SuperAvantaj Superbet: pariul câștigă și dacă echipa conduce oricând cu 2 goluri, chiar dacă nu mai câștigă meciul. Robotul verifică minutul golurilor și decontează așa. Doar cluburi, azi 10–24. Pui jumătate din bancă; la treptele 3, 6 și 9 se retrage automat jumătate din bancă. Fără favorit potrivit, ziua e pauză. Pe arhivă, SuperAvantaj scade pierderea pe favoriți de la −1,2% la −0,4% (limită de jos): marja casei rămâne, dar e cea mai mică.',
     lost: 'S-a pierdut jumătatea pusă. Seria continuă cu ce a rămas.' },
   '1.40': { eyebrow: 'Cotă în jur de 1.40', title: 'Piramida 1.40',
@@ -416,41 +417,20 @@ export default function Pyramid140View({ track = '1.40' }: { track?: Track }) {
   const nSteps = Math.min(31, Math.max(1, Number((d.rules as { max_steps?: number } | undefined)?.max_steps) || (track === '2.00' ? 10 : track === 'r5' || track === 'r100' ? 5 : track === 'r10' ? 4 : track === '1.20' ? 31 : track === '1.40' ? 20 : track === '1.60' ? 15 : track === 'boost' ? 10 : 9)));
   const todayTicket = !main ? <Notice tone="warn">{d.today?.reason ?? (track === 'goal130' ? 'Nicio selecție azi. Următoarea verificare este la 00:00, 06:00, 12:00 sau 18:00, ora României.' : 'Azi fără bilet. Seria stă pe loc, banii rămân în bancă.')}</Notice>
     : isLostTicket(main) ? <Notice>Biletul de azi a pierdut. {cp.lost}</Notice>
-    : track === '1.20' ? <HeroTicket t={main} eyebrow={`Treapta ${shownStep} · cotă ${fo(main.total_odds)}`} stake={mine > 0 ? mine * stakeFrac : null} />
+    : track === '1.20' ? <HeroTicket t={main} eyebrow="Biletul de azi" stake={mine > 0 ? mine * stakeFrac : null} />
     : <>{track === 'r100' && d.today?.reason && <p className="mb-2 text-xs text-muted-foreground">{d.today.reason}</p>}<PriceNote ev={main.ev} /><TicketCard t={main} /></>;
   return (
     <div className="space-y-5">
-      <section className="page-hero">
-        <div className="flex items-end justify-between gap-3">
-          <div className="min-w-0">
-            <div className="eyebrow">{cp.eyebrow}</div>
-            <h1 className="mt-1 text-[22px] leading-tight">{cp.title}</h1>
-          </div>
-          <div className="slip-odds shrink-0 rounded-2xl px-3 py-2 text-center">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-primary-foreground/75">Azi</div>
-            <div className="num text-[28px] font-extrabold leading-none text-primary-foreground">{main ? fo(main.total_odds) : 'Pauză'}</div>
-          </div>
+      <section className="nv-panel nv-pyr" aria-label={cp.title}>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0"><h2>{cp.title}</h2><p className="nv-sub">{cp.eyebrow}</p></div>
+          <div className="shrink-0 text-right"><div className="nv-pyr-odd num">{main ? fo(main.total_odds) : 'Pauză'}</div><div className="nv-cap">{main ? 'cota de azi' : 'azi'}</div></div>
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <div className="pyr-tile pyr-a rounded-2xl bg-[hsl(var(--elevated))] px-3 py-2.5">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Treapta</div>
-            <div className="mt-0.5 flex items-baseline gap-1"><span className="big-num text-[30px]">{shownStep}</span><span className="num text-sm font-bold text-muted-foreground">/ {nSteps}</span></div>
-            <div className="text-[10px] text-muted-foreground">{pendingPast.length ? 'pasul trecut nedecontat' : restart ? 'serie nouă' : `${wins} ${wins === 1 ? 'pas câștigat' : 'pași câștigați'}`}</div>
-          </div>
-          <div className="pyr-tile pyr-b rounded-2xl bg-[hsl(var(--elevated))] px-3 py-2.5">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Banca ta</div>
-            <div className="big-num mt-0.5 text-[26px]">{leiRo(mine)}</div>
-            <div className="text-[10px] text-muted-foreground">start {leiRo(personalInitial)}{personalNet ? ` · ${personalNet > 0 ? '+' : ''}${leiRo(personalNet)}` : ''}</div>
-          </div>
-          <div className="pyr-tile pyr-c rounded-2xl bg-[hsl(var(--elevated))] px-3 py-2.5">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{paper ? 'Miză pe hârtie' : stakeFrac < 1 ? 'Pui azi (jumătate)' : 'Miza ta azi'}</div>
-            <div className="num mt-0.5 text-[20px] font-extrabold">{main ? leiRo(mine * stakeFrac) : '—'}</div>
-          </div>
-          <div className="pyr-tile pyr-a rounded-2xl bg-[hsl(var(--elevated))] px-3 py-2.5">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Dacă intră</div>
-            <div className={cn('num mt-0.5 text-[20px] font-extrabold', main ? 'text-win' : 'text-muted-foreground')}>{main ? leiRo(mine * (1 + stakeFrac * (main.total_odds - 1))) : 'pauză'}</div>
-          </div>
-        </div>
+        <Figures items={[
+          { k: 'Pasul', v: <>{shownStep}<small>/{nSteps}</small></>, sub: pendingPast.length ? 'pasul trecut nedecontat' : restart ? 'serie nouă' : `${wins} ${wins === 1 ? 'câștigat' : 'câștigați'}` },
+          { k: paper ? 'Miză pe hârtie' : 'Pui azi', v: main ? leiRo(mine * stakeFrac) : '—', sub: `din ${leiRo(mine)}` },
+          { k: 'Dacă intră', v: main ? leiRo(mine * (1 + stakeFrac * (main.total_odds - 1))) : '—', tone: main ? 'win' : '', sub: `start ${leiRo(personalInitial)}` },
+        ]} />
         <StepBars current={shownStep} n={nSteps} money={mine > 0 ? money : undefined} p={stepChance} />
         {pendingPast.length > 0 && <p className="mt-1 text-center text-[11px] text-warn">Biletul din {pendingPast[pendingPast.length - 1].date} încă nu e decontat. Nu e un pas câștigat.</p>}
         {track === 'goal130' && stepChance > 0 && (
@@ -461,18 +441,13 @@ export default function Pyramid140View({ track = '1.40' }: { track?: Track }) {
         )}
         {track === 'boost' && <p className="mt-1 text-center text-[11px] text-muted-foreground">Proiecția folosește {boostRealizedAvg != null ? `media cotelor efective ${fo(boostRealizedAvg)} din ${boostSettledOdds.length} bilete câștigate/pierdute` : main ? `cota efectivă a biletului de azi (${fo(main.total_odds)})` : `ținta 2.00 până există bilete decontate`}.</p>}
       </section>
-      <section className="space-y-2.5">
-        <SectionTitle title="Biletul de azi" />
+      <section className="space-y-2.5" aria-label="Biletul de azi">
         {todayTicket}
       </section>
       <ActionCard a={personalAction(d.action, base, step, completedMySteps, mine, robotStep)} scale={bank > 0 ? mine / bank : myStart / ref} stepShift={base ? base.step - 1 : 0} onCashOut={saveAndRestartMyRun} onUndoCashOut={undoMyRestart} />
-      <SeriesTimeline d={d} track={track} />
-      <details className="card group px-4 py-3">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
-          <span className="min-w-0"><span className="block font-semibold">Banca mea · simulare</span><span className="block text-[11px] text-muted-foreground">Miza de start, retrageri, seria ta. Nu e soldul contului de pariuri.</span></span>
-          <span className="shrink-0 text-xs font-semibold text-primary group-open:hidden">Deschide</span><span className="hidden shrink-0 text-xs font-semibold text-primary group-open:inline">Ascunde</span>
-        </summary>
-        <div className="mt-3 border-t pt-3">
+      <div className="nv-list">
+      <More title="Seriile Robotului" hint="Recordul și fiecare serie, zi cu zi"><SeriesTimeline d={d} track={track} /></More>
+      <More title="Banca mea" hint="Miza de start, retrageri, seria ta. E o simulare, nu soldul contului.">
         <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Stat label="Sold curent în joc" value={leiRo(mine)} sub={`start ${leiRo(personalInitial)}`} />
           <Stat label="Treapta curentă" value={`${shownStep}/${nSteps}`} sub={pendingPast.length ? 'pasul trecut încă nu e decontat' : restart ? 'seria pornește de la pasul 1' : `${wins} ${wins === 1 ? 'pas câștigat' : 'pași câștigați'}`} />
@@ -504,10 +479,12 @@ export default function Pyramid140View({ track = '1.40' }: { track?: Track }) {
           if (!myHistory.some((c) => c.id === id)) setMyHistory([{ id, run: run.id!, date: d.date, steps, amount, start }, ...myHistory].slice(0, 50));
           setMyBase({ run: run.id!, step: robotStep, bank, date: d.date, amount: myStart });
         }} />}
-        </div>
-      </details>
+      </More>
+      <More title="Cum funcționează" hint="Regula piramidei și probele pe istoric"><div className="space-y-3">
       {track === '1.20' ? <CornerNote live={stakeFrac < 1} /> : track === 'mici' ? <MiciBacktest bt={d.backtest as unknown as MiciBt} /> : track === 'r100' ? <P100Backtest bt={d.backtest as unknown as P100Bt} /> : track === 'r5' || track === 'r10' ? <RiskBacktest bt={d.backtest as unknown as RiskBt} /> : <BacktestCard bt={d.backtest} title={track} />}
       {track !== '1.20' ? <GridCard grid={(d as unknown as { grid?: PyramidGrid }).grid} /> : null}
+      </div></More>
+      </div>
     </div>
   );
 }

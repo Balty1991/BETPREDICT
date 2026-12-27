@@ -146,7 +146,9 @@ def _agg(conn: sqlite3.Connection, variant: Optional[str], kind: str = KIND, sin
     won = [r for r in done if r["status"] == "won"]
     roi = None
     if done:
-        roi = round(sum(float(r["total_odds"] or 0) for r in won) / len(done) - 1, 4)
+        from betpredict.settle import settled_odds
+
+        roi = round(sum(settled_odds(conn, r["id"]) or float(r["total_odds"] or 0) for r in won) / len(done) - 1, 4)
     ids = [r["id"] for r in rows]
     legs_hit = legs_settled = 0
     if ids:

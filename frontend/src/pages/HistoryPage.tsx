@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { useAsync, getJSON } from '@/lib/fetcher';
 import { loadJournalRows, loadPyramidSafe } from '@/lib/data';
 import { addDays, longDay, odds as fo, todayRo } from '@/lib/format';
 import { STATS_SINCE } from '@/lib/rules';
 import { cn } from '@/lib/utils';
+import { NavRow, PageTop, SecMark } from '@/components/nova/ui';
 
 const chipWd = new Intl.DateTimeFormat('ro-RO', { timeZone: 'UTC', weekday: 'short' });
 const chipDm = new Intl.DateTimeFormat('ro-RO', { timeZone: 'UTC', day: 'numeric', month: 'short' });
@@ -91,45 +92,32 @@ export default function HistoryPage() {
       : 'Hârtie. Liniile fără cotă Superbet nu se numără.';
 
   const rubrici = [
-    { k: 'Toate', main: toateMain, sub: toateSub },
-    { k: 'Stil Supersocial', main: stilMain, sub: stilSub },
-    { k: 'Experimental', main: expMain, sub: expSub },
+    { k: 'Recomandate și ponturi', main: toateMain, sub: toateSub },
+    { k: 'Combinația măsurată', main: stilMain, sub: stilSub },
+    { k: 'Pe hârtie', main: expMain, sub: expSub },
   ];
 
   return (
-    <div className="space-y-5">
-      <header className="desk-hero">
-        <p className="dash-kicker">Ce se urmărește</p>
-        <h1>Istoric</h1>
-        <p className="mt-1 max-w-xl text-[15px] text-muted-foreground">{longDay(day)}. Patru numărători, fără bilete. Un rezultat aici nu e un pont nou.</p>
-      </header>
-
-      <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Alege ziua">
+    <div className="nv-page">
+      <PageTop back={{ to: '/statistici', label: 'Statistici' }} title="Predicții pe zile" sub={longDay(day)}
+        help={<><p>Câte selecții au intrat în ziua aleasă. Sunt predicții, nu bilete; biletele sunt în Statistici, pe rubrici.</p><p>Un rezultat de aici nu e un pont nou. „Pe hârtie” nu intră pe bilete.</p></>} />
+      <div className="nv-days" role="group" aria-label="Alege ziua">
         {days.map((d) => (
-          <button key={d} type="button" aria-pressed={d === day} onClick={() => setDay(d)}
-            className={cn('day-chip', d === day && 'day-chip-on')}>
-            <span className="block capitalize">{d === today ? 'Azi' : d === addDays(today, -1) ? 'Ieri' : chipWd.format(noon(d)).replace(/[.,]/g, '')}</span>
-            <span className="block text-[13px]">{chipDm.format(noon(d)).replace(/\.$/, '')}</span>
+          <button key={d} type="button" aria-pressed={d === day} onClick={() => setDay(d)}>
+            <span>{d === today ? 'Azi' : d === addDays(today, -1) ? 'Ieri' : chipWd.format(noon(d)).replace(/[.,]/g, '')}</span>
+            <b>{chipDm.format(noon(d)).replace(/\.$/, '')}</b>
           </button>
         ))}
       </div>
-
-      <Link to="/piramida" className={cn('watch watch-wide', !before && step?.result === 'won' && 'watch-won', !before && step?.result === 'lost' && 'watch-lost')}>
-        <span className="watch-k">01 · Piramida 1,45</span>
-        <strong>{stepTxt}</strong>
-        <span>{stepSub}</span>
-      </Link>
-
-      <section className="watch-grid" aria-label="Predicții">
-        <p className="watch-note">Aceleași trei rubrici ca la Predicții. Stil gol arată gol. Hârtia nu se amestecă cu pontul.</p>
-        {rubrici.map((r, i) => (
-          <article key={r.k} className="watch">
-            <span className="watch-k">0{i + 2} · {r.k}</span>
-            <strong>{r.main}</strong>
-            {r.sub ? <span>{r.sub}</span> : null}
-          </article>
+      <div className="nv-list">
+        <NavRow to="/piramida?pista=145" mark={<SecMark id="piramida" />} name="Piramida 1,45" hint={stepSub}
+          right={<span className={cn('nv-state', !before && step?.result === 'won' && 'text-win', !before && step?.result === 'lost' && 'text-loss')}>{stepTxt}</span>} />
+        {rubrici.map((r) => (
+          <div key={r.k} className="nv-row nv-row-static">
+            <span className="min-w-0 flex-1"><span className="nv-row-name">{r.k}</span><span className="nv-row-main num">{r.main}</span>{r.sub ? <span className="nv-row-hint nv-wrap">{r.sub}</span> : null}</span>
+          </div>
         ))}
-      </section>
+      </div>
     </div>
   );
 }

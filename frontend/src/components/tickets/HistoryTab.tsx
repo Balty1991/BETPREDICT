@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { History, Search, X } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
@@ -8,11 +8,14 @@ import { TicketRow, tierLabel } from '@/components/TicketCard';
 import { Empty, Skeleton } from '@/components/kit';
 import type { Ticket } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { paid, wonOdds } from '@/lib/sections';
+import { Switcher, acc } from '@/components/nova/ui';
 
 /** Fila „Istoric” din pagina Bilete. Primește toate biletele încheiate deja filtrate
  *  de reset; filtrele (produs, rezultat, perioadă) și gruparea pe zile sunt treaba componentei. */
 export interface HistoryTabProps {
   done: Ticket[];          // biletele încheiate (Robot, Cornere, Test, Ale mele), cele mai noi primele
+  tests?: Ticket[];        // biletele Test terminate, aduse doar când ceri rubrica Test
   busy: boolean;
   focusId?: string;        // ?bilet=<id> — biletul de evidențiat și derulat
 }
@@ -22,7 +25,7 @@ type Res = 'all' | 'won' | 'lost';
 
 const MUSE_TARGET: Record<string, string> = { m5: 'sub 5', m10: '~10', m50: '~50', m100: '~100', m500: '~500', e10: '~10', e100: '~100', e500: '~500', e1000: '~1.000', c10: '~10', c100: '~100', c500: '~500', c1000: '~1.000' };
 const PROD_LABEL: Record<Prod, string> = { all: 'Toate', robot: 'Robot', cornere: 'Cornere', test: 'Test', claude: 'Claude', muse: 'Muse', mele: 'Ale mele' };
-const DAYS_STEP = 7;
+const DAYS_STEP = 3;
 
 const isMuse = (t: Ticket) => t.kind === 'muse';
 const isClaude = (t: Ticket) => t.kind === 'claude';
@@ -48,7 +51,7 @@ const inProd = (t: Ticket, p: Prod) => {
 const inRes = (t: Ticket, r: Res) => r === 'all' || (r === 'won' ? isWon(t) : isLost(t));
 
 /** Profit pe bilet la miză 1 leu: câștigat = cota − 1, pierdut = −1, anulat = 0. */
-const profit = (t: Ticket) => (isWon(t) ? (t.total_odds ?? 0) - 1 : isVoid(t) ? 0 : -1);
+const profit = (t: Ticket) => (isWon(t) ? paid(t) - 1 : isVoid(t) ? 0 : -1);
 
 const rowTitle = (t: Ticket) => {
   if (isMuse(t) || isClaude(t)) return `${isClaude(t) ? 'Claude' : 'Muse'} · cotă ${MUSE_TARGET[t.variant ?? ''] ?? tierLabel(t)}`;
@@ -78,20 +81,26 @@ function dayHead(day: string): string {
 const teamText = (t: Ticket) => t.legs.map((l) => `${l.home ?? ''} ${l.away ?? ''}`).join(' ').toLowerCase();
 
 /** Fila Istoric: toate biletele încheiate, cu filtre pe produs și rezultat, grupate pe zile. */
-export function HistoryTab({ done, busy, focusId }: HistoryTabProps) {
+export function HistoryTab({ done: doneAll, tests, busy, focusId }: HistoryTabProps) {
   // Biletele Muse și Claude nu vin în `done`: le aduce fila singură din fișierele lor.
   const muse = useAsync(() => getJSON<{ history?: Ticket[] }>('api/muse.json').catch(() => null), []);
+  const [params, setParams] = useSearchParams();
+  const asked = (params.get('produs') ?? 'all') as Prod;
+  const done = asked === 'test' && tests ? [...doneAll.filter((t) => !t.test), ...tests] : doneAll;
   const seen = new Set(done.map((t) => String(t.id)));
   const claude = useAsync(() => getJSON<{ history?: Ticket[] }>('api/claude.json').catch(() => null), []);
   const museDone = [...(muse.data?.history ?? []), ...(claude.data?.history ?? [])].filter((t) => finished(t) && !seen.has(String(t.id)));
   const all = [...done, ...museDone].sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || String(b.id).localeCompare(String(a.id), undefined, { numeric: true }));
 
   // TicketRow se evidențiază singur când ?bilet= e în adresă; altfel îl încadrăm noi.
-  const [params] = useSearchParams();
   const ringFocus = !!focusId && params.get('bilet') !== focusId;
   const focusT = focusId ? all.find((t) => String(t.id) === focusId) : undefined;
-  const [prod, setProd] = useState<Prod>('all');
-  const [res, setRes] = useState<Res>('all');
+  // filtrele stau în adresă: din Statistici ajungi direct la rubrica și rezultatul dorit
+  const prod: Prod = asked in PROD_LABEL ? asked : 'all';
+  const res: Res = params.get('rezultat') === 'castigate' ? 'won' : params.get('rezultat') === 'pierdute' ? 'lost' : 'all';
+  const put = (k: string, v: string | null) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set(k, v); else n.delete(k); n.delete('bilet'); return n; }, { replace: true });
+  const setProd = (p: Prod) => put('produs', p === 'all' ? null : p);
+  const setRes = (r: Res) => put('rezultat', r === 'won' ? 'castigate' : r === 'lost' ? 'pierdute' : null);
   const [q, setQ] = useState('');
   const [days, setDays] = useState(DAYS_STEP);
 
@@ -99,7 +108,7 @@ export function HistoryTab({ done, busy, focusId }: HistoryTabProps) {
   const [seenFocus, setSeenFocus] = useState<string | undefined>(undefined);
   if (focusT && seenFocus !== focusId) {
     setSeenFocus(focusId);
-    if (!inProd(focusT, prod) || !inRes(focusT, res) || q) { setProd('all'); setRes('all'); setQ(''); }
+    if (q) setQ('');
   }
 
   const prodCounts = {} as Record<Prod, number>;
@@ -108,13 +117,13 @@ export function HistoryTab({ done, busy, focusId }: HistoryTabProps) {
 
   const needle = q.trim().toLowerCase();
   const byProd = all.filter((t) => inProd(t, prod) && (!needle || teamText(t).includes(needle)));
-  const shown = byProd.filter((t) => inRes(t, res));
+  const shown = focusT && (!inProd(focusT, prod) || !inRes(focusT, res)) ? all : byProd.filter((t) => inRes(t, res));
 
   // Rezumatul selecției curente
   const won = shown.filter(isWon).length;
   const settled = shown.filter((t) => !isVoid(t)).length;
   const pnl = shown.reduce((s, t) => s + profit(t), 0);
-  const best = shown.filter(isWon).reduce<Ticket | null>((b, t) => (!b || (t.total_odds ?? 0) > (b.total_odds ?? 0) ? t : b), null);
+  const best = shown.filter(isWon).reduce<Ticket | null>((b, t) => (!b || wonOdds(t) > wonOdds(b) ? t : b), null);
 
   // Grupare pe zile, cele mai noi primele
   const byDay = new Map<string, Ticket[]>();
@@ -152,41 +161,30 @@ export function HistoryTab({ done, busy, focusId }: HistoryTabProps) {
 
   return (
     <section className="space-y-3" aria-label="Istoric bilete">
-      <div className="space-y-2">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Produs">
-          {prods.map((p) => (
-            <Chip key={p} on={prod === p} n={prodCounts[p]} onClick={() => { setProd(p); resetLimit(); }}>{PROD_LABEL[p]}</Chip>
-          ))}
-        </div>
-        <div className="flex items-center gap-1.5">
-          <div className="flex shrink-0 gap-1.5" role="group" aria-label="Rezultat">
-            <Chip on={res === 'all'} n={resCount('all')} onClick={() => { setRes('all'); resetLimit(); }}>Orice rezultat</Chip>
-            <Chip on={res === 'won'} tone="win" n={resCount('won')} onClick={() => { setRes('won'); resetLimit(); }}>Câștigate</Chip>
-            <Chip on={res === 'lost'} tone="loss" n={resCount('lost')} onClick={() => { setRes('lost'); resetLimit(); }}>Pierdute</Chip>
-          </div>
-        </div>
-        <label className="flex h-9 items-center gap-2 rounded-full border bg-[hsl(var(--card))] px-3 text-[13px]">
-          <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <input value={q} onChange={(e) => { setQ(e.target.value); resetLimit(); }} placeholder="Caută o echipă…" aria-label="Caută după echipă"
-            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
-          {q && <button type="button" onClick={() => setQ('')} aria-label="Șterge căutarea" className="press -mr-1 rounded-full p-1 text-muted-foreground"><X className="h-3.5 w-3.5" /></button>}
-        </label>
+      <Switcher<Res> soft label="Rezultat" value={res} onChange={(r) => { setRes(r); resetLimit(); }} options={[
+        { value: 'all', label: 'Toate', n: resCount('all') }, { value: 'won', label: 'Câștigate', n: resCount('won') }, { value: 'lost', label: 'Pierdute', n: resCount('lost') }]} />
+      <div className="nv-chips" role="group" aria-label="Rubrica">
+        {prods.map((p) => (
+          <button key={p} type="button" aria-pressed={prod === p} style={p === 'all' ? undefined : acc(`sec-${p}`)} onClick={() => { setProd(p); resetLimit(); }}>{p !== 'all' && <i aria-hidden />}{PROD_LABEL[p]}</button>
+        ))}
       </div>
-
+      <label className="nv-search">
+        <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+        <input value={q} onChange={(e) => { setQ(e.target.value); resetLimit(); }} placeholder="Caută o echipă" aria-label="Caută după echipă" />
+        {q && <button type="button" onClick={() => setQ('')} aria-label="Șterge căutarea"><X className="h-4 w-4" /></button>}
+      </label>
       {shown.length > 0 && (
-        <div className="card grid grid-cols-4 divide-x divide-[hsl(var(--border))] px-1 py-2.5 text-center" aria-label="Rezumatul selecției">
-          <Kpi label="bilete" value={String(shown.length)} />
-          <Kpi label={`${won} câștigate`} value={settled ? `${Math.round((won / settled) * 100)}%` : '—'} tone={won ? 'win' : undefined} help={`${won} câștigate din ${settled} terminate (fără cele anulate).`} />
-          <Kpi label="la 1 leu/bilet" value={lei1(pnl)} tone={pnl > 0 ? 'win' : pnl < 0 ? 'loss' : undefined} help="Cât ai fi câștigat sau pierdut în total dacă puneai câte 1 leu pe fiecare bilet de aici." />
-          <Kpi label="cel mai mare" value={best ? `×${oddsTxt(best.total_odds)}` : '—'} tone={best ? 'win' : undefined} help={best ? `Cel mai mare câștig: cota ${oddsTxt(best.total_odds)}, din ${dayHead(dayOf(best))}.` : 'Niciun bilet câștigat în selecția asta.'} />
-        </div>
+        <p className="nv-sum">
+          <b className="num">{shown.length}</b> bilete{settled && res !== 'won' ? <> · <b className="num">{won}</b> câștigate</> : null} · la 1 leu pe bilet <b className={cn('num', pnl > 0 ? 'text-win' : pnl < 0 ? 'text-loss' : '')}>{lei1(pnl)}</b>
+          {best && <> · cel mai mare <b className="num">{oddsTxt(wonOdds(best))}</b></>}
+        </p>
       )}
 
       {!shown.length ? (
         <div className="card">
           <Empty title="Niciun bilet pentru filtrele alese" icon={<Search className="h-8 w-8" />}>
             {needle ? <>Nu găsesc „{q.trim()}” în biletele încheiate. </> : null}
-            <button type="button" className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => { setProd('all'); setRes('all'); setQ(''); resetLimit(); }}>Arată toate biletele</button>
+            <button type="button" className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => { setParams({ fila: 'istoric' }, { replace: true }); setQ(''); resetLimit(); }}>Arată toate biletele</button>
           </Empty>
         </div>
       ) : (
@@ -197,11 +195,10 @@ export function HistoryTab({ done, busy, focusId }: HistoryTabProps) {
             const p = list.reduce((s, t) => s + profit(t), 0);
             return (
               <div key={day || 'x'} role="group" aria-label={dayHead(day)}>
-                <div className="sticky z-10 -mx-4 mb-2 flex items-baseline justify-between gap-2 bg-background/92 px-4 py-1.5 backdrop-blur"
-                  style={{ top: 'var(--tk-tabs-h, 4.5rem)' }}>
-                  <h3 className="truncate text-[13px] font-extrabold">{dayHead(day)}</h3>
-                  <span className="num shrink-0 text-[11px] text-muted-foreground">
-                    {w} din {n} câștigate · <b className={cn(p > 0 ? 'text-win' : p < 0 ? 'text-loss' : '')}>{lei1(p)}</b>
+                <div className="mb-2 flex items-baseline justify-between gap-2 pt-1">
+                  <h3 className="truncate text-[15px] font-bold">{dayHead(day)}</h3>
+                  <span className="num shrink-0 text-[12px] text-muted-foreground">
+                    {w}/{n} · <b className={cn(p > 0 ? 'text-win' : p < 0 ? 'text-loss' : '')}>{lei1(p)}</b>
                   </span>
                 </div>
                 <div className="space-y-2">
@@ -225,25 +222,5 @@ export function HistoryTab({ done, busy, focusId }: HistoryTabProps) {
         </div>
       )}
     </section>
-  );
-}
-
-function Chip({ on, n, tone, onClick, children }: { on: boolean; n: number; tone?: 'win' | 'loss'; onClick: () => void; children: ReactNode }) {
-  return (
-    <button type="button" aria-pressed={on} onClick={onClick}
-      className={cn('press flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-xs font-semibold',
-        on ? (tone === 'win' ? 'border-emerald-500 bg-emerald-500/15 text-win' : tone === 'loss' ? 'border-red-500 bg-red-500/15 text-loss' : 'pill-on')
-          : 'text-muted-foreground')}>
-      {children}<span className="num opacity-75">{n}</span>
-    </button>
-  );
-}
-
-function Kpi({ label, value, tone, help }: { label: string; value: string; tone?: 'win' | 'loss'; help?: string }) {
-  return (
-    <div className="min-w-0 px-1.5" title={help}>
-      <div className={cn('num truncate text-[15px] font-black leading-tight', tone === 'win' && 'text-win', tone === 'loss' && 'text-loss')}>{value}</div>
-      <div className="mt-0.5 truncate text-[10px] text-muted-foreground">{label}</div>
-    </div>
   );
 }

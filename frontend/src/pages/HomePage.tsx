@@ -1,64 +1,28 @@
 import { Link } from 'react-router';
-import { ChevronRight, Target, Layers, Rocket } from 'lucide-react';
-import type { CSSProperties, ReactNode } from 'react';
+import { AlertTriangle, ArrowRight, Calculator, LineChart, Search, Trophy } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTodayBoard, useMeta, useNow } from '@/lib/hooks';
-import { useAsync } from '@/lib/fetcher';
+import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadPyramidSafe, loadTicketsHistoryLite } from '@/lib/data';
-import { isLostTicket } from '@/lib/board';
-import { longDay, odds as fo, pct, roTime, todayRo, lei } from '@/lib/format';
-import type { Ticket } from '@/lib/types';
-import { cn } from '@/lib/utils';
+import { addDays, longDay, odds as fo, pct, roTime, todayRo } from '@/lib/format';
+import { TicketRow } from '@/components/TicketCard';
 import { AnalystBrief } from '@/components/AnalystBrief';
-import { BankrollPanel } from '@/components/BankrollPanel';
+import { Skeleton } from '@/components/kit';
+import { afterReset, byOdds, finished, firstKick, rowTitle } from '@/components/tickets/shared';
 import { useHomeOrder, HomeOrderButton, type HomeSection } from '@/components/HomeOrder';
+import { Head, More, NavRow, SecMark, acc } from '@/components/nova/ui';
+import { openSearch } from '@/components/nova/SearchSheet';
+import type { Ticket } from '@/lib/types';
 
-// același „nou început” ca în Bilete (TicketsPage): biletele Robotului de dinainte nu mai apar
-const TICKETS_RESET = '2026-11-19T06:45:00Z';
-const LONG_LABEL: Record<string, string> = { s50: 'Cotă 50', s100: 'Cotă 100', s500: 'Cotă 500', s1000: 'Cotă 1.000', s5000: 'Cotă 5.000', s10000: 'Cotă 10.000' };
+type Brief = { headline?: string; warnings?: string[] };
+type Analyst = { today?: Ticket[] };
 
-const finished = (t: Ticket) => t.status === 'won' || t.status === 'lost' || t.status === 'void' || isLostTicket(t);
-const firstKick = (t: Ticket) => Math.min(...t.legs.map((l) => (l.kickoff_utc ? Date.parse(l.kickoff_utc) : Infinity)));
-const settledLegs = (t: Ticket) => t.settled_legs ?? t.legs.filter((l) => !!l.result).length;
-
-type Tone = 'win' | 'loss' | 'live' | 'wait';
-function state(t: Ticket, now: number): { text: string; tone: Tone } {
-  if (t.status === 'won') return { text: 'Câștigat', tone: 'win' };
-  if (t.status === 'lost' || isLostTicket(t)) return { text: 'Pierdut', tone: 'loss' };
-  if (t.status === 'void') return { text: 'Anulat', tone: 'wait' };
-  const k = firstKick(t);
-  if (Number.isFinite(k) && k <= now) return { text: `În joc · ${settledLegs(t)}/${t.legs.length} decise`, tone: 'live' };
-  return { text: Number.isFinite(k) ? `Primul meci ${roTime(new Date(k).toISOString())}` : 'Neînceput', tone: 'wait' };
+/** Un drum scurt spre o rubrică, cu cifra ei de azi. */
+function Tile({ to, mark, name, value, tone }: { to: string; mark: ReactNode; name: string; value: ReactNode; tone?: string }) {
+  return <Link to={to} className="nv-tile" style={tone ? acc(tone) : undefined}>{mark}<span className="nv-tile-n">{name}</span><span className="nv-tile-v">{value}</span></Link>;
 }
 
-function Section({ title, aside, to, link, icon, tone = 'primary', children }: { title: string; aside?: ReactNode; to: string; link: string; icon?: ReactNode; tone?: string; children: ReactNode }) {
-  return (
-    <section className="hb-sec hb-tone fade-up" style={{ '--acc': `var(--${tone})` } as CSSProperties}>
-      <div className="hb-sec-h2">
-        {icon && <span className="sec-icon">{icon}</span>}
-        <h2 className="font-display min-w-0 flex-1 text-[17px] font-black">{title}</h2>
-        {aside && <span className="hb-aside">{aside}</span>}
-      </div>
-      {children}
-      <Link to={to} className="hb-more">{link}<ChevronRight className="h-4 w-4" /></Link>
-    </section>
-  );
-}
-
-function TicketRow({ t, label, now }: { t: Ticket; label: string; now: number }) {
-  const s = state(t, now);
-  return (
-    <Link to={`/bilete?bilet=${t.id}`} className="hb-row">
-      <span className="min-w-0 flex-1">
-        <span className="hb-row-name">{label}</span>
-        <span className="hb-row-meta">{t.legs.length} meciuri{t.p_ticket ? ` · șansă estimată ${pct(t.p_ticket)}` : ''}</span>
-        <span className={cn('hb-pill', `hb-${s.tone}`)}>{s.text}</span>
-      </span>
-      <span className="hb-odd">{fo(t.total_odds)}</span>
-    </Link>
-  );
-}
-
-/** Acasă: brief-ul zilei — biletul de ~10, pasul piramidei, biletele lungi, rezumatul analistului și banca. */
+/** Acasă: biletul zilei, drumurile scurte și ce e important azi. Restul se deschide la atingere. */
 export default function HomePage() {
   const now = useNow();
   const today = todayRo();
@@ -66,82 +30,93 @@ export default function HomePage() {
   const { full, loading } = useTodayBoard(today, false);
   const history = useAsync(loadTicketsHistoryLite, []);
   const pyr = useAsync(() => loadPyramidSafe('1.20'), []);
+  const pyrSa = useAsync(() => loadPyramidSafe('sa'), []);
+  const claude = useAsync(() => getJSON<Analyst>('api/claude.json').catch(() => null), []);
+  const muse = useAsync(() => getJSON<Analyst>('api/muse.json').catch(() => null), []);
+  const brief = useAsync(() => getJSON<Brief>('api/brief/today.json').catch(() => null), []);
   const [order, setOrder] = useHomeOrder();
 
   const s10 = full.filter((t) => t.kind === 'acca_super' && t.variant === 's10');
+  const main = s10.find((t) => !finished(t)) ?? s10[0];
   const seen = new Set<string>();
   const long = [...full, ...(history.data ?? [])]
-    .filter((t) => t.kind === 'acca_super' && t.variant !== 's10' && !t.extra && (t.created_at ?? '') >= TICKETS_RESET && !finished(t))
+    .filter((t) => t.kind === 'acca_super' && t.variant !== 's10' && !t.extra && !t.test && afterReset(t) && !finished(t))
     .filter((t) => { const id = String(t.id); if (seen.has(id)) return false; seen.add(id); return true; })
-    .sort((a, b) => (b.total_odds ?? 0) - (a.total_odds ?? 0));
-
-  const p = pyr.data;
-  const start = p?.run?.start_date || null;
-  const stepRow = (p?.history ?? []).find((r) => r.date === today && (!start || r.date >= start));
-  const stepNo = p?.action?.step ?? (p?.run?.step != null ? p.run.step + 1 : null);
-  const pyrState = pyr.loading ? '…' : !p ? 'fără date'
-    : stepRow?.result === 'won' ? 'câștigat' : stepRow?.result === 'lost' ? 'pierdut'
-      : p.today?.status !== 'pick' || stepRow?.status === 'no_bet' ? 'pauză azi' : 'în joc';
-  const pyrOdd = p?.today?.main?.total_odds ?? stepRow?.odds ?? null;
-  const s10Best = s10[0];
+    .sort(byOdds);
+  const week = addDays(today, -6);
+  const won = (history.data ?? []).filter((t) => t.status === 'won' && (t.date ?? '') >= week).length;
+  const cornere = full.filter((t) => t.kind === 'acca_corners' && !t.test && !t.extra && !finished(t)).length;
+  const step = (p: typeof pyr.data) => p?.action?.step ?? (p?.run?.step != null ? p.run.step + 1 : null);
+  const stepTxt = (q: typeof pyr) => (q.loading ? '…' : !q.data ? 'fără date' : q.data.today?.status === 'pick' ? `pasul ${step(q.data) ?? 1}, cotă ${fo(q.data.today.main?.total_odds ?? null)}` : 'pauză azi');
+  const count = (q: { data: Analyst | null; loading: boolean }) => (q.loading ? '…' : q.data?.today?.length ? `${q.data.today.length} bilete` : 'fără bilete');
+  const warnings = brief.data?.warnings ?? [];
+  const kick = main ? firstKick(main) : Infinity;
 
   const blocks: Record<HomeSection, ReactNode> = {
-    brief: <AnalystBrief key="brief" />,
-    s10: (
-      <Section key="s10" tone="glow-1" icon={<Target className="h-5 w-5" />} title="Cotă ~10 azi" aside="meciuri de azi, 10–24" to="/bilete" link="Toate biletele">
-        {loading ? <p className="hb-empty">Se încarcă biletele…</p> : s10.length === 0
-          ? <p className="hb-empty">Niciun bilet de cotă ~10 azi. Când nu sunt meciuri potrivite, nu se forțează.</p>
-          : s10.map((t, i) => <TicketRow key={t.id} t={t} label={s10.length > 1 ? `Biletul ${i + 1}` : 'Biletul zilei'} now={now} />)}
-      </Section>
+    s10: s10.length > 1 && (
+      <section key="s10">
+        <Head title="Cotă ~10 azi" to="/bilete?fila=robot" link="Toate" />
+        <div className="space-y-2">{s10.filter((t) => t !== main).map((t) => <TicketRow key={t.id} t={t} hero title="Cotă ~10" />)}</div>
+      </section>
+    ),
+    brief: (
+      <section key="brief">
+        <Head title="De știut azi" />
+        {warnings.length > 0 && <ul className="nv-notes">{warnings.slice(0, 2).map((w) => <li key={w}><AlertTriangle aria-hidden /><span>{w}</span></li>)}</ul>}
+        <div className="nv-list mt-2"><More title="Analiza zilei" hint={brief.data?.headline}><AnalystBrief /></More></div>
+      </section>
     ),
     pyramid: (
-      <Section key="pyramid" tone="glow-2" icon={<Layers className="h-5 w-5" />} title="Piramida 1,45" aside={stepNo ? `pasul ${stepNo}` : undefined} to="/piramida" link="Deschide piramida">
-        <div className="hb-card">
-          <dl className="hb-pyr-grid">
-            <div><dt>Azi</dt><dd>{pyrState}</dd></div>
-            <div><dt>Cotă</dt><dd className="num">{pyrOdd ? fo(pyrOdd) : '—'}</dd></div>
-            <div><dt>Bancă</dt><dd className="num">{p?.run?.bank != null ? lei(p.run.bank) : '—'}</dd></div>
-          </dl>
-          {(p?.action?.today || p?.today?.reason) && <p className="hb-note">{p?.action?.today ?? p?.today?.reason}</p>}
+      <section key="pyramid">
+        <Head title="Piramide" />
+        <div className="nv-list">
+          <NavRow to="/piramida?pista=sa" mark={<SecMark id="piramida" />} name="SuperAvantaj" hint={stepTxt(pyrSa)} />
+          <NavRow to="/piramida?pista=145" mark={<SecMark id="piramida" />} name="Piramida 1,45" hint={stepTxt(pyr)} />
         </div>
-      </Section>
+      </section>
     ),
-    long: (
-      <Section key="long" tone="glow-3" icon={<Rocket className="h-5 w-5" />} title="Bilete lungi" aside={history.loading ? '…' : `${long.length} active`} to="/bilete" link="Toate biletele lungi">
-        {history.loading && loading ? <p className="hb-empty">Se încarcă…</p> : long.length === 0
-          ? <p className="hb-empty">Niciun bilet lung activ acum. Un bilet pierdut se înlocuiește la următoarea rulare.</p>
-          : (
-            <div className="hb-card hb-long">
-              {long.slice(0, 5).map((t) => (
-                <Link key={t.id} to={`/bilete?bilet=${t.id}`} className="hb-long-row">
-                  <span className="min-w-0 flex-1">
-                    <span className="hb-row-name">{LONG_LABEL[t.variant ?? ''] ?? 'Bilet lung'}</span>
-                    <span className="hb-track" aria-hidden><i style={{ width: `${(settledLegs(t) / Math.max(1, t.legs.length)) * 100}%` }} /></span>
-                    <span className="hb-row-meta">{settledLegs(t)}/{t.legs.length} meciuri decise{t.superbonus ? ` · SuperBonus ${t.superbonus}%` : ''}</span>
-                  </span>
-                  <span className="hb-odd hb-odd-sm">{fo(t.total_odds)}</span>
-                </Link>
-              ))}
-            </div>
-          )}
-      </Section>
+    long: (long.length > 0 || history.loading) && (
+      <section key="long">
+        <div className="nv-list">
+          <More title="Bilete mari în joc" hint={history.loading ? 'Se încarcă…' : `${long.length} bilete, cote ${fo(long[0]?.total_odds)} – ${Math.round(long[long.length - 1]?.total_odds ?? 0).toLocaleString('ro-RO')}`}>
+            <div className="space-y-2">{long.map((t) => <TicketRow key={t.id} t={t} title={rowTitle(t)} />)}</div>
+          </More>
+        </div>
+      </section>
     ),
-    bank: <BankrollPanel key="bank" />,
+    bank: <div key="bank" className="nv-list"><NavRow to="/statistici?rubrica=banca" mark={<span className="nv-ico"><LineChart /></span>} name="Banca și simulare" hint="Profit pe zile și unde poate ajunge" /></div>,
   };
 
   return (
-    <div className="home-brief space-y-6">
-      <header className="hb-hero tk-hero fade-up">
-        <div className="tk-hero-glow" aria-hidden />
-        <p className="dash-kicker"><span className="hb-live-dot" aria-hidden />{longDay(today)}{meta.data?.generated_at ? ` · actualizat ${roTime(meta.data.generated_at)}` : ''}</p>
-        <h1 className="mt-2">Brief-ul zilei</h1>
-        <p className="hb-lede">Cotă ~10, bilete lungi și piramida de 1,45. Probabilități estimate, nu promisiuni.</p>
-        <div className="hb-kpis">
-        <Link to="/bilete" className="hb-kpi" style={{ '--acc': 'var(--glow-1)' } as CSSProperties}><span className="hb-kpi-k"><Target className="h-3.5 w-3.5" />Cotă ~10</span><strong className="num">{loading ? '…' : s10Best ? fo(s10Best.total_odds) : '—'}</strong><span className="hb-kpi-s">{loading ? '' : s10.length ? `${s10.length} bilet${s10.length > 1 ? 'e' : ''} azi` : 'fără bilet azi'}</span></Link>
-        <Link to="/piramida" className="hb-kpi" style={{ '--acc': 'var(--glow-2)' } as CSSProperties}><span className="hb-kpi-k"><Layers className="h-3.5 w-3.5" />Piramidă</span><strong className="num">{stepNo ? `Pas ${stepNo}` : '—'}</strong><span className="hb-kpi-s">{pyrState}</span></Link>
-        <Link to="/bilete" className="hb-kpi" style={{ '--acc': 'var(--glow-3)' } as CSSProperties}><span className="hb-kpi-k"><Rocket className="h-3.5 w-3.5" />Lungi</span><strong className="num">{history.loading ? '…' : long.length}</strong><span className="hb-kpi-s">active</span></Link>
-        </div>
+    <div className="nv-page">
+      <header className="nv-top">
+        <h1>{longDay(today).split(',')[0]}</h1>
+        <p className="nv-sub">{longDay(today).split(',').slice(1).join(',').trim()}{meta.data?.generated_at ? ` · actualizat la ${roTime(meta.data.generated_at)}` : ''}</p>
       </header>
+
+      <button type="button" className="nv-search nv-search-btn" onClick={openSearch}><Search className="h-5 w-5 text-muted-foreground" aria-hidden /><span>Caută o echipă sau o rubrică</span></button>
+
+      {loading ? <Skeleton className="h-52 w-full rounded-3xl" /> : main ? (
+        <Link to={`/bilete?fila=robot&bilet=${main.id}`} className="nv-hero">
+          <span className="nv-hero-k">Biletul zilei</span>
+          <span className="nv-hero-v num">{fo(main.total_odds)}</span>
+          <span className="nv-hero-s">
+            {main.legs.length} meciuri · șansă {pct(main.p_ticket, 1)} · {Number.isFinite(kick) && kick > now ? `începe la ${roTime(new Date(kick).toISOString())}` : finished(main) ? (main.status === 'won' ? 'câștigat' : 'terminat') : 'în joc'}
+          </span>
+          <span className="nv-hero-go">Vezi biletul<ArrowRight className="h-4 w-4" /></span>
+        </Link>
+      ) : (
+        <div className="nv-hero"><span className="nv-hero-k">Biletul zilei</span><span className="nv-hero-s">Azi nu sunt destule meciuri potrivite pentru un bilet de ~10. Vezi celelalte rubrici mai jos.</span></div>
+      )}
+
+      <nav className="nv-grid" aria-label="Rubrici">
+        <Tile to="/bilete?fila=top" tone="sec-robot" mark={<SecMark id="robot" size="sm" />} name="Top azi" value="primele 3" />
+        <Tile to="/bilete?fila=cornere" tone="sec-cornere" mark={<SecMark id="cornere" size="sm" />} name="Cornere" value={loading ? '…' : cornere ? `${cornere} bilete` : 'vezi rubrica'} />
+        <Tile to="/bilete?fila=claude" tone="sec-claude" mark={<SecMark id="claude" size="sm" />} name="Claude" value={count(claude)} />
+        <Tile to="/bilete?fila=muse" tone="sec-muse" mark={<SecMark id="muse" size="sm" />} name="Muse" value={count(muse)} />
+        <Tile to="/statistici?rubrica=castigate" mark={<span className="nv-ico nv-ico-sm nv-ico-win"><Trophy /></span>} name="Câștigate" value={history.loading ? '…' : `${won} în 7 zile`} />
+        <Tile to="/generator" mark={<span className="nv-ico nv-ico-sm"><Calculator /></span>} name="Generator" value="bilet propriu" />
+      </nav>
 
       {order.map((k) => blocks[k])}
 

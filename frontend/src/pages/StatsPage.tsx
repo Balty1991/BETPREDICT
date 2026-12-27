@@ -1,157 +1,222 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { Activity, CalendarDays, LineChart, Trophy } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
-import { loadTickets, loadTicketsHistoryLite } from '@/lib/data';
-import { todayRo, pct, signed } from '@/lib/format';
-import { Pyramid140Stats } from '@/components/Pyramid140View';
-import { Loading } from '@/components/kit';
+import { todayRo, addDays } from '@/lib/format';
+import { SECTIONS, sectionOf, sectionTitle, tally, variantLabel, isSettled, isWon, wonOdds, type SectionDef } from '@/lib/sections';
+import { useSections, useWonTickets } from '@/lib/useSections';
+import { TicketRow } from '@/components/TicketCard';
+import { Empty, Skeleton } from '@/components/kit';
 import { BankrollPanel } from '@/components/BankrollPanel';
 import { HealthReport } from '@/components/HealthReport';
+import { Pyramid140Stats } from '@/components/Pyramid140View';
+import { CornerTrack, NearMiss, RuleCheck, TrackStats } from '@/components/tickets/stats';
+import type { CornerDoc, RuleDoc, TrackDoc } from '@/components/tickets/shared';
+import { Figures, Head, More, NavRow, PageTop, SecMark, Switcher, acc, oddTxt, roiTone, roiTxt } from '@/components/nova/ui';
 import type { Ticket } from '@/lib/types';
-import { STATS_SINCE } from '@/lib/rules';
+import { cn } from '@/lib/utils';
 
-const BANDS: Array<[string, string]> = [
-  ['4', '4 meciuri'],
-  ['6', '6 meciuri'],
-  ['500', '500+'],
-  ['1000', '1000+'],
-  ['10000', '10000+'],
-];
+const HELP = (
+  <>
+    <p><b>Câștigate din terminate</b>: 12/92 înseamnă că din 92 de bilete încheiate au ieșit 12.</p>
+    <p><b>Rezultatul în procente</b> e la miză egală pe fiecare bilet, cu SuperBonus: +20% înseamnă că la 100 de lei puși ai fi rămas cu 120.</p>
+    <p>O selecție anulată sau pierdută pe jumătate scade cota plătită. Cifrele folosesc cota plătită, nu pe cea scrisă la început.</p>
+    <p>La cotele mari un singur bilet câștigat mută mult procentul. Sub câteva sute de bilete, cifrele arată mai mult norocul decât metoda.</p>
+  </>
+);
 
-type AggS = { n: number; won: number; lost: number; pending: number; expected: number; roi: number | null; best: number | null };
-
-type TierS = { variant: string; target: number; n: number; won: number; lost: number; pending: number; expected: number; roi: number | null; best: number | null };
-
-function fmtTarget(t: number) {
-  return String(Math.round(t)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-}
-
-function TierCard({ label, t }: { label: string; t: TierS }) {
-  return (
-    <article className="band-card">
-      <span className="door-k">{label} · cotă {fmtTarget(t.target)}</span>
-      <strong className={t.roi == null ? '' : t.roi >= 0 ? 'text-win' : 'text-loss'}>{t.roi == null ? '—' : signed(t.roi * 100, 0, '%')}</strong>
-      <span>{t.n ? `${t.won} din ${t.n} câștigate · ${t.pending} în joc` : `${t.pending} în joc, nimic decontat`}</span>
-      {t.best != null && <span>record {Math.round(t.best)}</span>}
-    </article>
-  );
-}
-
-function TestCard({ label, a, note }: { label: string; a?: AggS | null; note?: string }) {
-  if (!a) return null;
-  return (
-    <article className="band-card">
-      <span className="door-k">{label}</span>
-      <strong className={a.roi == null ? '' : a.roi >= 0 ? 'text-win' : 'text-loss'}>{a.roi == null ? '—' : signed(a.roi * 100, 0, '%')}</strong>
-      <span>{a.n ? `${a.won} din ${a.n} câștigate · ${a.pending} în joc` : `${a.pending} în joc, nimic decontat`}</span>
-      {note && <span>{note}</span>}
-    </article>
-  );
-}
-
-function row(list: Ticket[]) {
-  const done = list.filter((t) => t.status === 'won' || t.status === 'lost');
-  const won = done.filter((t) => t.status === 'won').length;
-  const profit = done.reduce((a, t) => a + (t.status === 'won' ? (t.total_odds_published ?? t.total_odds) - 1 : -1), 0);
-  return { n: list.length, settled: done.length, won, lost: done.length - won, profit, roi: done.length ? profit / done.length : null };
-}
-
-/** Performanța celor trei produse (bancă, ROI, calibrare, simulator), apoi piramida live și urmărirea cornerelor. */
+/** Statistici: întâi rubricile, fiecare cu biletele ei câștigate; analizele stau separat, dedesubt. */
 export default function StatsPage() {
-  const superStats = useAsync(() => getJSON<{ tiers?: TierS[]; since?: string; test?: AggS; test_r43?: AggS }>('api/stats/super_tickets.json').catch(() => null), []);
-  const cornerStats = useAsync(() => getJSON<{ tiers?: TierS[]; since?: string; test?: AggS }>('api/stats/corner_tickets.json').catch(() => null), []);
-  const hist = useAsync(loadTicketsHistoryLite, []);
-  const today = useAsync(() => loadTickets(todayRo()), []);
-  const tickets = useMemo(() => {
-    const map = new Map<string, Ticket>();
-    for (const t of [...(today.data?.tickets ?? []), ...(hist.data ?? [])]) {
-      if (t.kind !== 'acca_corners') continue;
-      if ((t.date ?? '') < STATS_SINCE) continue;
-      map.set(String(t.id), t);
-    }
-    return [...map.values()];
-  }, [hist.data, today.data]);
-  const loadingCorners = (hist.loading && !hist.data) || (today.loading && !today.data);
-  const all = row(tickets);
-  const bands = BANDS.map(([v, label]) => ({ label, ...row(tickets.filter((t) => t.variant === v)) })).filter((r) => r.n);
+  const [sp] = useSearchParams();
+  const id = sp.get('rubrica');
+  if (id === 'castigate') return <AllWon />;
+  if (id === 'banca') return <Sub title="Banca și simulare" sub="Cât s-a câștigat și unde poate ajunge"><BankrollPanel /></Sub>;
+  if (id === 'sanatate') return <Sub title="Sănătatea predicțiilor" sub="Cât de bine nimeresc șansele estimate"><HealthReport /></Sub>;
+  const sec = sectionOf(id);
+  return sec ? <SectionStats key={sec.id} sec={sec} /> : <Hub />;
+}
+
+const BACK = { to: '/statistici', label: 'Statistici' };
+function Sub({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
+  return <div className="nv-page"><PageTop back={BACK} title={title} sub={sub} />{children}</div>;
+}
+
+function Hub() {
+  const { lists, tallies, loading } = useSections();
+  const wonAll = useMemo(() => allWon(lists), [lists]);
+  const week = addDays(todayRo(), -6);
+  const best = wonAll.filter((t) => t.kind !== 'pyramid').reduce<Ticket | null>((b, t) => (!b || wonOdds(t) > wonOdds(b) ? t : b), null);
+  const shown = SECTIONS.filter((s) => tallies[s.id].n + tallies[s.id].pending > 0 || s.id === 'mele');
   return (
-    <div className="space-y-6">
-      <header className="desk-hero">
-        <p className="dash-kicker">Performanță și bancă</p>
-        <h1>Rezultate</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Biletul de ~10, biletele lungi și piramida de 1,45: cât au câștigat față de cât se aștepta, ROI cu SuperBonus, prețuri față de închidere și unde poate ajunge banca.</p>
-      </header>
+    <div className="nv-page">
+      <PageTop title="Statistici" sub="Cifrele și biletele câștigate, pe rubrici" help={HELP} />
+      <NavHero loading={loading} n={wonAll.length} week={wonAll.filter((t) => (t.date ?? '') >= week).length} best={best} />
 
-      <BankrollPanel />
-
-      {(superStats.data?.tiers?.length || cornerStats.data?.tiers?.length) ? (
-        <section className="space-y-2" aria-label="Detalii pe praguri">
-          <div>
-            <h2 className="text-base font-semibold">Detalii pe praguri</h2>
-            <p className="text-xs text-muted-foreground">Fiecare prag în parte, aceleași cifre ca pe pagina Bilete{(superStats.data?.since || cornerStats.data?.since) ? `, de la ${((superStats.data?.since || cornerStats.data?.since) as string).slice(0, 10).split('-').reverse().join('.')}` : ''}. ROI la 1 unitate pe bilet.</p>
-          </div>
-          {superStats.data?.tiers?.length ? (
-            <>
-              <h3 className="text-sm font-semibold">Robot</h3>
-              <div className="band-grid">
-                {superStats.data.tiers.map((t) => <TierCard key={t.variant} label="Robot" t={t} />)}
-              </div>
-            </>
-          ) : null}
-          {cornerStats.data?.tiers?.length ? (
-            <>
-              <h3 className="text-sm font-semibold">Cornere</h3>
-              <div className="band-grid">
-                {cornerStats.data.tiers.map((t) => <TierCard key={t.variant} label="Cornere" t={t} />)}
-              </div>
-            </>
-          ) : null}
-        </section>
-      ) : null}
-
-      <HealthReport />
-
-      <section className="space-y-2" aria-label="Piramidă 1,45">
-        <h2 className="text-base font-semibold">Piramida 1,45 · seria în curs</h2>
-        <Pyramid140Stats track="1.20" />
-      </section>
-
-      <section className="space-y-2" aria-label="Cornere">
-        <div>
-          <h2 className="text-base font-semibold">Cornere · urmărire</h2>
-          <p className="text-xs text-muted-foreground">De la {STATS_SINCE.split('-').reverse().join('.')}, ROI la 1 unitate pe bilet.</p>
-        </div>
-        {loadingCorners ? <Loading rows={1} /> : (
-          <div className="band-grid">
-            <article className="band-card band-all">
-              <span className="door-k">Toate cornerele</span>
-              <strong className={all.roi == null ? '' : all.roi >= 0 ? 'text-win' : 'text-loss'}>{all.roi == null ? '—' : signed(all.roi * 100, 0, '%')}</strong>
-              <span>{all.settled ? `${all.won} din ${all.settled} · ${signed(all.profit, 1)} u` : `${all.n} bilete, nimic decontat`}</span>
-            </article>
-            {bands.map((b) => (
-              <article key={b.label} className="band-card">
-                <span className="door-k">{b.label}</span>
-                <strong className={b.roi == null ? '' : b.roi >= 0 ? 'text-win' : 'text-loss'}>{b.roi == null ? '—' : signed(b.roi * 100, 0, '%')}</strong>
-                <span>{b.settled ? `${b.won}/${b.settled} · ${pct(b.won / b.settled)}` : `${b.n} în listă`}</span>
-              </article>
-            ))}
+      <section>
+        <Head title="Pe rubrici" />
+        {loading ? <Skeleton className="h-72 w-full rounded-3xl" /> : (
+          <div className="nv-list">
+            {shown.map((s) => {
+              const t = tallies[s.id];
+              return (
+                <NavRow key={s.id} to={`/statistici?rubrica=${s.id}`} mark={<SecMark id={s.id} />} name={s.name}
+                  hint={t.n ? <><b className={cn('num', t.won && 'text-win')}>{t.won}</b> din <span className="num">{t.n}</span> câștigate{t.pending ? ` · ${t.pending} în joc` : ''}</> : t.pending ? `${t.pending} în joc, niciunul terminat` : 'niciun bilet încă'}
+                  right={<span className={cn('nv-val num', roiTone(t.roi) === 'win' && 'text-win', roiTone(t.roi) === 'loss' && 'text-loss')}>{roiTxt(t.roi)}</span>} />
+              );
+            })}
           </div>
         )}
       </section>
 
-      {(superStats.data?.test || superStats.data?.test_r43 || cornerStats.data?.test) && (
-        <section className="space-y-2" aria-label="Test">
-          <div>
-            <h2 className="text-base font-semibold">Test · experimente urmărite separat</h2>
-            <p className="text-xs text-muted-foreground">Biletele de test nu intră în cifrele de mai sus. Citirea variantei R4-3 se face după 100 de bilete decontate.</p>
-          </div>
-          <div className="band-grid">
-            <TestCard label="Robot · Test 100+" a={superStats.data?.test} />
-            <TestCard label="Robot · Test R4-3" a={superStats.data?.test_r43} />
-            <TestCard label="Cornere · Test" a={cornerStats.data?.test} />
-          </div>
-        </section>
-      )}
+      <section>
+        <Head title="Analize" />
+        <div className="nv-list">
+          <NavRow to="/statistici?rubrica=banca" mark={<span className="nv-ico"><LineChart /></span>} name="Banca și simulare" hint="Profit pe zile, scăderi, 30 de zile înainte" />
+          <NavRow to="/statistici?rubrica=sanatate" mark={<span className="nv-ico"><Activity /></span>} name="Sănătatea predicțiilor" hint="Șansa estimată față de cât a ieșit" />
+          <NavRow to="/istoric" mark={<span className="nv-ico"><CalendarDays /></span>} name="Predicții pe zile" hint="Câte selecții au intrat în fiecare zi" />
+        </div>
+      </section>
     </div>
   );
 }
 
+function NavHero({ loading, n, week, best }: { loading: boolean; n: number; week: number; best: Ticket | null }) {
+  return (
+    <a href="#/statistici?rubrica=castigate" className="nv-hero nv-hero-win">
+      <span className="nv-hero-k"><Trophy className="h-4 w-4" />Bilete câștigate</span>
+      <span className="nv-hero-v num">{loading ? '…' : n}</span>
+      <span className="nv-hero-s">{loading ? '' : <>{week} în ultimele 7 zile{best ? <> · cel mai mare la cota <b className="num">{oddTxt(wonOdds(best))}</b> ({sectionTitle(best)})</> : null}</>}</span>
+      <span className="nv-hero-go">Vezi-le pe toate</span>
+    </a>
+  );
+}
+
+const allWon = (lists: ReturnType<typeof useSections>['lists']) => {
+  const seen = new Map<string, Ticket>();
+  for (const s of SECTIONS) for (const t of lists[s.id]) if (isWon(t)) seen.set(String(t.id), t);
+  return [...seen.values()].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || Number(b.id) - Number(a.id));
+};
+
+function AllWon() {
+  const { lists, loading } = useSections();
+  const [sec, setSec] = useState<SectionDef['id'] | 'all'>('all');
+  const all = useMemo(() => allWon(lists), [lists]);
+  const has = SECTIONS.filter((s) => lists[s.id].some(isWon));
+  const list = sec === 'all' ? all : lists[sec].filter(isWon);
+  return (
+    <div className="nv-page">
+      <PageTop back={BACK} title="Bilete câștigate" sub="Atinge un bilet ca să-i vezi selecțiile" />
+      <div className="nv-chips" role="group" aria-label="Rubrica">
+        <button type="button" aria-pressed={sec === 'all'} onClick={() => setSec('all')}>Toate <span className="num">{all.length}</span></button>
+        {has.map((s) => <button key={s.id} type="button" aria-pressed={sec === s.id} onClick={() => setSec(s.id)} style={acc(s.tone)}><i aria-hidden />{s.name} <span className="num">{lists[s.id].filter(isWon).length}</span></button>)}
+      </div>
+      <WonList key={sec} list={list} busy={loading} />
+    </div>
+  );
+}
+
+const PAGE = 15;
+/** Biletele câștigate ale unei rubrici: cele mai noi sau cele mai mari primele; la atingere se deschide biletul întreg. */
+function WonList({ list, busy, empty }: { list: Ticket[]; busy: boolean; empty?: string }) {
+  const { tickets, loading } = useWonTickets(list);
+  const [sort, setSort] = useState<'new' | 'odds'>('new');
+  const [n, setN] = useState(PAGE);
+  if (busy || (loading && list.length > 0)) return <div className="space-y-2" aria-busy><Skeleton className="h-20 w-full rounded-2xl" /><Skeleton className="h-20 w-full rounded-2xl" /><Skeleton className="h-20 w-full rounded-2xl" /></div>;
+  if (!tickets.length) return <Empty title="Niciun bilet câștigat încă" icon={<Trophy className="h-8 w-8" />}>{empty ?? 'Primul apare aici imediat ce se termină ultimul lui meci.'}</Empty>;
+  const sorted = sort === 'odds' ? [...tickets].sort((a, b) => wonOdds(b) - wonOdds(a)) : tickets;
+  return (
+    <div className="space-y-2">
+      {tickets.length > 1 && <div className="flex justify-end gap-3 text-[13px]">
+        {([['new', 'Cele mai noi'], ['odds', 'Cota cea mai mare']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={sort === v} className={cn('nv-sort', sort === v && 'is-on')} onClick={() => setSort(v)}>{l}</button>)}
+      </div>}
+      {sorted.slice(0, n).map((t) => <TicketRow key={String(t.id)} t={t} title={sectionTitle(t)} />)}
+      {sorted.length > n && <button type="button" className="btn btn-outline w-full" onClick={() => setN(n + PAGE)}>Mai multe ({sorted.length - n})</button>}
+    </div>
+  );
+}
+
+type View = 'won' | 'tiers' | 'more';
+
+function SectionStats({ sec }: { sec: SectionDef }) {
+  const { lists, tallies, loading } = useSections();
+  const [view, setView] = useState<View>('won');
+  const list = lists[sec.id];
+  const t = tallies[sec.id];
+  const deep = ['robot', 'cornere', 'piramida', 'test', 'extra'].includes(sec.id);
+  const last = list.filter(isSettled).slice(0, 20).reverse();
+  return (
+    <div className="nv-page" style={acc(sec.tone)}>
+      <PageTop back={BACK} mark={<SecMark id={sec.id} size="lg" />} title={sec.name} sub={sec.hint} help={HELP} />
+      <div className="nv-panel">
+        <Figures items={[
+          { k: 'Câștigate', v: loading ? '…' : <>{t.won}<small>/{t.n}</small></>, tone: t.won ? 'win' : '' },
+          { k: 'Rezultat', v: loading ? '…' : roiTxt(t.roi), tone: roiTone(t.roi) },
+          { k: 'Cota max', v: loading ? '…' : oddTxt(t.best) },
+          { k: 'În joc', v: loading ? '…' : t.pending },
+        ]} />
+        {last.length > 3 && (
+          <div className="nv-spark" role="img" aria-label={`Ultimele ${last.length} bilete terminate, cele mai noi la dreapta: ${last.filter(isWon).length} câștigate`}>
+            {last.map((x) => <i key={String(x.id)} className={isWon(x) ? 'w' : 'l'} />)}
+          </div>
+        )}
+        {last.length > 3 && <p className="nv-cap">Ultimele {last.length} terminate, cel mai nou la dreapta</p>}
+      </div>
+
+      <Switcher<View> label="Ce vezi" value={view} onChange={setView} options={[
+        { value: 'won', label: 'Câștigate', n: loading ? undefined : t.won },
+        { value: 'tiers', label: 'Pe cote' },
+        ...(deep ? [{ value: 'more' as View, label: 'Detalii' }] : []),
+      ]} />
+
+      {view === 'won' && <WonList list={list} busy={loading} empty={t.n ? `Din ${t.n} terminate încă n-a ieșit niciunul.` : undefined} />}
+      {view === 'tiers' && <Tiers list={list} />}
+      {view === 'more' && <Deep id={sec.id} />}
+
+      <div className="nv-list">
+        <NavRow to={sec.live} mark={<SecMark id={sec.id} size="sm" />} name="Biletele în joc" hint={sec.id === 'piramida' ? 'Deschide piramida' : 'Deschide rubrica în Bilete'} />
+        {['robot', 'cornere', 'claude', 'muse', 'mele', 'test'].includes(sec.id) && <NavRow to={`/bilete?fila=istoric&produs=${sec.id}`} mark={<span className="nv-ico nv-ico-sm"><CalendarDays /></span>} name="Toate terminate" hint="Și cele pierdute, pe zile" />}
+      </div>
+    </div>
+  );
+}
+
+function Tiers({ list }: { list: Ticket[] }) {
+  const rows = useMemo(() => {
+    const g = new Map<string, Ticket[]>();
+    for (const t of list) { const k = variantLabel(t); g.set(k, [...(g.get(k) ?? []), t]); }
+    const mid = (ts: Ticket[]) => ts.reduce((s, t) => s + Number(t.target_odds ?? t.total_odds ?? 0), 0) / ts.length;
+    return [...g.entries()].map(([k, ts]) => ({ k, t: tally(ts), o: mid(ts) })).filter((x) => x.t.n + x.t.pending > 0).sort((a, b) => a.o - b.o);
+  }, [list]);
+  if (!rows.length) return <Empty title="Încă nimic de arătat">Cifrele apar după primele bilete terminate.</Empty>;
+  return (
+    <div className="nv-panel nv-table">
+      <table>
+        <thead><tr><th scope="col">Tip</th><th scope="col">Câștigate</th><th scope="col">Așteptat</th><th scope="col">Rezultat</th></tr></thead>
+        <tbody>{rows.map(({ k, t }) => (
+          <tr key={k}><th scope="row">{k}</th>
+            <td className="num"><b className={t.won ? 'text-win' : ''}>{t.won}</b>/{t.n}</td>
+            <td className="num">{t.n ? t.expected.toFixed(1).replace('.', ',') : '—'}</td>
+            <td className={cn('num font-bold', roiTone(t.roi) === 'win' && 'text-win', roiTone(t.roi) === 'loss' && 'text-loss')}>{roiTxt(t.roi)}</td></tr>
+        ))}</tbody>
+      </table>
+      <p className="nv-cap">„Așteptat” = câte ar fi trebuit să iasă după șansele scrise pe bilete.</p>
+    </div>
+  );
+}
+
+function Deep({ id }: { id: SectionDef['id'] }) {
+  const track = useAsync(() => getJSON<TrackDoc>('api/stats/super_tickets.json').catch(() => null), []);
+  const corners = useAsync(() => getJSON<CornerDoc>('api/stats/corner_tickets.json').catch(() => null), []);
+  const rules = useAsync(() => getJSON<RuleDoc>('api/stats/rule_check.json').catch(() => null), []);
+  if (id === 'piramida') return <Pyramid140Stats track="1.20" />;
+  if (track.loading || corners.loading) return <Skeleton className="h-60 w-full rounded-3xl" />;
+  if (id === 'robot') return <div className="space-y-3"><TrackStats d={track.data} /><RuleCheck d={rules.data} /></div>;
+  if (id === 'cornere') return <CornerTrack d={corners.data} />;
+  if (id === 'test') return (
+    <div className="space-y-3">
+      <NearMiss n={track.data?.test_near} fila="test" /><NearMiss n={corners.data?.test_near} fila="test" />
+      <More title="Ce se testează" open><div className="nv-prose"><p><b>100+</b>: dacă biletele foarte mari ies măcar din când în când.</p><p><b>R4-3</b>: o structură care a mers în simulare. Verdictul se dă după 100 de bilete terminate.</p><p>Biletele de test nu intră în cifrele Robotului și ale Cornerelor.</p></div></More>
+    </div>
+  );
+  return <p className="nv-panel nv-prose">Al doilea set de bilete mari, pentru buget mai mare. Nu intră în cifrele Robotului.</p>;
+}

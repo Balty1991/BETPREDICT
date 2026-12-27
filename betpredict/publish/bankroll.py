@@ -66,11 +66,13 @@ def _tickets(conn: sqlite3.Connection, kind: str, variants: Sequence[str], since
         f"""SELECT id, variant, status, total_odds, p_ticket, notes, day, created_at, settled_at, clv FROM ticket
             WHERE kind=? AND variant IN ({q}) AND status NOT IN ('replaced','void') AND created_at>=?
             ORDER BY COALESCE(settled_at, created_at), id""", (kind, *variants, since)).fetchall()
+    from betpredict.settle import won_multiplier
+
     out = []
     for r in rows:
         n = _notes(r[5])
         odds = float(r[3] or 0)
-        pay = float(n.get("payout_bonus") or odds or 0)
+        pay = won_multiplier(conn, r[0], odds, r[5]) if r[2] == "won" else float(n.get("payout_bonus") or odds or 0)
         out.append({"id": r[0], "variant": r[1], "status": r[2], "odds": odds, "pay": pay, "p": float(r[4] or 0),
                     "day": r[6] or (r[7] or "")[:10], "settled_at": r[8], "clv": r[9]})
     return out

@@ -1,0 +1,213 @@
+/* ════════════════════════════════════════════════════════════════════════════
+   BetPredict · stratul „Nova”
+   Ultimul strat încărcat (după casa.css). Ideea: o singură suprafață luminoasă pe
+   ecran (cardul principal), restul plat și aliniat; fiecare rubrică are culoarea ei.
+   Se poate scoate întreg, ștergând importul din main.tsx.
+   ════════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. Culorile rubricilor ─────────────────────────────────────────────── */
+:root.dark {
+  --sec-robot: 252 100% 77%; --sec-cornere: 152 68% 54%; --sec-claude: 18 95% 68%; --sec-muse: 316 85% 74%;
+  --sec-piramida: 205 95% 66%; --sec-boost: 44 96% 60%; --sec-test: 228 20% 72%; --sec-extra: 184 75% 55%; --sec-mele: 84 65% 58%;
+  --nv-line: 230 40% 85% / 0.08;
+  --nv-surface: 233 30% 9.5%;
+}
+:root:not(.dark) {
+  --sec-robot: 256 72% 52%; --sec-cornere: 155 78% 26%; --sec-claude: 16 80% 40%; --sec-muse: 318 65% 42%;
+  --sec-piramida: 212 85% 40%; --sec-boost: 36 92% 32%; --sec-test: 232 14% 40%; --sec-extra: 186 85% 26%; --sec-mele: 88 70% 26%;
+  --nv-line: 232 30% 40% / 0.13;
+  --nv-surface: 0 0% 100%;
+}
+
+/* ── 2. Pagina ──────────────────────────────────────────────────────────── */
+:root:root .app-shell { background-image: radial-gradient(90% 32% at 50% -10%, hsl(var(--glow-1) / 0.16), transparent 70%) !important; }
+.nv-page { display: flex; flex-direction: column; gap: 20px; }
+.nv-page > * { min-width: 0; }
+.nv-top h1 { margin: 0; }
+.nv-sub { margin-top: 5px; font-size: 14px; line-height: 1.35; color: hsl(var(--muted-foreground)); }
+.nv-back { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; margin: -8px 0 2px -2px; padding-right: 10px; font-size: 14px; font-weight: 600; color: hsl(var(--primary)); text-decoration: none; }
+.nv-help { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 99px; color: hsl(var(--muted-foreground)); }
+.nv-help:hover { background: hsl(var(--accent)); color: hsl(var(--foreground)); }
+.nv-prose { font-size: 14px; line-height: 1.5; color: hsl(var(--muted-foreground)); }
+.nv-prose > * + *, .nv-prose p + p { margin-top: 10px; }
+.nv-prose b { color: hsl(var(--foreground)); font-weight: 650; }
+.nv-none { padding: 14px 16px; border: 1px dashed hsl(var(--border)); border-radius: var(--r-md); font-size: 14px; line-height: 1.45; color: hsl(var(--muted-foreground)); }
+.nv-cap { margin-top: 8px; font-size: 12px; line-height: 1.4; color: hsl(var(--muted-foreground)); }
+.nv-label { margin: 0 2px 8px; font-size: 13px; font-weight: 600; color: hsl(var(--muted-foreground)); }
+
+/* carduri vechi: mai plate, fără umbre și ridicări */
+:root:root .card, :root:root .dash-panel { box-shadow: none !important; background: hsl(var(--nv-surface)) !important; border-color: hsl(var(--nv-line)) !important; }
+:root:root a.card:hover, :root:root .card-hover:hover { transform: none !important; box-shadow: none !important; }
+:root:root .stagger > * { animation: none !important; opacity: 1 !important; }
+
+/* ── 3. Titluri de bloc ─────────────────────────────────────────────────── */
+.nv-head { display: flex; align-items: center; gap: 8px; min-height: 40px; margin-bottom: 6px; }
+.nv-head h2 { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.02em; margin-right: auto; }
+.nv-head-i { display: grid; color: hsl(var(--acc, var(--primary))); }
+.nv-head-s { font-size: 13px; color: hsl(var(--muted-foreground)); white-space: nowrap; }
+.nv-n { font-size: 13px; font-weight: 600; color: hsl(var(--muted-foreground)); }
+.nv-link { display: inline-flex; align-items: center; min-height: 40px; font-size: 14px; font-weight: 600; color: hsl(var(--primary)); text-decoration: none; }
+
+/* ── 4. Semnul rubricii ─────────────────────────────────────────────────── */
+.nv-mark, .nv-ico { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 13px; color: hsl(var(--acc, var(--muted-foreground))); background: hsl(var(--acc, var(--muted-foreground)) / 0.13); }
+.nv-ico { color: hsl(var(--muted-foreground)); background: hsl(var(--muted-foreground) / 0.11); }
+.nv-mark svg, .nv-ico svg { width: 20px; height: 20px; }
+.nv-mark-sm, .nv-ico-sm { width: 32px; height: 32px; border-radius: 10px; }
+.nv-mark-sm svg, .nv-ico-sm svg { width: 17px; height: 17px; }
+.nv-mark-lg { width: 48px; height: 48px; border-radius: 15px; }
+.nv-mark-lg svg { width: 24px; height: 24px; }
+.nv-ico-win { color: hsl(var(--win)); background: hsl(var(--win) / 0.13); }
+
+/* ── 5. Panou, liste, rânduri ───────────────────────────────────────────── */
+.nv-panel, .nv-list { border: 1px solid hsl(var(--nv-line)); border-radius: var(--r-lg); background: hsl(var(--nv-surface)); }
+.nv-panel { padding: 16px; }
+.nv-list { overflow: hidden; }
+.nv-list > * + * { border-top: 1px solid hsl(var(--nv-line)); }
+.nv-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 11px 14px; text-align: left; color: inherit; text-decoration: none; transition: background-color var(--dur-1) ease; }
+a.nv-row:hover, button.nv-row:hover { background: hsl(var(--accent) / 0.55); }
+a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
+.nv-row-name { display: block; font-size: 15px; font-weight: 620; line-height: 1.3; overflow-wrap: anywhere; }
+.nv-row-hint { display: block; margin-top: 2px; font-size: 13px; line-height: 1.35; color: hsl(var(--muted-foreground)); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.nv-row-hint.nv-wrap { display: block; }
+.nv-row-main { display: block; margin-top: 2px; font-size: 14px; }
+.nv-val { font-size: 16px; font-weight: 650; }
+.nv-state { flex: none; font-size: 12.5px; font-weight: 650; }
+.nv-more-body { padding: 4px 14px 16px; }
+.nv-more .nv-chev { transition: transform var(--dur-2) var(--ease-out); }
+.nv-more.is-open .nv-chev { transform: rotate(180deg); }
+.nv-more:not(.nv-list > *) { border: 1px solid hsl(var(--nv-line)); border-radius: var(--r-lg); background: hsl(var(--nv-surface)); overflow: hidden; }
+.nv-more-body > .card { border-radius: var(--r-md) !important; }
+.nv-toggle { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; font-size: 14px; border: 1px solid hsl(var(--nv-line)); border-radius: var(--r-lg); background: hsl(var(--nv-surface)); }
+
+/* ── 6. Cifre ───────────────────────────────────────────────────────────── */
+.nv-figs { display: grid; gap: 10px; margin: 0; }
+.nv-figs > div { min-width: 0; }
+.nv-figs dt { font-size: 12px; line-height: 1.25; color: hsl(var(--muted-foreground)); }
+.nv-figs dd { margin: 4px 0 0; font-size: 19px; font-weight: 650; line-height: 1.1; white-space: nowrap; }
+.nv-figs dd small { font-size: 13px; font-weight: 500; color: hsl(var(--muted-foreground)); }
+.nv-figs div > span { display: block; margin-top: 3px; font-size: 12px; color: hsl(var(--muted-foreground)); }
+.nv-spark { display: flex; align-items: flex-end; gap: 3px; height: 26px; margin-top: 16px; }
+.nv-spark i { flex: 1; border-radius: 3px; }
+.nv-spark .w { height: 100%; background: hsl(var(--win)); }
+.nv-spark .l { height: 34%; background: hsl(var(--muted-foreground) / 0.35); }
+.nv-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.nv-table th, .nv-table td { padding: 10px 0; text-align: right; font-weight: 500; }
+.nv-table th:first-child { text-align: left; }
+.nv-table thead th { padding-top: 0; font-size: 12px; color: hsl(var(--muted-foreground)); }
+.nv-table tbody tr { border-top: 1px solid hsl(var(--nv-line)); }
+
+/* ── 7. Alegeri: comutator, rubrici, etichete, zile ─────────────────────── */
+.nv-switch { display: grid; gap: 3px; padding: 4px; border-radius: 16px; background: hsl(var(--elevated)); border: 1px solid hsl(var(--nv-line)); }
+.nv-switch button { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 42px; padding: 0 6px; border-radius: 12px; font-size: 14px; font-weight: 600; color: hsl(var(--muted-foreground)); transition: background-color var(--dur-2) ease, color var(--dur-2) ease; }
+.nv-switch button[aria-pressed='true'] { background: var(--brand-grad); color: #fff; }
+.nv-switch button[aria-pressed='true'] .nv-n { color: rgb(255 255 255 / 0.85); }
+.nv-sticky { position: sticky; top: 0; z-index: 20; margin: -6px -16px; padding: 6px 16px; background: hsl(var(--background) / 0.94); }
+.nv-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.nv-pick button { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; gap: 8px 6px; min-height: 78px; padding: 11px; border-radius: var(--r-md); border: 1px solid hsl(var(--nv-line)); background: hsl(var(--nv-surface)); font-size: 14px; font-weight: 600; text-align: left; }
+.nv-pick button > .truncate { grid-row: 2; grid-column: 1 / -1; }
+.nv-pick .nv-pick-n { grid-row: 1; grid-column: 2; justify-self: end; font-size: 16px; color: hsl(var(--foreground)); }
+.nv-pick button[aria-pressed='true'], .nv-pick button[aria-pressed='true'] span:not(.nv-mark) { color: hsl(var(--foreground)); }
+.nv-pick button[aria-pressed='true'] { border-color: hsl(var(--acc)); background: hsl(var(--acc) / 0.12); box-shadow: inset 0 0 0 1px hsl(var(--acc)); }
+.nv-pick button[aria-pressed='true'] .nv-mark { color: hsl(var(--acc)); }
+.nv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.nv-chips button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 13px; border-radius: 99px; border: 1px solid hsl(var(--border)); font-size: 14px; font-weight: 550; }
+.nv-chips button i { width: 8px; height: 8px; border-radius: 99px; background: hsl(var(--acc)); }
+.nv-chips button .num { font-size: 12.5px; color: hsl(var(--muted-foreground)); }
+.nv-chips button[aria-pressed='true'], .nv-chips button[aria-pressed='true'] span { background: transparent; color: hsl(var(--foreground)); }
+.nv-chips button[aria-pressed='true'] { border-color: hsl(var(--acc, var(--primary))); background: hsl(var(--acc, var(--primary)) / 0.16); }
+.nv-sort { min-height: 40px; color: hsl(var(--muted-foreground)); font-weight: 550; }
+.nv-sort.is-on { color: hsl(var(--primary)); font-weight: 650; }
+.nv-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 6px; }
+.nv-days button { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 54px; border-radius: 14px; border: 1px solid hsl(var(--nv-line)); background: hsl(var(--nv-surface)); font-size: 12px; }
+.nv-days button span { color: hsl(var(--muted-foreground)); }
+.nv-days button b { font-size: 13px; font-weight: 650; white-space: nowrap; }
+.nv-days button[aria-pressed='true'] { background: var(--brand-grad); border-color: transparent; }
+
+/* ── 8. Căutare ─────────────────────────────────────────────────────────── */
+.nv-search { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid hsl(var(--border)); border-radius: 16px; background: hsl(var(--nv-surface)); }
+.nv-search:focus-within { border-color: hsl(var(--primary)); }
+.nv-search input { flex: 1; min-width: 0; height: 46px; background: transparent; border: 0; outline: none !important; font-size: 16px; color: inherit; }
+.nv-search input::placeholder, .nv-search-btn span { color: hsl(var(--muted-foreground)); }
+.nv-search button { display: grid; place-items: center; width: 40px; height: 40px; margin-right: -8px; }
+.nv-search-btn { text-align: left; font-size: 15px; }
+.nv-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.nv-tiles a { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid hsl(var(--nv-line)); border-radius: var(--r-md); font-size: 13.5px; font-weight: 600; color: inherit; text-decoration: none; }
+
+/* ── 9. Cardul principal: singura suprafață cu lumină ───────────────────── */
+.nv-hero { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; padding: 20px; border-radius: var(--r-xl); color: #fff; text-decoration: none; background: radial-gradient(90% 120% at 100% 0%, hsl(var(--brand-c) / 0.55), transparent 60%), linear-gradient(135deg, hsl(262 70% 42%), hsl(230 75% 40%)); }
+.nv-hero-win { background: radial-gradient(90% 120% at 100% 0%, hsl(174 80% 42% / 0.5), transparent 60%), linear-gradient(135deg, hsl(160 80% 21%), hsl(196 80% 23%)); }
+.nv-hero-k { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; }
+.nv-hero-v { margin-top: 10px; font-size: 52px; font-weight: 650; line-height: 1; }
+.nv-hero-s { margin-top: 10px; font-size: 14px; line-height: 1.45; color: rgb(255 255 255 / 0.92); }
+.nv-hero-go { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; margin-top: 16px; padding: 0 16px; border-radius: 99px; background: #fff; color: hsl(240 60% 20%); font-size: 14px; font-weight: 650; }
+.nv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.nv-tile { display: flex; flex-direction: column; min-width: 0; padding: 12px; border: 1px solid hsl(var(--nv-line)); border-radius: var(--r-md); background: hsl(var(--nv-surface)); color: inherit; text-decoration: none; }
+.nv-tile:active, .nv-tiles a:active, .nv-pick button:active { background: hsl(var(--accent)); }
+.nv-tile-n { margin-top: 10px; font-size: 14.5px; font-weight: 640; }
+.nv-tile-v { margin-top: 1px; font-size: 12.5px; color: hsl(var(--muted-foreground)); }
+
+/* ── 10. Biletul ca rând ────────────────────────────────────────────────── */
+.nv-ticket { display: block; width: 100%; padding: 13px 14px; text-align: left; border: 1px solid hsl(var(--nv-line)); border-radius: var(--r-md); background: hsl(var(--nv-surface)); transition: background-color var(--dur-1) ease; }
+.nv-ticket:hover { background: hsl(var(--accent) / 0.55); }
+.nv-ticket.is-won { border-color: hsl(var(--win) / 0.45); }
+.nv-ticket.is-lost .nv-ticket-t, .nv-ticket.is-lost .nv-ticket-o { color: hsl(var(--muted-foreground)); }
+.nv-ticket-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 630; }
+.nv-ticket-m { display: block; margin-top: 2px; font-size: 13px; line-height: 1.35; color: hsl(var(--muted-foreground)); }
+.nv-ticket-o { flex: none; font-size: 18px; font-weight: 650; }
+.nv-ticket.is-won .nv-ticket-o { color: hsl(var(--win)); }
+.nv-rank { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 10px; font-size: 14px; font-weight: 650; background: hsl(var(--primary) / 0.14); color: hsl(var(--primary)); }
+.nv-tag { padding: 1px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600; background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); }
+
+/* ── 11. Diverse ────────────────────────────────────────────────────────── */
+.nv-budget { display: block; margin-top: -6px; padding: 4px 0; font-size: 13px; color: inherit; text-decoration: none; }
+.nv-budget b { font-weight: 650; }
+.nv-meter { display: block; height: 4px; margin-top: 8px; border-radius: 9px; overflow: hidden; background: hsl(var(--muted)); }
+.nv-meter i { display: block; height: 100%; border-radius: 9px; background: hsl(var(--win)); }
+.nv-sum { font-size: 13px; line-height: 1.5; color: hsl(var(--muted-foreground)); }
+.nv-sum b { font-weight: 650; }
+.nv-sum b:not(.text-win):not(.text-loss) { color: hsl(var(--foreground)); }
+.nv-notes { display: grid; gap: 8px; font-size: 14px; line-height: 1.4; }
+.nv-notes li { display: flex; gap: 10px; }
+.nv-notes svg { flex: none; width: 17px; height: 17px; margin-top: 2px; color: hsl(var(--warn)); }
+.nv-btn2 { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border: 1px solid hsl(var(--border)); border-radius: 16px; font-size: 14px; font-weight: 600; }
+.nv-btn2 svg { width: 18px; height: 18px; }
+.nv-pyr { display: grid; gap: 18px; }
+.nv-pyr > * { min-width: 0; }
+.nv-pyr h2 { margin: 0; font-size: 18px; }
+.nv-pyr-odd { font-size: 26px; font-weight: 650; line-height: 1; }
+.nv-pyr .nv-cap { margin-top: 4px; }
+.nv-pyr .nv-figs dd { font-size: 17px; }
+.nv-recs > * { padding: 12px 14px; }
+.nv-why summary, .nv-det summary { min-height: 32px; display: inline-flex; align-items: center; cursor: pointer; font-size: 13px; font-weight: 600; color: hsl(var(--primary)); list-style: none; }
+.nv-why p { font-size: 13px; line-height: 1.45; color: hsl(var(--muted-foreground)); padding-bottom: 4px; }
+
+/* ── 12. Bara de sus și bara de jos ─────────────────────────────────────── */
+:root:root .casa-nav { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
+:root:root .casa-tab { font-size: 11.5px; }
+
+@media (max-width: 350px) { .nv-grid, .nv-pick, .nv-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nv-figs dd { font-size: 16px; } .nv-switch button { font-size: 13px; } }
+@media (min-width: 768px) { .nv-grid, .nv-pick { grid-template-columns: repeat(6, minmax(0, 1fr)); } .nv-page { max-width: 860px; margin-inline: auto; } }
+@media (prefers-reduced-motion: reduce) { .nv-row, .nv-ticket, .nv-switch button, .nv-chev { transition: none !important; } }
+
+/* ── 13. Finisaje ───────────────────────────────────────────────────────── */
+.nv-ticket-m > span { white-space: nowrap; }
+.nv-ticket-m > span::after { content: ' '; white-space: normal; }
+.nv-ticket-bar { display: block; margin-top: 8px; }
+.nv-group > * + .space-y-2 { margin-top: 10px; }
+.nv-soft { background: transparent; }
+.nv-soft button[aria-pressed='true'] { background: hsl(var(--primary) / 0.16); color: hsl(var(--foreground)); }
+.nv-soft button[aria-pressed='true'] .truncate { color: hsl(var(--foreground)); }
+.nv-soft button[aria-pressed='true'] .nv-n { color: hsl(var(--muted-foreground)); }
+.nv-recs .nv-why { margin-top: -6px; }
+
+:root:root .nv-search input:focus-visible { outline: none !important; }
+:root:root .filter-bar { box-shadow: none; border: 0; background: hsl(var(--background) / 0.94); }
+
+/* Generatorul: pași plați, fără lumini; textul mărunt nu coboară sub 11–12 px */
+:root:root .gen-tone, :root:root .gen-tone[open], :root:root .mk-quick { border: 1px solid hsl(var(--nv-line)); background: hsl(var(--nv-surface)); box-shadow: none; }
+:root:root .gen-tone::after, :root:root .mk-quick::before, :root:root .mk-quick::after { display: none; }
+:root:root .gen-tone .sec-icon { width: 40px; height: 40px; border-radius: 13px; background: hsl(var(--acc) / 0.13); color: hsl(var(--acc)); box-shadow: none; }
+:root:root .mk-quick-btn { background: hsl(var(--elevated)); color: hsl(var(--foreground)); border: 1px solid hsl(var(--border)); box-shadow: none; }
+:root:root .gen-bar { box-shadow: 0 -8px 24px -16px rgb(0 0 0 / 0.6); }
+.nv-page .text-\[9px\], .nv-page .text-\[9\.5px\], .nv-page .text-\[10px\], .nv-page .text-\[10\.5px\] { font-size: 11px; }
+.nv-page .text-\[11px\], .nv-page .text-\[11\.5px\] { font-size: 12px; }

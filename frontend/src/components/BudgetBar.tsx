@@ -34,3 +34,23 @@ export function BudgetBar({ compact = false }: { compact?: boolean }) {
     </Link>
   );
 }
+
+/** Bugetul pe un singur rând: cât mai poți juca azi și săptămâna asta. */
+export function BudgetLine() {
+  const budget = useStore((s) => s.settings.weeklyBudget ?? 50);
+  const cap = useStore((s) => dailyCapLei(s.settings));
+  const week = useStore((s) => weekSpent(s.myTickets, new Date(), s.settings.weeklyBudget ?? 50));
+  const day = useStore((s) => daySpent(s.myTickets, new Date(), s.settings.weeklyBudget ?? 50));
+  if (!budget) return null;
+  const dayCap = Math.min(cap, Math.max(0, budget - week + day));
+  const left = Math.max(0, dayCap - day);
+  return (
+    <Link to="/setari" className="nv-budget" aria-label="Bugetul tău: deschide Setări">
+      <span className="flex items-baseline justify-between gap-2">
+        <span>Mai poți juca azi <b className="num">{left.toLocaleString('ro-RO')} lei</b></span>
+        <span className="text-muted-foreground">săptămâna: <span className="num">{Math.max(0, budget - week).toLocaleString('ro-RO')}/{budget.toLocaleString('ro-RO')}</span></span>
+      </span>
+      <span className="nv-meter" aria-hidden><i style={{ width: `${dayCap > 0 ? Math.min(100, (left / dayCap) * 100) : 0}%` }} /></span>
+    </Link>
+  );
+}

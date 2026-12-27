@@ -270,6 +270,8 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         ev_t = round(min(TICKET_EV_CAP, ev_t), 4)
     if p_t is not None:
         p_t = round(p_t, 6)
+    from betpredict.settle import settled_odds
+
     d: Dict[str, Any] = {
         "id": t["id"], "kind": t["kind"], "variant": t["variant"],
         "variant_label": VARIANTS.get(t["variant"], {"principal": "Principal", "alternativa": "Alternativă", "multi_zi": "Multi-zi",
@@ -286,6 +288,8 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         "bookmakers": sorted({x["bookmaker"] for x in out_legs if x["bookmaker"]}), "p_ticket": p_t, "ev": ev_t, "p_ticket_raw": notes.get("p_raw", t["p_ticket"]) if lottery else None,
         "status": t["status"], "payout": t["payout"], "settled_legs": settled, "legs_count": len(out_legs),
         "stake": t["stake"],
+        # doar la câștigate cu selecții anulate sau pe jumătate: cota la care s-a plătit de fapt
+        **({"settled_odds": so} if t["status"] == "won" and (so := settled_odds(conn, t["id"])) else {}),
         "effective_odds": round((t["payout"] or 0) / t["stake"], 2) if t["status"] in ("won", "lost", "partial") and t["stake"] else round(eff, 2),
         "system": sys_k or None, "system_label": f"sistem {len(out_legs) - sys_k}/{len(out_legs)}" if sys_k else None, "legs": out_legs,
         "stake_units": _stake_units(t),
@@ -659,11 +663,18 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
         lite_json.append(y)
     write_json(out_root / "api" / "tickets" / "history_lite.json",
                {"schema": "betpredict.tickets_history_lite.v1", "tickets": lite_json})
+    # Biletele câștigate, întregi (cu selecții): lista „Câștigate” din Statistici, fără cele ~10 MB ale istoricului complet.
+    write_json(out_root / "api" / "tickets" / "won.json", won_doc(hist_json))
     # Rezultatele selecțiilor (aceleași 90 de zile ca history.json; biletele mele „Plasat” pot fi vechi de o lună+), pentru decontarea biletelor mele în aplicație: în loc de
     # history.json întreg (~10 MB, secunde de așteptare pe telefon), un fișier mic doar cu meci/piață/rezultat.
     write_json(out_root / "api" / "tickets" / "leg_results.json", leg_results_doc(hist_json, today))
     repo.set_state(conn, "tickets.seen_fingerprints", _json.dumps({"fps": sorted(seen)}))
 
+
+
+def won_doc(hist_json: list) -> dict:
+    """Doar biletele câștigate, cu selecțiile lor, cele mai noi primele."""
+    return {"schema": "betpredict.tickets_won.v1", "tickets": [x for x in hist_json if x.get("status") == "won"]}
 
 
 def leg_results_doc(hist_json: list, today: date, days: int = 90) -> dict:

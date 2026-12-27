@@ -1,0 +1,83 @@
+import type { Ticket } from './types';
+import { isLostTicket } from './board';
+import { settledOdds } from './robot';
+
+/** Rubricile de bilete ale aplicației, definite într-un singur loc: aceleași nume, culori și reguli în
+ *  Acasă, Bilete, Încheiate, Statistici și Căutare. */
+export type SectionId = 'robot' | 'cornere' | 'claude' | 'muse' | 'piramida' | 'boost' | 'test' | 'extra' | 'mele';
+
+export interface SectionDef {
+  id: SectionId;
+  name: string;
+  hint: string;
+  /** Numele variabilei CSS cu accentul rubricii. */
+  tone: string;
+  /** Unde se văd biletele în joc ale rubricii. */
+  live: string;
+  match: (t: Ticket) => boolean;
+}
+
+// nou început (19.11.2026): biletele Robotului de dinainte nu se mai numără nicăieri
+const RESET = '2026-11-19T06:45:00Z';
+const fresh = (t: Ticket) => (t.created_at ?? '') >= RESET;
+const own = (t: Ticket) => t.created_by === 'user' || !!t.followed;
+
+export const SECTIONS: SectionDef[] = [
+  { id: 'robot', name: 'Robot', hint: 'Cotă ~10, ~50 și bilete mari', tone: 'sec-robot', live: '/bilete?fila=robot', match: (t) => t.kind === 'acca_super' && !t.test && !t.extra && fresh(t) },
+  { id: 'cornere', name: 'Cornere', hint: 'Goluri și cornere, de la ~10 în sus', tone: 'sec-cornere', live: '/bilete?fila=cornere', match: (t) => t.kind === 'acca_corners' && !t.test && !t.extra && fresh(t) },
+  { id: 'claude', name: 'Claude', hint: 'Analiză meci cu meci', tone: 'sec-claude', live: '/bilete?fila=claude', match: (t) => t.kind === 'claude' },
+  { id: 'muse', name: 'Muse', hint: 'Din statistici publice', tone: 'sec-muse', live: '/bilete?fila=muse', match: (t) => t.kind === 'muse' },
+  { id: 'piramida', name: 'Piramidă', hint: 'Pași la cote mici', tone: 'sec-piramida', live: '/piramida', match: (t) => t.kind === 'pyramid' },
+  { id: 'boost', name: 'Cote mărite', hint: 'Oferte Superbet cu cotă ridicată', tone: 'sec-boost', live: '/bilete', match: (t) => t.kind === 'acca_boost' && fresh(t) },
+  { id: 'test', name: 'Test', hint: 'Idei încercate înainte de a fi folosite', tone: 'sec-test', live: '/bilete?fila=test', match: (t) => !!t.test && fresh(t) },
+  { id: 'extra', name: 'Variante în plus', hint: 'Al doilea set de bilete mari', tone: 'sec-extra', live: '/bilete?fila=robot', match: (t) => !!t.extra && !t.test && fresh(t) },
+  { id: 'mele', name: 'Ale mele', hint: 'Marcate „Îl joc” sau din Generator', tone: 'sec-mele', live: '/bilete?fila=mele', match: own },
+];
+
+export const sectionOf = (id: string | null | undefined) => SECTIONS.find((s) => s.id === id);
+
+export const isWon = (t: Ticket) => t.status === 'won';
+export const isSettled = (t: Ticket) => t.status === 'won' || t.status === 'lost' || t.status === 'partial' || isLostTicket(t);
+/** Cota la care s-a plătit biletul: cea scrisă, sau cea recalculată când o selecție a fost anulată ori pe jumătate. */
+export const wonOdds = (t: Ticket) => settledOdds(t) ?? t.total_odds ?? 0;
+/** Cât încasezi la 1 leu: cota plătită, plus SuperBonusul aplicat pe câștig (ca în pipeline). */
+export const paid = (t: Ticket) => { const o = wonOdds(t); return o + (t.superbonus ?? 0) * Math.max(0, o - 1); };
+
+export interface Tally { n: number; won: number; pending: number; profit: number; roi: number | null; best: number | null; expected: number }
+/** Câștigate, terminate și rezultatul la miză egală (1 leu pe bilet). */
+export function tally(list: Ticket[]): Tally {
+  const done = list.filter(isSettled);
+  const won = done.filter(isWon);
+  const profit = won.reduce((s, t) => s + paid(t), 0) - done.length;
+  return {
+    n: done.length, won: won.length, pending: list.filter((t) => (!t.status || t.status === 'pending') && !isLostTicket(t)).length,
+    profit, roi: done.length ? profit / done.length : null, best: won.length ? Math.max(...won.map(wonOdds)) : null,
+    expected: done.reduce((s, t) => s + (t.p_ticket ?? 0), 0),
+  };
+}
+
+const VAR: Record<string, string> = {
+  m5: 'sub 5', m10: '~10', m50: '~50', m100: '~100', m500: '~500',
+  e10: '~10', e100: '~100', e500: '~500', e1000: '~1.000',
+  c10: 'clasic ~10', c100: 'clasic ~100', c500: 'clasic ~500', c1000: 'clasic ~1.000',
+  p120: 'Piramida 1,45', psa: 'SuperAvantaj', p200v: 'Value 2.00', r43: 'R4-3', cote_marite: 'Cotă mărită',
+};
+/** Eticheta scurtă a tipului de bilet în rubrica lui: „~10”, „clasic ~100”, „SuperAvantaj”. */
+export function variantLabel(t: Pick<Ticket, 'variant' | 'kind' | 'variant_label' | 'target_odds'>): string {
+  const v = String(t.variant ?? '');
+  if (VAR[v]) return VAR[v];
+  const n = Number(v.replace(/^s/, ''));
+  if (Number.isFinite(n) && n > 0) return `~${n.toLocaleString('ro-RO')}`;
+  if (t.variant_label) return t.variant_label;
+  return t.target_odds ? `~${t.target_odds.toLocaleString('ro-RO')}` : 'Altele';
+}
+
+/** Titlul unui bilet în liste: rubrica și tipul. */
+export function sectionTitle(t: Ticket): string | undefined {
+  const s = t.test ? sectionOf('test') : SECTIONS.find((x) => x.id !== 'mele' && x.match(t));
+  if (!s) return undefined;
+  const v = variantLabel(t);
+  if (s.id === 'piramida' || s.id === 'boost') return v;
+  if (s.id === 'test' && t.kind === 'acca_corners') return `Test · cornere ${v}`;
+  return `${s.name} · ${v}`;
+}

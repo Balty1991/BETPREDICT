@@ -25,7 +25,7 @@ export const byNewest = (a: Ticket, b: Ticket) => dayOf(b).localeCompare(dayOf(a
 export const pct = (x: number | null | undefined) => (x == null ? '–' : `${x >= 0 ? '+' : ''}${Math.round(x * 100)}%`);
 export const bigLbl = (v: string) => `~${Number(v.replace(/^s/, '')).toLocaleString('ro-RO')}`;
 
-export type Tone = 'primary' | 'glow-1' | 'glow-2' | 'glow-3' | 'warn' | 'win' | 'info';
+export type Tone = 'primary' | 'info' | 'sec-robot' | 'sec-cornere' | 'sec-test' | 'sec-extra' | 'sec-mele';
 export type Last = { variant: string; status: string; odds: number; day: string };
 
 /** Câte bilete s-au terminat, câte au ieșit și câte erau de așteptat după șansă (pe hârtie, miză egală). */

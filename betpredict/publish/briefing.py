@@ -251,7 +251,9 @@ def yesterday_recap(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
         parts = [f"{s['won']} câștigat" + ("e" if s["won"] != 1 else ""), f"{s['lost']} pierdut" + ("e" if s["lost"] != 1 else "")]
         if s["pending"]:
             parts.append(f"{s['pending']} în joc")
-        best = max((float(json.loads(r[4] or "{}").get("payout_bonus") or r[3] or 0) for r in g if r[2] == "won"), default=None)
+        from betpredict.settle import won_multiplier
+
+        best = max((won_multiplier(conn, r[5], r[3], r[4]) for r in g if r[2] == "won"), default=None)
         txt = f"Bilete {name}: " + ", ".join(parts)
         if legs and legs[1]:
             txt += f"; selecții intrate {legs[0]}/{legs[1]}"

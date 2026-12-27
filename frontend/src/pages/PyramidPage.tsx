@@ -1,36 +1,39 @@
 import { Suspense, lazy, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Loading } from '@/components/kit';
 import { PyrSelector, type PyrId } from '@/components/PyrSelector';
+import { NavRow, PageTop, Switcher } from '@/components/nova/ui';
+import { Trophy } from 'lucide-react';
 
 const Pyramid140View = lazy(() => import('@/components/Pyramid140View'));
 const ManualPyramid = lazy(() => import('@/components/ManualPyramid'));
 
-/** Piramida 1,45 (seria principală) sus; celelalte piste vechi stau într-un pliu „Alte piramide”. */
+type Track = 'sa' | '145' | 'alte';
+
+/** Piramida: o singură pistă pe ecran, aleasă sus. */
 export default function PyramidPage() {
-  const [other, setOther] = useState<PyrId | null>(null);
+  const [sp, setSp] = useSearchParams();
+  const raw = sp.get('pista');
+  const track: Track = raw === '145' || raw === 'alte' ? raw : 'sa';
+  const [other, setOther] = useState<PyrId>('2.00');
   return (
-    <div className="product-pyr space-y-5">
-      {/* 06.12: SuperAvantaj sus — cea mai bună piramidă până acum (6 pași câștigați din 9, la ~1.35) */}
+    <div className="nv-page product-pyr">
+      <PageTop title="Piramidă" sub="Un pas pe zi, la cote mici" help={<>
+        <p>Pornești cu o sumă mică și pui mai departe din ce ai câștigat. Fiecare zi câștigată e un pas.</p>
+        <p><b>Se pune doar jumătate din bancă</b> pe pas, deci o pierdere nu șterge tot.</p>
+        <p>Cu cât urci mai mult, cu atât șansa să ajungi acolo e mai mică: procentele de pe trepte arată cât.</p>
+      </>} />
+      <Switcher<Track> label="Pista" value={track} onChange={(t) => setSp({ pista: t }, { replace: true })}
+        options={[{ value: 'sa', label: 'SuperAvantaj' }, { value: '145', label: 'Cotă 1,45' }, { value: 'alte', label: 'Altele' }]} />
       <Suspense fallback={<Loading />}>
-        <Pyramid140View track="sa" />
-      </Suspense>
-      <Suspense fallback={<Loading />}>
-        <Pyramid140View track="1.20" />
-      </Suspense>
-      <details className="card group px-4 py-3" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open && !other) setOther('2.00'); }}>
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
-          <span className="min-w-0"><span className="block text-sm font-semibold">Alte piramide</span><span className="block text-[11px] text-muted-foreground">Value 2.00 și piramida ta manuală. Piste vechi, separate de piramida 1,45.</span></span>
-          <span className="shrink-0 text-xs font-semibold text-primary group-open:hidden">Arată</span><span className="hidden shrink-0 text-xs font-semibold text-primary group-open:inline">Ascunde</span>
-        </summary>
-        {other && (
-          <div className="mt-3 space-y-4 border-t pt-3">
+        {track === 'sa' ? <Pyramid140View key="sa" track="sa" /> : track === '145' ? <Pyramid140View key="145" track="1.20" /> : (
+          <div className="space-y-4">
             <PyrSelector value={other} onChange={setOther} exclude={['1.20']} />
-            <Suspense fallback={<Loading />}>
-              {other === 'manual' ? <ManualPyramid /> : <Pyramid140View key={other} track={other} />}
-            </Suspense>
+            {other === 'manual' ? <ManualPyramid /> : <Pyramid140View key={other} track={other} />}
           </div>
         )}
-      </details>
+      </Suspense>
+      <div className="nv-list"><NavRow to="/statistici?rubrica=piramida" mark={<span className="nv-ico nv-ico-win"><Trophy /></span>} name="Pași câștigați și statistici" hint="Biletele ieșite, pe piste" /></div>
     </div>
   );
 }

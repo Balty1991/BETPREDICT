@@ -24,12 +24,11 @@ export function HealthReport() {
   return (
     <section className="card space-y-3 p-3" aria-label="Sănătatea predicțiilor">
       <div>
-        <h2 className="text-base font-semibold">🩺 Sănătatea predicțiilor</h2>
         <p className="text-[11px] text-muted-foreground">Se refac la fiecare rulare: dacă Robotul promite cât iese și cum merg piețele pe ultimele {d.days} de zile, pe cotele de închidere Superbet.</p>
       </div>
       {d.alerte.length > 0 && (
         <ul className="space-y-1 rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-[12px]">
-          {d.alerte.map((a) => <li key={a}>⚠️ {a}</li>)}
+          {d.alerte.map((a) => <li key={a}>{a}</li>)}
         </ul>
       )}
       {t && (

@@ -12,3 +12,33 @@ def test_leg_results_dedup_and_window():
     ]
     d = leg_results_doc(hist, date(2026, 12, 25))
     assert d["legs"] == [[1, "1x2", None, "HOME", "won", "2-1"], [1, "1x2", None, "AWAY", "lost", "2-1"]]
+
+
+def test_won_doc_keeps_only_won_with_legs():
+    from betpredict.publish.outputs import won_doc
+
+    legs = [{"match_id": 1, "result": "won"}]
+    d = won_doc([{"id": 1, "status": "won", "legs": legs}, {"id": 2, "status": "lost", "legs": []}, {"id": 3, "status": "pending"}])
+    assert [t["id"] for t in d["tickets"]] == [1]
+    assert d["tickets"][0]["legs"] == legs
+
+
+def test_won_multiplier_uses_the_odds_actually_paid():
+    """O selecție pe jumătate pierdută taie plata la jumătate: ROI-ul nu mai socotește cota scrisă pe bilet."""
+    import json
+    import sqlite3
+
+    from betpredict.settle import settled_odds, won_multiplier
+
+    c = sqlite3.connect(":memory:")
+    c.execute("CREATE TABLE ticket_leg (ticket_id INTEGER, odds REAL, result TEXT)")
+    c.executemany("INSERT INTO ticket_leg VALUES (?,?,?)", [
+        (1, 2.0, "won"), (1, 5.0, "won"),
+        (2, 2.0, "won"), (2, 5.0, "half_lost"), (2, 4.0, "won"),
+        (3, 2.0, "won"), (3, 5.0, "void")])
+    notes = json.dumps({"payout_bonus": 11.0, "superbonus": 0.1})
+    assert settled_odds(c, 1) is None and won_multiplier(c, 1, 10.0, notes) == 11.0
+    assert settled_odds(c, 2) == 4.0 and won_multiplier(c, 2, 40.0, notes) == 4.3
+    assert settled_odds(c, 3) == 2.0
+    assert won_multiplier(c, 3, 10.0, json.dumps({"superbonus": 10})) == 2.1  # cornerele țin bonusul în procente
+    assert won_multiplier(c, 1, 10.0, None) == 10.0

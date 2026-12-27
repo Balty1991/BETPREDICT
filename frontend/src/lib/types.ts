@@ -241,6 +241,8 @@ export interface Ticket {
   settled_legs?: number;
   legs_count?: number;
   effective_odds?: number;
+  /** Cota la care s-a plătit de fapt un bilet câștigat cu selecții anulate sau pe jumătate. */
+  settled_odds?: number;
   legs: TicketLeg[];
   reasons?: string[];
   stake?: number;

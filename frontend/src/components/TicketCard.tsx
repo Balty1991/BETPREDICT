@@ -1,7 +1,7 @@
 import { PlayOnSuperbet, legWebUrl } from './PlayOnSuperbet';
 import { isBigTicket } from '@/lib/fun';
 import { SuperbetLink } from './SuperbetLink';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Trash2, Copy, CheckCircle2, XCircle, Clock, MinusCircle, Ticket as TicketIcon, Triangle, ChevronDown, ChevronUp, User, ShieldCheck, AlertTriangle, Share2, HelpCircle, Plus, ExternalLink } from 'lucide-react';
 import type { Ticket } from '@/lib/types';
@@ -38,7 +38,7 @@ function FunBanner({ t }: { t: Ticket }) {
   const p = t.p_mc ?? t.p_ticket;
   if (isBigTicket(t) && ev >= -0.5) return (
     <p className="mx-4 mb-1 rounded-xl border border-[hsl(var(--warn)/0.35)] bg-[hsl(var(--warn)/0.08)] px-3 py-2 text-[11px] leading-snug text-muted-foreground">
-      <b className="text-warn">🎟️ Doar de distracție.</b> Biletele mari ies foarte rar{p ? <> (~{pctTxt(p)}, cam 1 din {Math.max(1, Math.round(1 / p)).toLocaleString('ro-RO')})</> : null}: din ~480 jucate până acum n-a ieșit niciunul. Pune doar bani pe care îi dai oricum pe distracție; nu intră în totalul de la Monitorizare.
+      <b className="text-warn">🎟️ Doar de distracție.</b> Biletele mari ies foarte rar{p ? <> (~{pctTxt(p)}, cam 1 din {Math.max(1, Math.round(1 / p)).toLocaleString('ro-RO')})</> : null}. Pune doar bani pe care îi dai oricum pe distracție.
     </p>
   );
   return (
@@ -196,29 +196,21 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
   const exper = !ticketPlayable && (t.paper === true || ['acca_test', 'acca_stil', 'acca_mono'].includes(t.kind ?? '') || t.variant === 'stil_supersocial');
   const hasBoost = t.kind !== 'acca_boost' && t.legs.some((l) => l.market === 'boost');
   const chip = t.variant === 't100' || t.variant === 't1000' || t.variant === 't10000' ? (t.bucket ?? '') : t.lottery ? 'Loterie' : t.kind === 'acca_stil' || t.variant === 'stil_supersocial' ? '' : (t.bucket ?? '').replace(/\(vechi\)/i, '').trim();
-  const variantNote = t.kind !== 'pyramid' && t.kind !== 'claude' && t.kind !== 'acca_stil' && t.variant !== 'stil_supersocial' && !safe && t.variant_label && t.target_odds && !t.variant_label.includes('_') ? t.variant_label : null;
+  const variantNote = t.kind !== 'pyramid' && t.kind !== 'claude' && t.kind !== 'acca_stil' && t.variant !== 'stil_supersocial' && !safe && t.variant_label && t.target_odds && /[a-z0-9]/i.test(t.variant_label) && !t.variant_label.includes('_') ? t.variant_label.replace(/[\s·]+$/, '') : null;
   return (
     <article id={`bilet-${t.id}`} data-product={t.kind === 'pyramid' ? 'pyr' : t.kind === 'acca_corners' ? 'corners' : 'other'} className={cn('card card-hover flex flex-col overflow-hidden scroll-mt-24', wanted && 'bilet-focus', t.status === 'won' && 'border-[hsl(var(--win)/0.5)]', t.status === 'lost' && 'opacity-85')}>
       <header className={cn('flex items-center gap-2.5 px-4 pb-2.5 pt-3.5', t.kind === 'pyramid' ? 'ticket-top-pyr' : safe ? 'ticket-top-safe' : 'ticket-top')}>
         <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ring-1 ring-inset ring-[hsl(var(--glass-border))]', t.kind === 'pyramid' ? 'bg-info text-info' : safe ? 'bg-win text-win' : 'bg-primary/15 text-primary')}><Icon className="h-[18px] w-[18px]" /></span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[16px] font-extrabold leading-tight tracking-[-0.03em]">{ticketTitle(t)}</div>
-          {(chip || t.lottery) && <div className="mt-0.5 flex flex-wrap gap-1"><span className={cn('whitespace-nowrap rounded-full px-2 py-px text-[10px] font-bold uppercase tracking-wider', t.lottery ? 'bg-[hsl(var(--glow-3)/0.18)] text-[hsl(var(--glow-3))]' : 'bg-primary/15 text-primary')}>{chip}</span>{negEv && !/informativ/i.test(chip) && <span className="rounded-full bg-warn px-2 py-px text-[10px] font-bold uppercase tracking-wider text-warn">informativ</span>}{!negEv && (t.kind === 'acca_value' || t.kind === 'acca_double') && !t.lottery && (t.ev ?? 0) > 0 && <span className="rounded-full bg-win px-2 py-px text-[10px] font-bold uppercase tracking-wider text-win">joacă</span>}</div>}
+          {(t.lottery || (!negEv && (t.kind === 'acca_value' || t.kind === 'acca_double') && (t.ev ?? 0) > 0)) && <div className="mt-0.5 flex flex-wrap gap-1">{t.lottery ? <span className="nv-tag">Loterie</span> : <span className="rounded-full bg-win px-2 py-px text-[10px] font-bold uppercase tracking-wider text-win">joacă</span>}</div>}
           {ticketPlayable && t.created_by !== 'user' && <div className="mt-0.5 flex flex-wrap gap-1"><span className="rounded-full bg-win px-2 py-px text-[10px] font-bold uppercase tracking-wider text-win">jucabil</span>{(t.ev ?? 0) < 0 && <span className="rounded-full bg-warn px-2 py-px text-[10px] font-bold uppercase tracking-wider text-warn">EV estimat negativ · miză mică</span>}</div>}
-          {exper && t.created_by !== 'user' && <div className="mt-1 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-warn px-2 py-px text-[10px] font-bold uppercase tracking-wider text-warn">experimental · hârtie</span>
-            {!saved && t.status === 'pending' && t.legs.some((l) => l.sb_event_id) && (
-              <button type="button" className="min-h-8 rounded-lg border border-primary/40 px-2.5 text-[11px] font-bold text-primary hover:bg-primary/10" title="Deschide selecțiile în fluxul Superbet; biletul nu este plasat automat." onClick={() => setPlay(true)}>
-                Deschide pe Superbet
-              </button>
-            )}
-          </div>}
           {oneLeft && <div className="mt-0.5"><span className="rounded-full bg-win px-2 py-px text-[10px] font-bold uppercase tracking-wider text-win">mai lipsește o selecție: {oneLeft.home} – {oneLeft.away}</span></div>}
           {t.legs.some((l) => l.unavailable) && <div className="mt-0.5"><span className="rounded-full bg-loss px-2 py-px text-[10px] font-bold uppercase tracking-wider text-loss">o selecție nu se mai poate pune</span></div>}
           {hasBoost && <div className="mt-0.5 flex flex-wrap gap-1">
             {hasBoost && <span className="rounded-full bg-[hsl(var(--glow-3)/0.18)] px-2 py-px text-[10px] font-bold uppercase tracking-wider text-[hsl(var(--glow-3))]">cu cotă mărită</span>}
           </div>}
-          <div className="line-clamp-2 text-xs leading-snug text-muted-foreground">{[t.generated_label ?? (t.created_at ? `generat ${roTime(t.created_at)}` : null), legSpan(t) ?? (t.date && dayLabel(t.date)), variantNote, `${t.legs.length} ${t.legs.length === 1 ? 'meci' : 'meciuri'}`, t.one_in_n ? `1 din ${t.one_in_n}` : null, t.superbonus ? `SuperBonus ${Math.round(t.superbonus * 100)}%` : null, legTally(t), t.overlap ? `suprapunere cu ${t.overlap} ${t.overlap === 1 ? 'bilet' : 'bilete'}` : null, t.followed && 'jucat de mine'].filter(Boolean).join(' · ')}</div>
+          <div className="line-clamp-2 text-xs leading-snug text-muted-foreground">{[legSpan(t) ?? (t.date && dayLabel(t.date)), variantNote ?? (chip && !ticketTitle(t).includes(chip) ? chip : null), exper && t.created_by !== 'user' ? 'pe hârtie' : null, `${t.legs.length} ${t.legs.length === 1 ? 'meci' : 'meciuri'}`, t.one_in_n ? `1 din ${t.one_in_n}` : null, t.superbonus ? `SuperBonus ${Math.round(t.superbonus * 100)}%` : null, legTally(t), t.overlap ? `suprapunere cu ${t.overlap} ${t.overlap === 1 ? 'bilet' : 'bilete'}` : null, t.followed && 'jucat de mine'].filter(Boolean).join(' · ')}</div>
           {t.is_new && <div className="mt-0.5"><span className="rounded-full bg-primary px-2 py-px text-[10px] font-bold uppercase tracking-wider text-primary-foreground">NOU</span>{t.recommended && <span className="ml-1 rounded-full bg-win px-2 py-px text-[10px] font-bold uppercase tracking-wider text-win">recomandat</span>}</div>}
         </div>
         <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold', PILL[tone])}>{waitingCorners(t, now) ? (t.legs.some((l) => !l.result && /cornere/i.test(`${l.selection} ${l.label}`)) ? 'Lipsesc cornerele' : 'Nedecontat') : statusText(t.status)}{t.status === 'pending' && t.settled_legs && !waitingCorners(t, now) ? ` · ${t.settled_legs}/${t.legs_count ?? t.legs.length}` : ''}</span>
@@ -255,10 +247,10 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
       {t.stuck_reason && (
         <p className="mx-4 mb-1 rounded-lg bg-loss/15 px-2.5 py-1.5 text-[11px] font-medium text-loss">Nedecontat: {t.stuck_reason}</p>
       )}
-      {negEv && (
+      {negEv && !isFunTicket(t) && (
         <p className="mx-4 mb-1 flex items-start gap-1.5 rounded-lg bg-warn px-2.5 py-1.5 text-[11px] font-medium text-warn">
           <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
-          <span><b>INFORMATIV · nu e recomandat la joc.</b> Valoare negativă: cotele nu acoperă marja casei. Pentru joc folosește biletele de valoare.</span>
+          <span><b>Informativ.</b> Cotele nu acoperă marja casei: miză mică sau deloc.</span>
         </p>
       )}
 
@@ -275,7 +267,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
                 {l.home} – {l.away}{l.score ? <b className="num ml-1">{l.score}</b> : null}
               </Link>
               <div className="num mt-0.5 text-[11px] font-medium text-muted-foreground">{roKickoff(l.kickoff_utc)}{l.absences ? ` · absenți ${l.absences.home}–${l.absences.away}` : ''}</div>
-              {l.reasons?.[0] ? <div className="mt-0.5 text-[11px] leading-snug text-foreground/80">{l.reasons.slice(0, 2).join(' · ')}</div> : null}
+              {l.reasons?.[0] && t.kind === 'claude' ? <div className="mt-0.5 text-[12px] leading-snug text-muted-foreground">{l.reasons.slice(0, 2).join(' · ')}</div> : null}
               {l.unavailable && <div className="mt-0.5 text-[11px] font-bold text-loss">Nu se mai poate pune pe Superbet acum</div>}
               {!l.unavailable && l.odds_now ? <div className="mt-0.5 text-[11px] font-bold text-warn">Cota pe Superbet acum: {fo(l.odds_now)}</div> : null}
               {!l.result && l.super_cota ? <div className="mt-0.5 text-[11px] font-bold text-win">Joacă-l ca Super Cotă: {fo(l.super_cota)} în loc de {fo(l.odds)}</div> : null}
@@ -294,7 +286,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
             </div>
             <span className="flex shrink-0 flex-col items-end gap-1">
               <span className="odd-chip">{fo(l.odds)}</span>
-              <BookmakerTag source={l.odds_source} />
+              {l.odds_source !== 'superbet' && <BookmakerTag source={l.odds_source} />}
             </span>
           </li>
         ))}
@@ -320,7 +312,6 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
         <div className="flex flex-col items-center justify-center px-1.5 py-2 text-center">
           <div className="flex items-center text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Șansă estimată<InfoTip text={HELP.prudent} label="Ce înseamnă șansa biletului?" /></div>
           <div className="num text-[18px] font-extrabold leading-tight">{t.p_ticket != null && t.p_ticket > 0 && t.p_ticket < 0.001 ? `1/${Math.round(1 / t.p_ticket).toLocaleString('ro-RO')}` : pct(t.p_ticket, (t.p_ticket ?? 1) < 0.1 ? 1 : 0)}</div>
-          {t.kind === 'acca_corners' && (t.p_ticket ?? 1) < 0.01 && <div className="text-[10px] text-muted-foreground">sub 1% — niciun bilet de cornere nu a fost câștigat până acum</div>}
           <McRange t={t} />
         </div>
         <div className="flex flex-col items-center justify-center px-1.5 py-2 text-center">
@@ -340,6 +331,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
 
       {details && (
         <div className="space-y-1 border-t bg-[hsl(var(--elevated))] px-4 py-2.5 text-xs text-muted-foreground">
+          {t.generated_label && <p>Bilet {t.generated_label}.</p>}
           {t.reasons?.map((r) => <p key={r}>{r}</p>)}
           {t.legs.filter((l) => l.reasons?.length).map((l, i) => <p key={i}><b className="text-foreground">{plainPick(l.market, l.line, l.selection, l.label)}</b> ({l.home} – {l.away}): {l.reasons!.slice(0, 2).join(' · ')}</p>)}
         </div>
@@ -363,7 +355,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
           ) : placed ? (
             <button className="btn h-10 gap-1 rounded-xl border-[hsl(var(--win))] px-3 text-win" title="Plasat: e în „Biletele mele”. Atinge ca să-l scoți."
               onClick={() => { actions.removeTicket(`${t.id}`); toast('Scos din „Biletele mele”'); }}><CheckCircle2 className="h-4 w-4" />Plasat</button>
-          ) : (
+          ) : t.status && t.status !== 'pending' ? null : (
             <button className="btn btn-primary h-10 rounded-xl px-3" title="Adaugă biletul la „Biletele mele” (cu miza ta)." onClick={markPlaced}>Îl joc</button>
           ))}
         </div>
@@ -443,7 +435,6 @@ export function HeroTicket({ t, eyebrow, stake }: { t: Ticket; eyebrow?: string;
       <header className="relative flex items-start justify-between gap-3 px-4 pt-4">
         <div className="min-w-0">
           <div className="eyebrow">{eyebrow ?? (pyr ? 'Treapta de azi' : `Biletul zilei · cotă ${tierLabel(t)}`)}</div>
-          {genAt(t) && <div className="mt-0.5 text-[11px] text-muted-foreground">🕒 {genAt(t)}</div>}
           <div className="mt-1 text-[13px] font-semibold text-muted-foreground">
             {t.legs.length} {t.legs.length === 1 ? 'meci' : 'meciuri'}{kicks.length ? ` · ${roTime(kicks[0])}${kicks.length > 1 && roTime(kicks[kicks.length - 1]) !== roTime(kicks[0]) ? `–${roTime(kicks[kicks.length - 1])}` : ''}` : ''}{t.superbonus ? ` · SuperBonus ${Math.round(t.superbonus * 100)}%` : ''}
           </div>
@@ -460,7 +451,6 @@ export function HeroTicket({ t, eyebrow, stake }: { t: Ticket; eyebrow?: string;
           <div className="flex items-center text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Șansă estimată<InfoTip text={HELP.prudent} label="Ce înseamnă șansa biletului?" /></div>
           <div className="num text-[20px] font-extrabold leading-tight">{pct(p, (p ?? 1) < 0.1 ? 1 : 0)}</div>
           {oneIn && <div className="text-[10px] text-muted-foreground">cam 1 din {oneIn}</div>}
-          {t.kind === 'acca_corners' && (p ?? 1) < 0.01 && <div className="text-[10px] text-muted-foreground">sub 1% — niciun bilet de cornere nu a fost câștigat până acum</div>}
           <McRange t={t} />
         </div>
         <div className="rounded-2xl bg-[hsl(var(--elevated))] px-2.5 py-2.5">
@@ -502,7 +492,7 @@ export function HeroTicket({ t, eyebrow, stake }: { t: Ticket; eyebrow?: string;
       </ol>
       {pending && !pyr && p != null && p < 0.2 && (
         <p className="mx-4 mb-1 rounded-xl bg-[hsl(var(--elevated))] px-3 py-2 text-[11px] leading-snug text-muted-foreground">
-          Realist, un bilet de ~10 iese cam 1 din 11. Joacă doar miza sugerată; nu dubla după o pierdere.
+          Joacă doar miza sugerată și nu dubla după o pierdere.{genAt(t) ? ` ${genAt(t)}.` : ''}
         </p>
       )}
       <footer className="mt-2 space-y-2 px-4 pb-4">
@@ -525,55 +515,52 @@ export function HeroTicket({ t, eyebrow, stake }: { t: Ticket; eyebrow?: string;
   );
 }
 
-/** Rând compact pentru biletele lungi și istoric: cota, bara de selecții, câte au intrat / rămas; se deschide în bilet întreg. */
-export function TicketRow({ t, title }: { t: Ticket; title?: string }) {
+/** Rândul unui bilet, același peste tot: ce e, când, șansa și cota. La atingere se deschide biletul întreg. */
+export function TicketRow({ t, title, hero, lead }: { t: Ticket; title?: string; /** la deschidere: biletul mare al zilei */ hero?: boolean; /** semn în față (ex. locul în top) */ lead?: ReactNode }) {
   const now = useNow();
   const [params] = useSearchParams();
   const wanted = params.get('bilet') === String(t.id);
   const [open, setOpen] = useState(wanted);
   const pr = legProgress(t, now);
   const s = statusLabel(t, pr.live, now);
-  const left = pr.open + pr.live;
   const placed = useStore((st) => st.myTickets.some((x) => `${x.id}` === `${t.id}`));
-  const line = t.status === 'won' ? `toate ${t.legs.length} intrate` : pr.lost
-    ? `${pr.won}/${t.legs.length} intrate · ${pr.lost} ${pr.lost === 1 ? 'pierdută' : 'pierdute'}`
-    : `${pr.won}/${t.legs.length} intrate · ${left} ${left === 1 ? 'rămasă' : 'rămase'}${pr.live ? ` · ${pr.live} în joc` : ''}`;
+  const lost = t.status !== 'won' && (t.status === 'lost' || pr.lost > 0);
+  const started = pr.won + pr.lost + pr.live > 0 || (!!t.status && t.status !== 'pending');
+  const p = t.p_mc ?? t.p_ticket;
+  const n = t.legs.length || t.legs_count || 0;
   if (open) return (
     <div className="space-y-1">
-      <TicketCard t={t} compact />
-      <button type="button" className="flex min-h-9 w-full items-center justify-center gap-1 text-xs font-semibold text-primary" onClick={() => setOpen(false)}><ChevronUp className="h-3.5 w-3.5" />Restrânge</button>
+      {hero ? <HeroTicket t={t} eyebrow={title} /> : <TicketCard t={t} compact />}
+      <button type="button" className="flex min-h-10 w-full items-center justify-center gap-1 text-[13px] font-semibold text-primary" onClick={() => setOpen(false)}><ChevronUp className="h-4 w-4" />Restrânge</button>
     </div>
   );
+  const meta = [
+    t.date && dayLabel(t.date),
+    `${n} ${n === 1 ? 'meci' : 'meciuri'}`,
+    t.status === 'won' ? null
+      : lost ? (pr.lost ? `${pr.won}/${n} intrate, ${pr.lost} ${pr.lost === 1 ? 'pierdută' : 'pierdute'}` : null)
+      : started ? `${pr.won}/${n} intrate`
+      : pr.next ? `de la ${roTime(pr.next)}` : null,
+    (!t.status || t.status === 'pending') && !lost && p ? `șansă ${pctTxt(p)}` : null,
+    t.status === 'won' && settledOdds(t) != null ? `cota redusă de la ${fo(t.total_odds)}` : null,
+  ].filter(Boolean) as string[];
   return (
     <button type="button" id={`bilet-${t.id}`} onClick={() => setOpen(true)} aria-expanded={false}
-      className={cn('card card-hover press flex w-full scroll-mt-24 flex-col gap-2 px-3.5 py-3 text-left', wanted && 'bilet-focus', (t.status === 'lost' || pr.lost > 0) && 'opacity-80')}>
+      className={cn('nv-ticket scroll-mt-24', wanted && 'bilet-focus', t.status === 'won' && 'is-won', lost && 'is-lost')}>
       <span className="flex w-full items-center gap-3">
+        {lead}
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
-            <span className="truncate text-[15px] font-extrabold leading-tight">{title ?? ticketTitle(t)}</span>
-            <span className={cn('shrink-0 rounded-full px-2 py-px text-[10px] font-bold', s.tone)}>{s.text}</span>
-            {placed && <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[hsl(var(--win)/0.5)] bg-[hsl(var(--win)/0.12)] px-1.5 py-px text-[10px] font-bold text-win" title="E în „Biletele mele”"><CheckCircle2 className="h-3 w-3" />Plasat</span>}
+            <span className="nv-ticket-t">{title ?? ticketTitle(t)}</span>
+            {started && <span className={cn('nv-state', t.status === 'won' ? 'text-win' : lost ? 'text-loss' : 'text-info')}>{s.text}</span>}
+            {placed && <CheckCircle2 className="h-4 w-4 shrink-0 text-win" aria-label="Plasat: e în Biletele mele" />}
           </span>
-          <span className="num mt-0.5 block truncate text-[11px] text-muted-foreground">
-            {[t.date && dayLabel(t.date), `${t.legs.length} meciuri`, pr.next && t.status === 'pending' && !pr.lost ? `următorul ${roKickoff(pr.next)}` : null,
-              t.superbonus ? `SuperBonus ${Math.round(t.superbonus * 100)}%` : null].filter(Boolean).join(' · ')}
-          </span>
-          {genAt(t) && <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">🕒 {genAt(t)}</span>}
-          {(t.p_mc ?? t.p_ticket) ? (
-            <span className="mt-1 flex flex-wrap items-center gap-1 text-[10px] font-semibold">
-              <span className="rounded-full bg-muted px-1.5 py-px text-muted-foreground">{t.kind === 'acca_corners' && ((t.p_mc ?? t.p_ticket) ?? 1) < 0.01 ? 'șansă sub 1%' : `șansă ${pctTxt((t.p_mc ?? t.p_ticket)!)}`}</span>
-              {isFunTicket(t) && (!t.status || t.status === 'pending') && <span className="rounded-full bg-warn px-1.5 py-px text-warn">🎟️ distracție</span>}
-            </span>
-          ) : null}
+          <span className="nv-ticket-m">{meta.map((m, i) => <span key={m}>{m}{i < meta.length - 1 ? ' ·' : ''} </span>)}</span>
         </span>
-        <span className="flex shrink-0 flex-col items-end">
-          <span className="big-num text-[22px] leading-none">{fo(settledOdds(t) ?? t.total_odds)}</span>
-          <span className="text-[10px] font-semibold text-muted-foreground">{settledOdds(t) != null ? <>cotă · era <s>{fo(t.total_odds)}</s></> : 'cotă'}</span>
-        </span>
+        <span className="nv-ticket-o num">{fo(settledOdds(t) ?? t.total_odds)}</span>
         <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
       </span>
-      <LegBar st={pr.st} />
-      <span className={cn('num text-[11px] font-semibold', pr.lost ? 'text-loss' : t.status === 'won' ? 'text-win' : 'text-muted-foreground')}>{line}</span>
+      {started && t.status !== 'won' && pr.st.length > 1 && <span className="nv-ticket-bar"><LegBar st={pr.st} /></span>}
     </button>
   );
 }

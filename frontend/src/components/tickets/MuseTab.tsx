@@ -6,6 +6,7 @@ import { Empty, Loading } from '@/components/kit';
 import { TicketRow } from '@/components/TicketCard';
 import type { Ticket } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { Head, More } from '@/components/nova/ui';
 
 /** Statistici pe o țintă de cotă (api/muse.json → stats.tiers / stats.total). `n` = bilete decontate. */
 interface MuseTier {
@@ -82,7 +83,7 @@ const PAGE = 8;
 const settled = (t: Ticket) => t.status === 'won' || t.status === 'lost' || t.status === 'partial' || t.status === 'void';
 const byDateDesc = (a: Ticket, b: Ticket) => String(b.date ?? '').localeCompare(String(a.date ?? ''));
 // Data apare deja pe rând („Azi”, „Ieri”…), deci titlul rămâne scurt.
-const ticketTitle = (t: Ticket, who: Analyst) => `${who.name} · ${(TARGET_LABEL[t.variant ?? ''] ?? '').startsWith('clasic') ? '' : 'cotă '}${TARGET_LABEL[t.variant ?? ''] ?? ''}`;
+const ticketTitle = (t: Ticket) => { const l = TARGET_LABEL[t.variant ?? ''] ?? ''; return l.startsWith('clasic') ? `Clasic ${l.slice(7)}` : `Cotă ${l}`; };
 
 function roiTone(roi: number | null | undefined) {
   return roi == null ? '' : roi >= 0 ? 'text-win' : 'text-loss';
@@ -90,18 +91,6 @@ function roiTone(roi: number | null | undefined) {
 
 function Roi({ v }: { v: number | null | undefined }) {
   return <span className={cn('num font-bold', roiTone(v))}>{v == null ? '—' : `${v > 0 ? '+' : ''}${pct(v)}`}</span>;
-}
-
-function SectionHead({ title, count, children }: { title: string; count?: number; children: string }) {
-  return (
-    <div className="px-0.5">
-      <h2 className="font-display flex items-center gap-2 text-[17px] font-black">
-        {title}
-        {count != null && count > 0 && <span className="num rounded-full bg-primary/15 px-2 py-px text-[11px] font-bold text-primary">{count}</span>}
-      </h2>
-      <p className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">{children}</p>
-    </div>
-  );
 }
 
 /** Rezumatul: analistul pe un rând de cifre, apoi comparația cu Robotul pe aceleași ținte, într-un tabel mic. */
@@ -170,28 +159,15 @@ function Summary({ d, who }: { d: MuseDoc; who: Analyst }) {
   );
 }
 
-function Finished({ tickets, who }: { tickets: Ticket[]; who: Analyst }) {
+function Finished({ tickets }: { tickets: Ticket[] }) {
   const [shown, setShown] = useState(PAGE);
   return (
-    <details className="card group px-3.5 py-3">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
-        <span className="min-w-0">
-          <span className="font-display block text-[17px] font-black">Încheiate <span className="num text-[12px] font-bold text-muted-foreground">{tickets.length}</span></span>
-          <span className="block text-[11.5px] leading-snug text-muted-foreground">Biletele {who.name} decontate, cele mai noi primele.</span>
-        </span>
-        <span className="shrink-0 text-xs font-semibold text-primary group-open:hidden">Deschide</span>
-        <span className="hidden shrink-0 text-xs font-semibold text-primary group-open:inline">Ascunde</span>
-      </summary>
-      <div className="mt-3 space-y-2 border-t pt-3">
-        {tickets.slice(0, shown).map((t) => <TicketRow key={String(t.id)} t={t} title={ticketTitle(t, who)} />)}
-        {shown < tickets.length && (
-          <button type="button" className="press flex min-h-10 w-full items-center justify-center rounded-xl text-xs font-semibold text-primary"
-            onClick={() => setShown((s) => s + PAGE)}>
-            Arată mai multe ({tickets.length - shown} rămase)
-          </button>
-        )}
+    <More title="Terminate" hint={`${tickets.length} bilete, cele mai noi primele`}>
+      <div className="space-y-2">
+        {tickets.slice(0, shown).map((t) => <TicketRow key={String(t.id)} t={t} title={ticketTitle(t)} />)}
+        {shown < tickets.length && <button type="button" className="btn btn-outline w-full" onClick={() => setShown((s) => s + PAGE)}>Mai multe ({tickets.length - shown})</button>}
       </div>
-    </details>
+    </More>
   );
 }
 
@@ -223,29 +199,20 @@ function AnalystTab({ who }: { who: Analyst }) {
 
   return (
     <div className="space-y-5">
-      <p className="px-0.5 text-[12.5px] leading-snug text-muted-foreground">
-        {who.intro}
-      </p>
-      {d.note && (
-        <p className="card px-3.5 py-3 text-[12px] leading-snug"><b>Analiza zilei.</b> {d.note}</p>
-      )}
-
-
-      {/* Fără bilete terminate, tabelul ar fi doar zerouri. */}
-      {d.stats.total.n > 0 && <Summary d={d} who={who} />}
-
-      <section className="space-y-2.5" aria-label="În joc">
-        <SectionHead title="În joc" count={live.length}>Biletele de azi și cele din zilele trecute care încă nu s-au terminat.</SectionHead>
+      <section aria-label="În joc">
+        <Head title="În joc" n={live.length} help={<><p>{who.intro}</p>{d.note && <p><b>Analiza zilei.</b> {d.note}</p>}</>} />
         {live.length === 0 ? (
           <Empty title={`Niciun bilet ${who.name} în joc`} icon={<Sparkles className="h-8 w-8" />}>{who.empty}</Empty>
         ) : (
           <div className="space-y-2">
-            {live.map((t) => <TicketRow key={String(t.id)} t={t} title={ticketTitle(t, who)} />)}
+            {live.map((t) => <TicketRow key={String(t.id)} t={t} title={ticketTitle(t)} />)}
           </div>
         )}
       </section>
 
-      {done.length > 0 && <Finished tickets={done} who={who} />}
+      {/* Fără bilete terminate, tabelul ar fi doar zerouri. */}
+      {d.stats.total.n > 0 && <More title="Față de Robot" hint={`${d.stats.total.won} câștigate din ${d.stats.total.n}, pe trepte de cotă`}><Summary d={d} who={who} /></More>}
+      {done.length > 0 && <Finished tickets={done} />}
     </div>
   );
 }

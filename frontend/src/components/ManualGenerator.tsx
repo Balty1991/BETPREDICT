@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bot, Wand2, Target, CalendarRange, Layers, SlidersHorizontal } from 'lucide-react';
+import { Bot, Target, CalendarRange, Layers, SlidersHorizontal } from 'lucide-react';
 import { Link } from 'react-router';
 import { useDays } from '@/lib/hooks';
 import { useStore } from '@/lib/store';
@@ -9,6 +9,7 @@ import { addDays, todayRo } from '@/lib/format';
 import { TicketCard } from './TicketCard';
 import type { Match, Prediction, Ticket } from '@/lib/types';
 import { getJSON } from '@/lib/fetcher';
+import { PageTop } from '@/components/nova/ui';
 
 /** Opțiunile generatorului, pe secțiuni. `robot`: predicțiile Robotului principal; `keys`: selecțiile Stil (oferta Superbet). */
 type Opt = { id: string; label: string; robot?: (p: Prediction) => boolean; keys?: string[] };
@@ -272,23 +273,12 @@ function RecentMeasured({ recent }: { recent: { w7: ReturnType<typeof windowRec>
 /** Generatorul. Mecanismul de bilete e același; metodele și piețele sunt deasupra. */
 export function ManualGenerator({ date }: { date: string }) {
   return (
-    <section className="gstudio" aria-label="Generator">
-      <header className="tk-hero fade-up mb-4">
-        <div className="tk-hero-glow" aria-hidden />
-        <div className="relative flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="eyebrow">Superbet · bilet la comandă</div>
-            <h1 className="font-display text-[34px] font-black leading-none tracking-tight">Generator</h1>
-          </div>
-          <span className="sec-icon" style={{ '--acc': 'var(--glow-1)' } as React.CSSProperties}><Wand2 className="h-5 w-5" /></span>
-        </div>
-        <p className="relative mt-2 text-[12.5px] leading-snug text-muted-foreground">Alegi cota, meciurile și piețele; Robotul caută cea mai mare șansă la ținta ta.</p>
-        <div className="relative mt-3 flex flex-wrap gap-1.5">
-          {['1–3 variante', 'meciuri fără repetare', 'SuperBonus calculat', 'peste 100 de piețe'].map((x) => (
-            <span key={x} className="rounded-full bg-background/40 px-2.5 py-1 text-[10.5px] font-bold text-muted-foreground shadow-[inset_0_0_0_1px_hsl(var(--glass-border))]">{x}</span>
-          ))}
-        </div>
-      </header>
+    <section className="gstudio nv-page" aria-label="Generator">
+      <PageTop title="Generator" sub="Alegi cota și piețele, Robotul caută biletul" help={<>
+        <p>Robotul caută cea mai mare șansă la cota cerută, din peste 100 de piețe Superbet, și calculează SuperBonusul.</p>
+        <p>Face 1–3 variante, fără să repete meciurile între ele.</p>
+        <p><b>Regulile mele</b>: salvezi setările și le reiei data viitoare cu o atingere.</p>
+      </>} />
       <GeneratorBody date={date} />
     </section>
   );
@@ -765,19 +755,19 @@ function GeneratorBody({ date }: { date: string }) {
     <div className="gen space-y-3">
       <div className="mk-quick">
         <div className="mb-2 flex items-center justify-between">
-          <span className="text-[11px] font-extrabold uppercase tracking-wider">⚡ Generare rapidă</span>
+          <span className="text-[15px] font-semibold">Generare rapidă</span>
           <span className="text-[10px] text-muted-foreground">cu piețele alese</span>
         </div>
         <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Generează la cota asta">
           {[100, 1000, 5000, 10000].map((v) => (
             <button key={v} type="button" className="mk-quick-btn press" disabled={days.loading || !groups.size} onClick={() => spot(v)}>
-              <span className="num text-[17px] font-black leading-none">{v >= 1000 ? `${v / 1000}k` : v}</span><span className="text-[9px] font-bold opacity-75">cotă</span>
+              <span className="num text-[17px] font-black leading-none">{v >= 1000 ? `${v / 1000}k` : v}</span><span className="text-[11px] font-semibold opacity-90">cotă</span>
             </button>
           ))}
         </div>
       </div>
       <div className="flex items-center justify-end gap-2 px-0.5">
-        <span className="mr-auto text-[11px] font-bold text-muted-foreground">💾 Regulile mele: salvezi setările și le reiei cu un tap</span>
+        <span className="mr-auto text-[11px] font-bold text-muted-foreground">Regulile mele</span>
         {Object.keys(presets).length > 0 && (
           <select aria-label="Regulile mele" className="input h-9 min-h-0 w-auto py-0 text-xs" value="" onChange={(e) => { const n = e.target.value; if (!n) return; const pv = presets[n].variants; set({ ...presets[n], groups: normGroups(presets[n].groups), variants: pv === 2 || pv === 3 ? pv : 1, minP: r.minP }); }}>
             <option value="">Regulile mele…</option>{Object.keys(presets).map((n) => <option key={n} value={n}>{n}</option>)}

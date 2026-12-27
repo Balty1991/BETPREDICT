@@ -557,7 +557,8 @@ export function legFactor(result: string | null | undefined, odds: number): numb
 }
 
 /** Cota reală a unui bilet decontat cu selecții anulate sau pe jumătate (cum o recalculează Superbet); null dacă nu e cazul. */
-export function settledOdds(t: Pick<Ticket, 'legs'>): number | null {
+export function settledOdds(t: Pick<Ticket, 'legs' | 'settled_odds'>): number | null {
+  if (t.settled_odds) return t.settled_odds;
   if (!t.legs.length || !t.legs.some((l) => l.result === 'void' || l.result === 'half_won' || l.result === 'half_lost')) return null;
   let m = 1;
   for (const l of t.legs) {

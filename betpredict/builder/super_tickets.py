@@ -1130,8 +1130,10 @@ def stats_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[
     rows = conn.execute("SELECT id, variant, status, total_odds, p_ticket, notes, day FROM ticket WHERE kind=? AND status!='replaced' "
                         "AND created_at>=? ORDER BY created_at", (KIND, since)).fetchall()
 
+    from betpredict.settle import won_multiplier
+
     def pay(r) -> float:
-        return float(json.loads(r[5] or "{}").get("payout_bonus") or r[3] or 0)
+        return won_multiplier(conn, r[0], r[3], r[5])
 
     def agg(rs) -> Dict[str, Any]:
         done = [r for r in rs if r[2] in ("won", "lost")]

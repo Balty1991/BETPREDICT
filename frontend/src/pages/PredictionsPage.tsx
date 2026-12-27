@@ -1,10 +1,10 @@
 import { SupersocialList } from '@/components/SupersocialList';
 import { RecommendedList } from '@/components/RecommendedList';
-import { PageHero } from '@/components/PageHero';
+import { PageTop, Switcher } from '@/components/nova/ui';
 import { useCardMode, setCardMode } from '@/lib/cardMode';
-import { Fragment, lazy, Suspense, useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
-import { SlidersHorizontal, Search, CalendarDays, Star, Flag, LibraryBig, FileText } from 'lucide-react';
+import { SlidersHorizontal, Search, CalendarDays } from 'lucide-react';
 import { useDay, useDays } from '@/lib/hooks';
 import { useAsync, getJSON } from '@/lib/fetcher';
 import { loadDayIndex } from '@/lib/data';
@@ -26,6 +26,8 @@ type Sort = 'time' | 'p' | 'ev' | 'conf' | 'safety';
 type View = 'match' | 'flat';
 type Status = 'all' | 'upcoming' | 'done';
 type Slot = 'all' | 'am' | 'pm' | 'eve';
+type Mode = 'top' | 'all' | 'ss' | 'exp';
+const MODE_SUB: Record<Mode, string> = { top: 'Selecțiile din care se fac biletele', ss: 'Doar gol + 7,5 cornere', all: 'Toate meciurile și piețele, cu filtre', exp: 'Experimente, nu ponturi' };
 type Goal = 'off' | 'o15' | 'ht' | 'both';
 
 const hourRo = (iso: string) => Number(new Intl.DateTimeFormat('ro-RO', { timeZone: 'Europe/Bucharest', hour: '2-digit', hour12: false }).format(new Date(iso)));
@@ -77,7 +79,9 @@ export default function PredictionsPage() {
   const date = isAll ? today : rawDate;
   const setDate = (d: string) => { sp.set('zi', d); setSp(sp, { replace: true }); };
   const settingsMin = useStore((s) => s.settings.minOdds);
-  const [marketMode, setMarketMode] = useState<'top' | 'all' | 'ss' | 'exp'>('top');
+  const rawMode = sp.get('mod');
+  const marketMode: Mode = rawMode === 'all' || rawMode === 'ss' || rawMode === 'exp' ? rawMode : 'top';
+  const setMarketMode = (m: Mode) => { if (m === 'top') sp.delete('mod'); else sp.set('mod', m); setSp(sp, { replace: true }); };
   const catalog = marketMode === 'all';
   const index = useAsync(() => loadDayIndex(settingsMin), [settingsMin]);
   const day = useDay(date, catalog && !isAll);
@@ -276,24 +280,18 @@ export default function PredictionsPage() {
   ].filter((v): v is { k: string; t: string; x: () => void } => !!v);
 
   return (
-    <div className="space-y-4">
-      <PageHero eyebrow={isAll ? 'Toate zilele' : longDay(date)} title="Predicții" />
+    <div className="nv-page">
+      <PageTop title="Predicții" sub={MODE_SUB[marketMode]} help={<>
+        <p><b>Top</b>: selecțiile din care Robotul face biletele, cu motivul din istoric.</p>
+        <p><b>Măsurat</b>: doar gol + 7,5 cornere. ~75% e pe selecție, din 354, nu pe bilet.</p>
+        <p><b>Catalog</b>: toate meciurile și piețele, cu filtre. Nu e un avantaj în sine.</p>
+        <p><b>Hârtie</b>: experimente. Nu sunt ponturi și nu intră pe bilete.</p>
+        <p>Toate orele sunt în ora României.</p>
+      </>} />
+      <Switcher<Mode> label="Ce predicții vezi" value={marketMode} onChange={setMarketMode}
+        options={[{ value: 'top', label: 'Top' }, { value: 'ss', label: 'Măsurat' }, { value: 'all', label: 'Catalog' }, { value: 'exp', label: 'Hârtie' }]} />
 
-      <div className="mode-doors" role="tablist" aria-label="Ce rubrică">
-        {([
-          ['top', 'Top', 'Selecțiile recomandate: din ele Robotul face biletele. Cu motivul din istoric.', <Star key="i" className="h-[18px] w-[18px]" />, 'glow-1'],
-          ['ss', 'Măsurat', 'Doar gol + 7,5 cornere. ~75% e pe selecție, din 354, nu pe bilet.', <Flag key="i" className="h-[18px] w-[18px]" />, 'win'],
-          ['all', 'Catalog', 'Restul meciurilor și piețelor. Nu e combinația măsurată și nu e un avantaj.', <LibraryBig key="i" className="h-[18px] w-[18px]" />, 'glow-2'],
-          ['exp', 'Hârtie', 'Nu e pont și nu intră pe bilete. Dacă linia are cotă Superbet, o poți deschide. Atât.', <FileText key="i" className="h-[18px] w-[18px]" />, 'warn'],
-        ] as const).map(([id, title, desc, icon, tone]) => (
-          <button key={id} type="button" role="tab" aria-selected={marketMode === id} className={cn('mode-door door-tone press', marketMode === id && 'is-on')} style={{ '--acc': `var(--${tone})` } as CSSProperties} onClick={() => setMarketMode(id)}>
-            <span className="door-head"><span className="door-icon">{icon}</span><strong>{title}</strong>{marketMode === id && <span className="door-on" aria-hidden>✓</span>}</span>
-            <span>{desc}</span>
-          </button>
-        ))}
-      </div>
-
-      <div className="filter-bar sticky top-0 z-20 -mx-4 border-b px-4 py-2">
+      <div className="filter-bar sticky top-0 z-20 -mx-4 px-4 py-2">
         <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 scrollbar-none" role="group" aria-label="Alege ziua">
           <button aria-pressed={isAll} onClick={() => setDate(ALL)}
             className={cn('press flex shrink-0 flex-col', collapsed ? 'min-h-[32px] rounded-xl px-2.5' : 'min-h-[42px]', ' items-center justify-center rounded-2xl border px-3 leading-tight transition-colors', isAll ? 'pill-on' : 'bg-card hover:border-primary/40')}>
@@ -314,8 +312,8 @@ export default function PredictionsPage() {
           </label>}
         </div>
       </div>
-      <div className="pt-1">
-        {!collapsed && <>
+      {!specialMode && !collapsed && <div>
+        <>
         {!specialMode && <div className="mb-2 flex justify-end"><Segmented value={view} onChange={setView} size="sm" className="shrink-0" options={[{ value: 'match', label: 'Carduri' }, { value: 'flat', label: 'Listă' }]} /></div>}
         {!specialMode && <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
@@ -334,8 +332,8 @@ export default function PredictionsPage() {
         {!specialMode && advanced.length > 0 && <div className="mt-2 flex gap-1.5 overflow-x-auto scrollbar-none">
           {advanced.map((a) => <button key={a.k} type="button" className="chip chip-on shrink-0" onClick={a.x}>{a.t} ×</button>)}
         </div>}
-        </>}
-      </div>
+        </>
+      </div>}
       <Sheet open={sheet} onClose={closeSheet} title="Filtre" subtitle={`${filtered.length} meciuri · ${nPred} selecții · se actualizează imediat`}
         footer={<div className="flex gap-2"><button className="btn btn-outline min-h-11 flex-1" onClick={reset}>Resetează tot</button><button className="btn btn-primary min-h-11 flex-1" onClick={closeSheet}>Gata · {nPred}</button></div>}>
         {filterBody}
@@ -343,8 +341,6 @@ export default function PredictionsPage() {
 
       {day.data?._source === 'legacy' && <Notice tone="warn">Pipeline-ul nou nu a publicat încă <code>api/days/{date}.json</code>; afișez predicțiile din fișierele vechi (v2). Cotele lipsă apar ca „fără cotă” și nu intră în bilete.</Notice>}
 
-      {ssMode && <p className="text-xs text-muted-foreground">Doar selecțiile Stil pentru ziua aleasă. Combinația măsurată e prima. Nu transforma catalogul într-un procent de câștig.</p>}
-      {!specialMode && <p className="text-[11px] leading-snug text-muted-foreground">Catalog de model. Nu e combinația măsurată și nu e un avantaj.</p>}
       {!specialMode && hiddenCheap > 0 && (
         <Notice>
           Încă <b>{hiddenCheap}</b> {hiddenCheap === 1 ? 'meci are' : 'meciuri au'} selecții de șansă mare, dar cu cota sub {settingsMin.toFixed(2)} (cota minimă din Setări).{' '}
@@ -393,7 +389,6 @@ export default function PredictionsPage() {
       {(view === 'match' ? filtered.length > limit : flat.length > limit * 2) && (
         <LoadMore key={limit} onMore={() => setLimit((l) => l + 16)} />
       )}
-      <p className="text-center text-[11px] text-muted-foreground">Toate orele sunt în ora României. Datele zilei {roDay(day.data?.generated_at ?? '') ? `generate ${new Date(day.data!.generated_at!).toLocaleString('ro-RO', { timeZone: 'Europe/Bucharest' })}` : ''}</p>
     </div>
   );
 }

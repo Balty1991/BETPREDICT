@@ -4,6 +4,7 @@ import { useAsync, getJSON } from '@/lib/fetcher';
 import { dayLabel, roTime } from '@/lib/format';
 import { Segmented, Loading, Empty } from '@/components/kit';
 import { cn } from '@/lib/utils';
+import { More } from '@/components/nova/ui';
 import { Plus, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { useStore, actions } from '@/lib/store';
@@ -66,42 +67,11 @@ export function RecommendedList({ day, today }: { day: string | null; today: str
   const activeMarket = market && labels.some(([l]) => l === market) ? market : '';
   return (
     <div className="space-y-3">
-      <p className="text-xs leading-snug text-muted-foreground">{q.data.note}</p>
-      <details className="card px-3 py-2">
-        <summary className="cursor-pointer text-sm font-bold">🔎 Piețe noi găsite de Robot ({(q.data.discovery ?? []).filter((d) => d.status !== 'scos').length})</summary>
-        <div className="mt-2 space-y-1.5 text-sm">
-          {!(q.data.discovery ?? []).length && <p className="text-xs text-muted-foreground">Încă niciuna. Robotul verifică zilnic toate piețele Superbet (cluburi, ziua, cote de închidere); una nouă intră în probă la ≥150 selecții, ROI ≥ +3% și pe plus în ambele jumătăți ale ultimelor 60 de zile.</p>}
-          {(q.data.discovery ?? []).map((d) => (
-            <div key={`${d.key}-${d.band_lo}`} className="flex items-center justify-between gap-2">
-              <span className="min-w-0 flex-1 truncate">{d.label} <span className="text-xs text-muted-foreground">{d.band_lo.toFixed(2)}–{d.band_hi.toFixed(2)}</span></span>
-              <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold', d.status === 'activ' ? 'bg-primary/15 text-primary' : d.status === 'proba' ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400' : 'bg-muted text-muted-foreground')}>{d.status === 'activ' ? 'pe bilete' : d.status === 'proba' ? `în probă ${d.fwd_n ?? 0}/80` : 'scoasă'}</span>
-              <span className="w-12 text-right text-xs font-bold tabular-nums">{d.roi == null ? '–' : `${d.roi >= 0 ? '+' : ''}${Math.round(d.roi * 100)}%`}</span>
-            </div>
-          ))}
-        </div>
-      </details>
-      {!!q.data.markets?.length && (
-        <details className="card px-3 py-2">
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold">Cum merg piețele pe Superbet (ultimele {q.data.markets[0].days} de zile)</summary>
-          <div className="mt-2 divide-y text-sm">
-            {[...q.data.markets].sort((a, b) => (b.roi ?? -9) - (a.roi ?? -9)).map((m) => (
-              <div key={m.label} className="flex items-center justify-between gap-2 py-1.5">
-                <span className="min-w-0 flex-1 truncate">{m.label}{m.off && <span className="ml-1 text-[11px] font-bold text-destructive">· scoasă de pe bilete</span>}</span>
-                <span className="text-xs text-muted-foreground tabular-nums">{m.won}/{m.n}</span>
-                <span className={cn('w-14 text-right font-bold tabular-nums', (m.roi ?? 0) >= 0 ? 'text-primary' : 'text-destructive')}>{m.roi == null ? '–' : `${m.roi >= 0 ? '+' : ''}${Math.round(m.roi * 100)}%`}</span>
-              </div>
-            ))}
-          </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">La cota de închidere Superbet. O piață care pierde peste 6% pe cel puțin 150 de selecții iese singură de pe bilete până își revine.</p>
-        </details>
-      )}
       <div className="space-y-2" role="group" aria-label="Filtre selecții recomandate">
-        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 scrollbar-none" role="group" aria-label="Piață">
-          <button type="button" aria-pressed={!activeMarket} className={cn('chip shrink-0', !activeMarket && 'chip-on')} onClick={() => setMarket('')}>Toate piețele</button>
-          {labels.map(([l, n]) => (
-            <button key={l} type="button" aria-pressed={activeMarket === l} className={cn('chip shrink-0', activeMarket === l && 'chip-on')} onClick={() => setMarket(activeMarket === l ? '' : l)}>{l} <span className="tabular-nums opacity-70">{n}</span></button>
-          ))}
-        </div>
+        <select className="input" aria-label="Piață" value={activeMarket} onChange={(e) => setMarket(e.target.value)}>
+          <option value="">Toate piețele</option>
+          {labels.map(([l, n]) => <option key={l} value={l}>{l} ({n})</option>)}
+        </select>
         <div className="flex items-center justify-between gap-2">
           <button type="button" aria-pressed={clubs} onClick={() => setClubs(!clubs)} className={cn('press flex min-h-11 items-center gap-2 rounded-2xl border px-3 text-sm font-bold', clubs ? 'border-primary/60 bg-primary/10 text-primary' : 'bg-card')}>
             <span aria-hidden className={cn('relative h-5 w-8 shrink-0 rounded-full transition-colors', clubs ? 'bg-primary' : 'bg-muted')}><span className={cn('absolute left-0 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform', clubs ? 'translate-x-[14px]' : 'translate-x-0.5')} /></span>
@@ -112,10 +82,10 @@ export function RecommendedList({ day, today }: { day: string | null; today: str
       </div>
       <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
         <span><b className="text-foreground">{rows.length}</b> selecții{day ? ` · ${day === today ? 'azi' : dayLabel(day)}` : ''}</span>
-        {hiddenIntl > 0 && <span className="text-xs">· {hiddenIntl} din meciuri internaționale/amicale ascunse (−8% pe Superbet, față de +6% la cluburi)</span>}
+        {hiddenIntl > 0 && <span className="text-xs">· {hiddenIntl} internaționale ascunse</span>}
       </div>
       {!rows.length ? <Empty title="Nicio selecție recomandată cu filtrele astea">Alege altă zi, altă piață sau „Toate zilele”.</Empty> : (
-        <div className="card divide-y px-3">
+        <div className="nv-list nv-recs">
           {rows.slice(0, limit).map((r, i, arr) => (
             <div key={`${r.match_id}-${r.label}`}>
               {!day && sort === 'time' && (i === 0 || arr[i - 1].day !== r.day) && (
@@ -127,17 +97,10 @@ export function RecommendedList({ day, today }: { day: string | null; today: str
                   <div className="text-[15px] font-bold leading-tight">{r.label}</div>
                   <div className="truncate text-sm">{r.home} – {r.away}</div>
                   <div className="text-xs text-muted-foreground">{roTime(r.kickoff_utc)}{r.league ? ` · ${r.league}` : ''}</div>
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold', r.kind === 'tipar' ? 'bg-primary/15 text-primary' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400')}>{KIND[r.kind]}</span>
-                    {r.bonus_ok && <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground">intră la SuperBonus</span>}
-                    {isNight(r.kickoff_utc) && <span className="rounded-full bg-warn px-2 py-0.5 text-[10px] font-bold text-warn" title="Selecțiile de noapte au intrat 43% față de 69% așteptat">noaptea</span>}
-                    {isIntl(r) && <span className="rounded-full bg-loss px-2 py-0.5 text-[10px] font-bold text-loss">internațional</span>}
-                  </div>
-                  <p className="mt-1 text-[11px] leading-snug text-muted-foreground">{r.why}</p>
-                  <span className="mt-1 inline-block text-[11px] font-bold text-primary">Analiza meciului →</span>
+                  {(isNight(r.kickoff_utc) || isIntl(r) || r.kind === 'nou') && <div className="mt-1 text-[12px] font-semibold text-warn">{[r.kind === 'nou' && 'piață nouă', isNight(r.kickoff_utc) && 'meci de noapte', isIntl(r) && 'internațional'].filter(Boolean).join(' · ')}</div>}
                 </div>
                 <div className="flex shrink-0 flex-col items-end">
-                  <span className="rounded-xl border bg-card px-2.5 py-1 text-base font-extrabold tabular-nums">{r.odds.toFixed(2)}</span>
+                  <span className="num text-[17px] font-bold">{r.odds.toFixed(2)}</span>
                   <span className="mt-1 text-xs text-muted-foreground">șansă {Math.round(r.p * 100)}%</span>
                 </div>
               </Link>
@@ -155,11 +118,43 @@ export function RecommendedList({ day, today }: { day: string | null; today: str
                 );
               })()}
               </div>
+              <details className="nv-why"><summary>De ce</summary><p>{KIND[r.kind]}. {r.why}{r.bonus_ok ? ' Intră la SuperBonus.' : ''}</p></details>
             </div>
           ))}
         </div>
       )}
       {rows.length > limit && <button type="button" className="btn btn-outline min-h-11 w-full" onClick={() => setLimit((l) => l + 40)}>Încă {Math.min(40, rows.length - limit)}</button>}
+      <div className="nv-list"><More title="Despre piețe" hint="Cum merg pe Superbet și ce a găsit Robotul nou"><div className="space-y-3">
+      <div className="nv-prose"><p>{q.data.note}</p></div>
+      <details className="nv-det">
+        <summary className="cursor-pointer text-sm font-bold">Piețe noi găsite de Robot ({(q.data.discovery ?? []).filter((d) => d.status !== 'scos').length})</summary>
+        <div className="mt-2 space-y-1.5 text-sm">
+          {!(q.data.discovery ?? []).length && <p className="text-xs text-muted-foreground">Încă niciuna. Robotul verifică zilnic toate piețele Superbet (cluburi, ziua, cote de închidere); una nouă intră în probă la ≥150 selecții, ROI ≥ +3% și pe plus în ambele jumătăți ale ultimelor 60 de zile.</p>}
+          {(q.data.discovery ?? []).map((d) => (
+            <div key={`${d.key}-${d.band_lo}`} className="flex items-center justify-between gap-2">
+              <span className="min-w-0 flex-1 truncate">{d.label} <span className="text-xs text-muted-foreground">{d.band_lo.toFixed(2)}–{d.band_hi.toFixed(2)}</span></span>
+              <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold', d.status === 'activ' ? 'bg-primary/15 text-primary' : d.status === 'proba' ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400' : 'bg-muted text-muted-foreground')}>{d.status === 'activ' ? 'pe bilete' : d.status === 'proba' ? `în probă ${d.fwd_n ?? 0}/80` : 'scoasă'}</span>
+              <span className="w-12 text-right text-xs font-bold tabular-nums">{d.roi == null ? '–' : `${d.roi >= 0 ? '+' : ''}${Math.round(d.roi * 100)}%`}</span>
+            </div>
+          ))}
+        </div>
+      </details>
+      {!!q.data.markets?.length && (
+        <details className="nv-det">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold">Cum merg piețele pe Superbet (ultimele {q.data.markets[0].days} de zile)</summary>
+          <div className="mt-2 divide-y text-sm">
+            {[...q.data.markets].sort((a, b) => (b.roi ?? -9) - (a.roi ?? -9)).map((m) => (
+              <div key={m.label} className="flex items-center justify-between gap-2 py-1.5">
+                <span className="min-w-0 flex-1 truncate">{m.label}{m.off && <span className="ml-1 text-[11px] font-bold text-destructive">· scoasă de pe bilete</span>}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">{m.won}/{m.n}</span>
+                <span className={cn('w-14 text-right font-bold tabular-nums', (m.roi ?? 0) >= 0 ? 'text-primary' : 'text-destructive')}>{m.roi == null ? '–' : `${m.roi >= 0 ? '+' : ''}${Math.round(m.roi * 100)}%`}</span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-1 text-[11px] text-muted-foreground">La cota de închidere Superbet. O piață care pierde peste 6% pe cel puțin 150 de selecții iese singură de pe bilete până își revine.</p>
+        </details>
+      )}
+      </div></More></div>
     </div>
   );
 }

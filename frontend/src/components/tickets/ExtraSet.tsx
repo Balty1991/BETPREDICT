@@ -29,14 +29,14 @@ export function ExtraSet({ on, tickets, superAgg, cornerAgg }: { on: boolean; ti
         {on && (tickets.length ? (<>
           {longX.length > 0 && (
             <div className="space-y-2">
-              <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">🚀 Lungi în plus</span><span className="num text-[11px] text-muted-foreground">{longX.length} în joc</span></div>
+              <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">Lungi în plus</span><span className="num text-[11px] text-muted-foreground">{longX.length} în joc</span></div>
               <Ladder tickets={longX} slots={[['s100', 2], ['s500', 1], ['s1000', 1], ['s10000', 1]]} label={bigLbl} />
               <div className="stagger space-y-2">{longX.map((t) => <TicketRow key={t.id} t={t} title={`Cotă ${tierLabel(t)}`} />)}</div>
             </div>
           )}
           {cornX.length > 0 && (
             <div className="space-y-2">
-              <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">🚩 Cornere în plus</span><span className="num text-[11px] text-muted-foreground">{cornX.length} în joc</span></div>
+              <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">Cornere în plus</span><span className="num text-[11px] text-muted-foreground">{cornX.length} în joc</span></div>
               <Ladder tickets={cornX} slots={[['100', 2], ['500', 1], ['1000', 1], ['10000', 1]]} label={bigLbl} />
               <div className="stagger space-y-2">{cornX.map((t) => <TicketRow key={t.id} t={t} />)}</div>
             </div>
