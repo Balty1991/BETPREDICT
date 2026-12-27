@@ -23,6 +23,19 @@ def test_won_doc_keeps_only_won_with_legs():
     assert d["tickets"][0]["legs"] == legs
 
 
+def test_near_doc_keeps_tickets_lost_by_one_or_two():
+    from betpredict.publish.outputs import near_doc
+
+    def t(i, *res, status="lost"):
+        return {"id": i, "status": status, "legs": [{"match_id": n, "result": r, "reasons": ["x"]} for n, r in enumerate(res)]}
+
+    d = near_doc([
+        t(1, "won", "won", "won", "lost"), t(2, "won", "won", "lost"), t(3, *["won"] * 4, "lost", "lost"), t(4, "won", "won", "won", "lost", "lost"),
+        t(5, "won", "won", "won", None, "lost"), t(6, *["won"] * 5, "lost", "lost", "lost"), t(7, "won", "won", "won", status="won")])
+    assert [x["id"] for x in d["tickets"]] == [1, 3]
+    assert d["tickets"][0]["legs"][0] == {"match_id": 0, "result": "won"}
+
+
 def test_won_multiplier_uses_the_odds_actually_paid():
     """O selecție pe jumătate pierdută taie plata la jumătate: ROI-ul nu mai socotește cota scrisă pe bilet."""
     import json

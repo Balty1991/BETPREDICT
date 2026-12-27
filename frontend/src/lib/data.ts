@@ -110,6 +110,19 @@ export async function loadTicketsWon(): Promise<TicketsFile['tickets']> {
   return (await loadTicketsHistory()).filter((t) => t.status === 'won');
 }
 
+/** Câte selecții i-au lipsit unui bilet terminat: 1 (din minimum 4) sau 2 (din minimum 6); 0 = n-a fost la limită. La fel ca în pipeline. */
+export function nearMissed(t: TicketsFile['tickets'][number]): 0 | 1 | 2 {
+  if (t.status !== 'lost' || !t.legs?.length || t.legs.some((l) => !l.result)) return 0;
+  const k = t.legs.filter((l) => l.result === 'lost').length;
+  return k === 1 && t.legs.length >= 4 ? 1 : k === 2 && t.legs.length >= 6 ? 2 : 0;
+}
+
+/** Biletele pierdute la limită, cu selecții (fișier mic); pe un site publicat înainte de fișierul acesta se cade pe istoricul complet. */
+export async function loadTicketsNear(): Promise<TicketsFile['tickets']> {
+  const h = await getJSON<{ tickets: TicketsFile['tickets'] }>('api/tickets/near.json');
+  return (h?.tickets ?? await loadTicketsHistory()).filter((t) => nearMissed(t) > 0);
+}
+
 /** Rezultatele selecțiilor Stil pe meci (w/l/v), inclusiv cornere și cartonașe — pentru biletele mele. */
 export async function loadSsResults(): Promise<Record<string, Record<string, 'w' | 'l' | 'v'>>> {
   const r = await getJSON<{ results: Record<string, Record<string, 'w' | 'l' | 'v'>> }>('api/supersocial/results.json');

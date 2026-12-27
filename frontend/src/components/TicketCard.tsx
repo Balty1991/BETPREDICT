@@ -517,7 +517,7 @@ export function HeroTicket({ t, eyebrow, stake }: { t: Ticket; eyebrow?: string;
 }
 
 /** Rândul unui bilet, același peste tot: ce e, când, șansa și cota. La atingere se deschide biletul întreg. */
-export function TicketRow({ t, title, hero, lead }: { t: Ticket; title?: string; /** la deschidere: biletul mare al zilei */ hero?: boolean; /** semn în față (ex. locul în top) */ lead?: ReactNode }) {
+export function TicketRow({ t, title, hero, lead, near }: { t: Ticket; /** pierdut la limită: meciurile care l-au stricat */ near?: ReactNode; title?: string; /** la deschidere: biletul mare al zilei */ hero?: boolean; /** semn în față (ex. locul în top) */ lead?: ReactNode }) {
   const now = useNow();
   const [params] = useSearchParams();
   const wanted = params.get('bilet') === String(t.id);
@@ -539,7 +539,7 @@ export function TicketRow({ t, title, hero, lead }: { t: Ticket; title?: string;
     t.date && dayLabel(t.date),
     `${n} ${n === 1 ? 'meci' : 'meciuri'}`,
     t.status === 'won' ? null
-      : lost ? (pr.lost ? `${pr.won}/${n} intrate, ${pr.lost} ${pr.lost === 1 ? 'pierdută' : 'pierdute'}` : null)
+      : lost ? (near ? `${n - pr.lost}/${n} intrate` : pr.lost ? `${pr.won}/${n} intrate, ${pr.lost} ${pr.lost === 1 ? 'pierdută' : 'pierdute'}` : null)
       : started ? `${pr.won}/${n} intrate`
       : pr.next ? `de la ${roTime(pr.next)}` : null,
     (!t.status || t.status === 'pending') && !lost && p ? `șansă ${pctTxt(p)}` : null,
@@ -547,20 +547,20 @@ export function TicketRow({ t, title, hero, lead }: { t: Ticket; title?: string;
   ].filter(Boolean) as string[];
   return (
     <button type="button" id={`bilet-${t.id}`} onClick={() => setOpen(true)} aria-expanded={false} style={{ '--acc': `var(--${SECTIONS.find((x) => x.match(t))?.tone ?? 'primary'})` } as CSSProperties}
-      className={cn('nv-ticket scroll-mt-24', wanted && 'bilet-focus', t.status === 'won' && 'is-won', lost && 'is-lost')}>
+      className={cn('nv-ticket scroll-mt-24', wanted && 'bilet-focus', t.status === 'won' && 'is-won', lost && (near ? 'is-near' : 'is-lost'))}>
       <span className="flex w-full items-center gap-3">
         {lead}
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className="nv-ticket-t">{title ?? ticketTitle(t)}</span>
-            {started && <span className={cn('nv-state', t.status === 'won' ? 'text-win' : lost ? 'text-loss' : 'text-info')}>{s.text}</span>}
+            {started && !near && <span className={cn('nv-state', t.status === 'won' ? 'text-win' : lost ? 'text-loss' : 'text-info')}>{s.text}</span>}
             {placed && <CheckCircle2 className="h-4 w-4 shrink-0 text-win" aria-label="Plasat: e în Biletele mele" />}
           </span>
           <span className="nv-ticket-m">{meta.map((m, i) => <span key={m}>{m}{i < meta.length - 1 ? ' ·' : ''} </span>)}</span>
         </span>
         <span className="nv-stub"><span className="nv-ticket-o num">{fo(settledOdds(t) ?? t.total_odds)}</span><small>cotă</small></span>
       </span>
-      {started && t.status !== 'won' && pr.st.length > 1 && <span className="nv-ticket-bar"><LegBar st={pr.st} /></span>}
+      {started && t.status !== 'won' && pr.st.length > 1 && <span className="nv-ticket-bar"><LegBar st={pr.st} />{near}</span>}
     </button>
   );
 }

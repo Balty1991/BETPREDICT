@@ -12,6 +12,7 @@ import { NavRow, PageTop, SecMark, Switcher, acc } from '@/components/nova/ui';
 import { sectionOf, type SectionId } from '@/lib/sections';
 import { Empty } from '@/components/kit';
 import { HistoryTab } from '@/components/tickets/HistoryTab';
+import { NearTab } from '@/components/tickets/NearTab';
 import { ClaudeTab, MuseTab } from '@/components/tickets/MuseTab';
 import { TestTab } from '@/components/tickets/TestTab';
 import { TopTab } from '@/components/tickets/TopTab';
@@ -23,8 +24,8 @@ import {
 } from '@/components/tickets/shared';
 import type { Ticket } from '@/lib/types';
 
-type Tab = 'top' | 'robot' | 'cornere' | 'test' | 'claude' | 'muse' | 'mele' | 'istoric';
-const TABS: Tab[] = ['top', 'robot', 'cornere', 'test', 'claude', 'muse', 'mele', 'istoric'];
+type Tab = 'top' | 'robot' | 'cornere' | 'test' | 'claude' | 'muse' | 'mele' | 'istoric' | 'limita';
+const TABS: Tab[] = ['top', 'robot', 'cornere', 'test', 'claude', 'muse', 'mele', 'istoric', 'limita'];
 
 const byLiveThenP = (a: Ticket, b: Ticket) => Number(finished(a)) - Number(finished(b)) || (b.p_ticket ?? 0) - (a.p_ticket ?? 0);
 
@@ -105,7 +106,7 @@ export default function TicketsPage() {
   const cornerLive = todayC10.filter((t) => !finished(t)).length + cActive.length;
   const live = { robot: robotLive, cornere: cornerLive, claude: ana.claude, muse: ana.muse, test: testTix.length, mele: myActive.length };
   const pick: SectionId[] = ['robot', 'cornere', 'claude', 'muse', 'test', 'mele'];
-  const mode: Mode = tab === 'top' ? 'azi' : tab === 'istoric' ? 'gata' : 'rubrici';
+  const mode: Mode = tab === 'top' ? 'azi' : tab === 'istoric' ? 'gata' : tab === 'limita' ? 'limita' : 'rubrici';
   const total = busy ? '…' : Object.values(live).reduce<number>((a, x) => a + (x ?? 0), 0);
 
   return (
@@ -113,14 +114,15 @@ export default function TicketsPage() {
       <PageTop title="Bilete" sub={<><b className="num text-foreground">{total}</b> în joc</>}
         help={<>
           <p><b>Top azi</b>: dacă vrei să joci puține bilete, primele trei de aici.</p>
-          <p><b>Pe rubrici</b>: toate biletele în joc, după cine le face.</p>
+          <p><b>Rubrici</b>: toate biletele în joc, după cine le face.</p>
           <p><b>Terminate</b>: tot ce s-a încheiat, câștigat sau pierdut, cu filtre și căutare după echipă.</p>
+          <p><b>La limită</b>: biletele pierdute din cauza unui singur meci (din minimum 4) sau a două (din minimum 6), cu meciul care le-a stricat.</p>
           <p>Atinge un bilet ca să-i vezi meciurile, să-l deschizi pe Superbet sau să-l marchezi „Îl joc”.</p>
         </>} />
-      {mode !== 'gata' && <BudgetLine />}
+      {mode !== 'gata' && mode !== 'limita' && <BudgetLine />}
       <div className="nv-sticky">
-        <Switcher<Mode> label="Ce bilete vezi" value={mode} onChange={(m) => setTab(m === 'azi' ? 'top' : m === 'gata' ? 'istoric' : 'robot')}
-          options={[{ value: 'azi', label: 'Top azi' }, { value: 'rubrici', label: 'Pe rubrici' }, { value: 'gata', label: 'Terminate' }]} />
+        <Switcher<Mode> label="Ce bilete vezi" value={mode} onChange={(m) => setTab(m === 'azi' ? 'top' : m === 'gata' ? 'istoric' : m === 'limita' ? 'limita' : 'robot')}
+          options={[{ value: 'azi', label: 'Top azi' }, { value: 'rubrici', label: 'Rubrici' }, { value: 'gata', label: 'Terminate' }, { value: 'limita', label: 'La limită' }]} />
       </div>
       {mode === 'rubrici' && (
         <div className="nv-pick" role="group" aria-label="Rubrica">
@@ -214,12 +216,13 @@ export default function TicketsPage() {
         </div>
       )}
 
+      {tab === 'limita' && <NearTab />}
       {tab === 'istoric' && <HistoryTab done={done} tests={testDone} busy={busy} focusId={focus || undefined} />}
     </div>
   );
 }
 
-type Mode = 'azi' | 'rubrici' | 'gata';
+type Mode = 'limita' | 'azi' | 'rubrici' | 'gata';
 const countLive = (d: { today?: Ticket[]; history?: Ticket[] } | null | undefined) => {
   if (!d) return undefined;
   const all = new Map([...(d.history ?? []), ...(d.today ?? [])].map((t) => [String(t.id), t]));

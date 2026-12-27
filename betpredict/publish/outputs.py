@@ -665,6 +665,8 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
                {"schema": "betpredict.tickets_history_lite.v1", "tickets": lite_json})
     # Biletele câștigate, întregi (cu selecții): lista „Câștigate” din Statistici, fără cele ~10 MB ale istoricului complet.
     write_json(out_root / "api" / "tickets" / "won.json", won_doc(hist_json))
+    # Pierdute la limită (o selecție sau două): fila „La limită” din Bilete.
+    write_json(out_root / "api" / "tickets" / "near.json", near_doc(hist_json))
     # Rezultatele selecțiilor (aceleași 90 de zile ca history.json; biletele mele „Plasat” pot fi vechi de o lună+), pentru decontarea biletelor mele în aplicație: în loc de
     # history.json întreg (~10 MB, secunde de așteptare pe telefon), un fișier mic doar cu meci/piață/rezultat.
     write_json(out_root / "api" / "tickets" / "leg_results.json", leg_results_doc(hist_json, today))
@@ -675,6 +677,29 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
 def won_doc(hist_json: list) -> dict:
     """Doar biletele câștigate, cu selecțiile lor, cele mai noi primele."""
     return {"schema": "betpredict.tickets_won.v1", "tickets": [x for x in hist_json if x.get("status") == "won"]}
+
+
+_NEAR_SKIP = {"reasons", "absences", "steam", "is_weakest", "closing_odds", "odds_published", "odds_source_published",
+              "superbet_url", "sb_event_id", "prediction_id"}
+
+
+def near_missed(x: dict) -> int:
+    """Câte selecții i-au lipsit unui bilet pierdut la limită: 1 (din minimum 4) sau 2 (din minimum 6); altfel 0.
+
+    Biletele cu meciuri nedecontate nu intră: nu se știe încă cât de aproape au fost.
+    """
+    legs = x.get("legs") or []
+    if x.get("status") != "lost" or any(l.get("result") in (None, "pending") for l in legs):
+        return 0
+    k = sum(1 for l in legs if l.get("result") == "lost")
+    return k if (k == 1 and len(legs) >= 4) or (k == 2 and len(legs) >= 6) else 0
+
+
+def near_doc(hist_json: list) -> dict:
+    """Biletele pierdute la una sau două selecții, cu selecțiile lor, fără câmpurile grele."""
+    return {"schema": "betpredict.tickets_near.v1", "tickets": [
+        {**x, "legs": [{k: v for k, v in l.items() if k not in _NEAR_SKIP} for l in x["legs"]]}
+        for x in hist_json if near_missed(x)]}
 
 
 def leg_results_doc(hist_json: list, today: date, days: int = 90) -> dict:

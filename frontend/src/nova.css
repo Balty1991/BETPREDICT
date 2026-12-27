@@ -321,3 +321,10 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 :root:root .filter-bar button:not([aria-pressed='true']), :root:root .filter-bar label { background: hsl(var(--elevated)); }
 .nv-pyr { --acc: var(--sec-piramida); background: radial-gradient(110% 90% at 0% 0%, hsl(var(--acc) / 0.26), transparent 65%), hsl(var(--nv-surface)); border-color: hsl(var(--acc) / 0.25); border-radius: 24px; }
 .nv-pyr-odd { font-size: 34px; font-weight: 720; }
+
+/* pierdute la limită */
+.nv-miss { display: flex; align-items: flex-start; gap: 9px; margin-top: 10px; text-align: left; }
+.nv-miss > svg { flex: none; width: 18px; height: 18px; margin-top: 1px; padding: 3px; border-radius: 99px; color: hsl(var(--loss)); background: hsl(var(--loss) / 0.16); stroke-width: 3; }
+.nv-miss > span { min-width: 0; }
+.nv-miss b { display: block; font-size: 14px; font-weight: 600; line-height: 1.35; }
+.nv-miss small { display: block; font-size: 13px; line-height: 1.4; color: hsl(var(--muted-foreground)); }
