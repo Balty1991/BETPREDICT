@@ -9,6 +9,8 @@ Regulile de structură vin din reconstrucția 13.11–26.12.2026 (1.698 de meciu
   * cotă pe selecție 1,60–2,45: la 1,70–2,40 șansa Pinnacle s-a confirmat (52,2% → 52,3%, 44,2% → 44,7%), peste 2,40 nu;
   * puține selecții: marja (~5%) se plătește la fiecare, deci ~7 selecții pentru cota 100, nu ~14;
   * fără selecții „prea bune” (raport ≥ 0,98 față de Pinnacle): au ieșit −9…−19%, sunt cote rămase în urmă dintr-un motiv.
+Din 29.12.2026 (cerut de Alin) Claude alege selecțiile, iar ``combine`` le pune pe bilete în combinația care valorează cel mai mult la 1 leu:
+cote de la 1,42 (prind SuperBonus), cel mult jumătate din oferta SuperAvantaj, fără piețe cu rambursare.
 Nicio regulă nu face biletele profitabile pe termen lung: cresc doar șansa de a intra la aceeași cotă.
 """
 from __future__ import annotations
@@ -28,6 +30,10 @@ PICKS_PATH = Path(__file__).resolve().parent.parent / "claude_picks.json"
 # c… = prima serie (doar 1X2 și total goluri); e… = seria extinsă: cea mai bună piață de goluri a fiecărui meci
 TARGETS = (("e10", 10), ("e100", 100), ("e500", 500), ("e1000", 1000), ("c10", 10), ("c100", 100), ("c500", 500), ("c1000", 1000))
 SINCE = "2026-12-27"
+MIN_ODDS = 1.42       # sub 1,40 selecția nu prinde SuperBonus; 0,02 rezervă pentru o mică scădere
+# varianta: (câte selecții, cota totală, primele câte zile). Domeniile sunt largi: câte selecții se pun decide valoarea biletului
+SHAPES = {"e10": ((3, 6), (8.5, 13.0), 2), "e100": ((6, 11), (85.0, 140.0), 5), "e500": ((8, 14), (420.0, 700.0), 5), "e1000": ((9, 16), (850.0, 1400.0), 5)}
+MIN_VALUE = 0.85      # sub atât, socotit prudent, biletul nu se face
 OFFER_MAX_H = 6       # oferta Superbet a meciului trebuie recitită în ultimele 6 ore: la analiză, la scriere și la publicare
 MAX_DRIFT = 0.12      # cota Superbet scăzută cu peste 12% față de analiză: biletul nu mai e cel analizat, nu se publică
 
@@ -70,6 +76,37 @@ def fair_board(conn: sqlite3.Connection, match_id: int, now: datetime, max_age_h
         sb = last.get(("superbet", mk, ln, oc))
         if sb:
             out.append({"market": mk, "line": ln, "selection": oc, "odds": sb[1], "p": round(p, 4), "q": round(p * sb[1], 4)})
+    return out
+
+
+def cautious_q(q: float, odds: float, sa: bool) -> float:
+    """Cât socotim că se întoarce din 1 leu pe selecție: la jumătatea drumului între prețul corect de acum și media măsurată la cota ei.
+    Selecțiile alese pentru că arată cel mai bine arată, de obicei, mai bine decât sunt."""
+    from betpredict.builder.r2_tickets import _back
+
+    return (min(1.0, q) + (1.0 if sa else _back(odds))) / 2
+
+
+def combine(legs: Sequence[Dict[str, Any]], left: Optional[Dict[int, int]] = None) -> Dict[str, List[Dict[str, Any]]]:
+    """Biletele zilei din selecțiile alese de Claude (pot fi mai multe la un meci): ``m``, ``selection``, ``odds``, ``p``, ``q``, ``extra``, ``sa``.
+    Meciurile de pe ~10 nu se repetă; celelalte stau pe cel mult două bilete (``left`` = câte
+    locuri mai are meciul la limita pe meci). Unde nu iese o combinație, biletul lipsește."""
+    from collections import Counter
+
+    from betpredict.builder.week_tickets import assemble
+
+    pool = [{**x, "q": cautious_q(x["q"], x["odds"], x["sa"])} for x in legs if x["odds"] >= MIN_ODDS]
+    days = sorted({x["m"].day for x in pool})
+    out, uses, sets = {}, Counter(), []
+    room = lambda i: min(2, (left or {}).get(i, 2))  # noqa: E731
+    for v, (n, total, first) in SHAPES.items():
+        got = assemble([x for x in pool if x["m"].day in days[:first] and uses[x["m"].match_id] < room(x["m"].match_id)], n, total, sets, per_day=99, every_day=False)
+        if not got:
+            continue
+        out[v] = got
+        ids = {x["m"].match_id for x in got}
+        uses.update({i: 2 if v == "e10" else 1 for i in ids})
+        sets.append(ids)
     return out
 
 

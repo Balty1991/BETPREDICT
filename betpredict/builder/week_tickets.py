@@ -135,9 +135,9 @@ def sa_legs(conn: sqlite3.Connection, now: datetime) -> List[Dict[str, Any]]:
 
 
 def assemble(legs: Sequence[Dict[str, Any]], n: Tuple[int, int], total: Tuple[float, float], others: Sequence[Set[int]] = (),
-             per_day: int = PER_DAY) -> List[Dict[str, Any]]:
+             per_day: int = PER_DAY, every_day: bool = True) -> List[Dict[str, Any]]:
     """Combinația care valorează cel mai mult la 1 leu: cota în interval, un meci o dată, cel mult ``per_day`` pe zi și, dacă se poate,
-    cel puțin unul din fiecare zi; cel mult jumătate SuperAvantaj, cel mult 3 dintr-o ligă și 3 comune cu alt bilet în joc."""
+    cel puțin unul din fiecare zi (``every_day``); cel mult jumătate SuperAvantaj, cel mult 3 dintr-o ligă și 3 comune cu alt bilet în joc."""
     import numpy as np
     from scipy.optimize import Bounds, LinearConstraint, milp
 
@@ -154,7 +154,7 @@ def assemble(legs: Sequence[Dict[str, Any]], n: Tuple[int, int], total: Tuple[fl
     base += [(row(lambda x: x["m"].match_id == k), 0, 1) for k in keys(lambda x: x["m"].match_id)]
     base += [(row(lambda x: league(x) == k), 0, LEAGUE_CAP) for k in keys(league)]
     base += [(row(lambda x: x["m"].match_id in o), 0, MAX_SHARED) for o in others]
-    for least in (1, 0):  # fără „cel puțin unul pe zi” doar dacă altfel nu iese niciun bilet
+    for least in ((1, 0) if every_day else (0,)):  # fără „cel puțin unul pe zi” doar dacă altfel nu iese niciun bilet
         best, best_v = [], 0.0
         for k in range(n[0], n[1] + 1):
             rules = base + [(row(lambda x: x["m"].day == d), least, per_day) for d in keys(lambda x: x["m"].day)]

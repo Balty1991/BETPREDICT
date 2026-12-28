@@ -85,7 +85,7 @@ def test_published_picks_are_well_formed():
             assert t["variant"] in dict(C.TARGETS), day
             ids = [x["match_id"] for x in t["legs"]]
             assert len(ids) == len(set(ids)), f"{day} {t['variant']}: meci repetat"
-            assert all(x["reason"] and (1.5 <= x["odds"] <= 2.6 if x["market"] == "sb" else 1.6 <= x["odds"] <= 2.45) for x in t["legs"])
+            assert all(x["reason"] and (C.MIN_ODDS <= x["odds"] <= 2.6 if x["market"] == "sb" else 1.6 <= x["odds"] <= 2.45) for x in t["legs"])
 
 
 def test_every_ticket_run_mode_inserts_analyst_tickets(monkeypatch, tmp_path):
@@ -161,3 +161,31 @@ def test_day_overlap_is_limited_across_series():
         wp.check_overlap([("e100", [3]), ("e500", [3]), ("c100", [3])])
     with pytest.raises(AssertionError, match="~10"):
         wp.check_overlap([("e10", [1]), ("e100", [1])])
+
+
+def test_combine_builds_the_day_from_chosen_picks():
+    """29.12: Claude alege selecțiile, combinația o face scriptul: de la 1,42, cel mult jumătate SuperAvantaj, ~10 fără meciuri repetate."""
+    from collections import Counter
+    from types import SimpleNamespace
+
+    def leg(i, odds, q, sa=False):
+        return {"m": SimpleNamespace(match_id=i, kickoff_utc=f"2026-12-{29 + i % 3}T18:00:00Z", day=f"2026-12-{29 + i % 3}", league_id=i), "selection": f"{i}|S{odds}",
+                "odds": odds, "p": q / odds, "q": q, "extra": 0.02 if sa else 0.0, "sa": sa}
+
+    pool = [leg(i, 1.45 + 0.03 * (i % 12), 0.96 + 0.001 * (i % 9)) for i in range(30)] + [leg(40 + i, 1.5 + 0.05 * i, 1.0, True) for i in range(12)]
+    pool += [leg(99, 1.41, 1.0)]
+    got = C.combine(pool, {3: 1, 40: 1})
+    assert set(got) == set(C.SHAPES)
+    uses = Counter(x["m"].match_id for g in got.values() for x in g)
+    for v, g in got.items():
+        n, total, days = C.SHAPES[v]
+        odds = 1.0
+        for x in g:
+            odds *= x["odds"]
+        assert n[0] <= len(g) <= n[1] and total[0] <= odds <= total[1]
+        assert 2 * sum(x["sa"] for x in g) <= len(g) + 1 and all(x["odds"] >= C.MIN_ODDS for x in g)
+        assert len({x["m"].match_id for x in g}) == len(g)
+    assert all(uses[x["m"].match_id] == 1 for x in got["e10"]) and max(uses.values()) <= 2 and uses[3] <= 1 and uses[40] <= 1
+    assert C.combine(pool[:2]) == {}
+    # selecția care „arată” 1,00 nu e crezută pe cuvânt; victoria SuperAvantaj are media ei
+    assert C.cautious_q(1.005, 1.7, False) == (1 + 0.935) / 2 and C.cautious_q(1.02, 1.7, True) == 1.0
