@@ -51,14 +51,14 @@ def test_always_four_live_and_refill(monkeypatch):
     ts = c.execute("SELECT * FROM ticket ORDER BY id").fetchall()
     assert [(t["kind"], t["variant"], t["created_by"]) for t in ts] == [("acca_week", "w1", "robot"), ("acca_week", "w2", "robot"), ("claude", "week", "claude"), ("acca_week", "w3", "robot")]
     sets = [set(_legs(c, t["id"])) for t in ts]
-    assert [len(s) for s in sets] == [11, 14, 14, 21]
+    assert all(s.legs[0] <= len(x) <= s.legs[1] for s, x in zip(W.SLOTS, sets)), [len(x) for x in sets]
+    assert all(s.total[0] <= t["total_odds"] <= s.total[1] for s, t in zip(W.SLOTS, ts))
     assert all(len(a & b) <= W.MAX_SHARED for i, a in enumerate(sets) for b in sets[:i])
     for t in ts:
         per = [r[0] for r in c.execute("SELECT COUNT(*) FROM ticket_leg l JOIN match m ON m.id=l.match_id WHERE ticket_id=? GROUP BY substr(m.kickoff_utc,1,10)", (t["id"],))]
-        assert (sorted(per) == [3, 4, 4]) if t["variant"] == "w1" else (max(per) <= W.PER_DAY and len(per) == 6), (t["variant"], per)
+        assert (len(per) == 3 and max(per) <= 4) if t["variant"] == "w1" else (max(per) <= W.PER_DAY and len(per) == 6), (t["variant"], per)
     n2 = json.loads(ts[1]["notes"])
-    assert json.loads(ts[3]["notes"])["superbonus"] == 0.8
-    assert n2["superbonus"] == 0.45 and n2["payout_bonus"] > ts[1]["total_odds"] and json.loads(ts[0]["notes"])["superbonus"] == 0.3
+    assert json.loads(ts[3]["notes"])["superbonus"] >= 0.8 and n2["superbonus"] >= 0.35 and n2["payout_bonus"] > ts[1]["total_odds"]
     assert min(r[0] for r in c.execute("SELECT odds FROM ticket_leg")) >= 1.42  # toate intră la SuperBonus
     assert W.build(c, DAY, NOW) == {"tickets": 0, "active": 4}
     # o selecție pierdută: biletul nu mai contează și vine altul; celelalte rămân neatinse
@@ -84,16 +84,48 @@ def test_upcoming_filters():
     assert W.upcoming(c, NOW) == []
 
 
-def test_assemble_best_price_and_spreads_days():
-    def leg(mid, day, q):
-        return {"m": SimpleNamespace(match_id=mid, day=day, league_id=mid, kickoff_utc=f"{day}T15:00:00Z"), "q": q}
+def _leg(mid, day, q, odds=1.5, sa=False, league=None):
+    return {"m": SimpleNamespace(match_id=mid, day=day, league_id=league, kickoff_utc=f"{day}T15:00:00Z"), "selection": f"s{int(sa)}", "q": q, "odds": odds,
+            "p": q / odds, "extra": 0.02 if sa else 0.0, "sa": sa}
 
-    legs = [leg(2, "2026-12-28", .97), leg(1, "2026-12-28", .98), leg(3, "2026-12-29", .95), leg(1, "2026-12-28", .94)]
-    got = W.assemble(legs, 2)
-    assert [(x["m"].match_id, x["q"]) for x in got] == [(1, .98), (3, .95)]  # numărul 1 din fiecare zi, după preț
-    assert len(W.assemble(legs, 9, per_day=1)) == 2
-    many = [leg(i, "2026-12-28", .9) for i in range(1, 9)]
-    assert len(W.assemble(many, 9, others=[{1, 2, 3, 4, 5}], per_day=8)) == 6  # 3 noi + cel mult 3 comune
+
+def test_assemble_takes_the_most_valuable_combination():
+    legs = [_leg(i, f"2026-12-{28 + i % 3}", 0.93 + 0.005 * i) for i in range(1, 13)]
+    got = W.assemble(legs, (4, 4), (4.0, 6.0), per_day=2)
+    assert [x["m"].match_id for x in sorted(got, key=lambda x: x["m"].match_id)] == [9, 10, 11, 12]
+    # un singur meci pe zi: cel mai bun din fiecare zi; altfel nu iese nimic de patru
+    assert {x["m"].match_id for x in W.assemble(legs, (3, 3), (3.0, 4.0), per_day=1)} == {10, 11, 12}
+    assert W.assemble(legs, (4, 4), (4.0, 6.0), per_day=1) == []
+    # o zi cu un meci slab intră și ea; dacă n-are cum, biletul se face fără
+    weak = legs + [_leg(20, "2027-01-01", 0.93)]
+    assert 20 in {x["m"].match_id for x in W.assemble(weak, (5, 5), (6.0, 9.0), per_day=3)}
+    assert len(W.assemble(weak, (3, 3), (3.0, 4.0), per_day=3)) == 3
+
+
+def test_assemble_limits():
+    goals = [_leg(i, f"2026-12-{28 + i % 3}", 0.96) for i in range(1, 13)]
+    sa = [_leg(i, f"2026-12-{28 + i % 3}", 1.0, 1.7, sa=True) for i in range(1, 13)]
+    got = W.assemble(goals + sa, (8, 8), (20.0, 90.0))
+    assert sum(x["sa"] for x in got) == 4 and len({x["m"].match_id for x in got}) == 8  # jumătate, un meci o dată
+    other = set(range(1, 9))
+    assert len(other & {x["m"].match_id for x in W.assemble(goals, (6, 6), (8.0, 15.0), [other])}) <= W.MAX_SHARED
+    assert W.assemble([_leg(i, "2026-12-28", 0.96, league=5) for i in range(9)], (4, 4), (4.0, 6.0)) == []  # aceeași ligă
+
+
+def test_superavantaj_wins_enter_with_a_common_limit(monkeypatch):
+    from betpredict.builder import match_cap, sa_tickets as SA
+
+    _patch_teams(monkeypatch)
+    c = _db()
+    ms = {m.match_id: m for m in W.upcoming(c, NOW)}
+    monkeypatch.setattr(SA, "pool", lambda conn, now, lo=1.42: [
+        {"m": ms[i], "selection": "HOME", "odds": 1.5, "p0": 0.64, "extra": 0.026, "p": 0.666, "q": 0.999, "team": "Gazde"} for i in range(1, 80, 3)])
+    assert W.build(c, DAY, NOW)["tickets"] == 4
+    sa = c.execute("SELECT ticket_id, COUNT(*) FROM ticket_leg WHERE market='1x2|0' GROUP BY 1").fetchall()
+    n = dict(c.execute("SELECT ticket_id, COUNT(*) FROM ticket_leg GROUP BY 1").fetchall())
+    assert len(sa) == 4 and all(k <= (n[t] + 1) // 2 for t, k in sa)
+    assert max(match_cap.sa_uses(c).values()) <= match_cap.MATCH_CAP
+    assert "SuperAvantaj" in c.execute("SELECT notes FROM ticket WHERE variant='w1'").fetchone()[0]
 
 
 def test_ticket_json(monkeypatch, tmp_path):
@@ -106,3 +138,21 @@ def test_ticket_json(monkeypatch, tmp_path):
     assert d["bucket"] == "7 zile" and d["variant_label"] == "7 zile · SuperBonus" and not d["below_label"]
     ko = [x["kickoff_utc"] for x in d["legs"]]
     assert ko == sorted(ko) and all(x["reasons"] and x["label"].startswith("Câștigă") for x in d["legs"])
+
+
+def test_no_super_cota_tip_on_superavantaj_or_bonus_tickets():
+    from betpredict.publish.outputs import ticket_json
+
+    c = _db(days=1)
+    c.execute("CREATE TABLE IF NOT EXISTS sb_boost (match_id INTEGER, kind TEXT, name TEXT, price REAL)")
+    c.execute("INSERT INTO sb_boost (match_id, kind, name, price) VALUES (1,'super_cota','SC-1',1.65)") if "uid" not in {r[1] for r in c.execute("PRAGMA table_info(sb_boost)")} \
+        else c.execute("INSERT INTO sb_boost (uid, match_id, kind, name, price) VALUES ('x',1,'super_cota','SC-1',1.65)")
+    c.execute("INSERT INTO ticket (id, kind, variant, created_by, total_odds, status, created_at, day, notes) VALUES (1,'acca_super','s10','robot',1.5,'pending','2026-12-28T05:00:00Z','2026-12-28','{}')")
+    c.execute("INSERT INTO ticket_leg (ticket_id, match_id, market, selection, odds, odds_source) VALUES (1,1,'1x2|0','HOME',1.5,'superbet')")
+    leg = lambda: ticket_json(c, c.execute("SELECT * FROM ticket WHERE id=1").fetchone())["legs"][0]  # noqa: E731
+    assert leg()["super_cota"] == 1.65
+    c.execute("UPDATE ticket SET notes='{\"superbonus\": 0.04}'")
+    assert "super_cota" not in leg()
+    c.execute("UPDATE ticket SET notes='{}'")
+    c.execute("INSERT INTO sb_flags (match_id, sa, observed_at) VALUES (1,1,'2026-12-28T05:00:00Z')")
+    assert leg()["sa"] and "super_cota" not in leg()

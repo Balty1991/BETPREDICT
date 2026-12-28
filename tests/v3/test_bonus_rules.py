@@ -3,7 +3,7 @@ import json
 import math
 import sqlite3
 
-from betpredict.builder import calea100 as C, corner_tickets, super_tickets, week_tickets
+from betpredict.builder import calea100 as C, corner_tickets, super_tickets, sa_tickets, week_tickets
 from betpredict.settle import fix_bonus
 
 
@@ -22,7 +22,7 @@ def test_official_example():
 
 
 def test_builders_stay_above_the_threshold():
-    assert min(super_tickets.LONG_MIN_ODDS, corner_tickets.LEG_MIN, C.LEG_ODDS[0], *(s[3][0] for s in week_tickets.SLOTS)) > C.BONUS_MIN
+    assert min(super_tickets.LONG_MIN_ODDS, corner_tickets.LEG_MIN, C.LEG_ODDS[0], week_tickets.GOALS[0], sa_tickets.ODDS[0]) > C.BONUS_MIN
 
 
 def test_old_tickets_are_corrected_once():

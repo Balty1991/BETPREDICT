@@ -318,6 +318,9 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         for x in out_legs:
             if not x["result"] and SA.side(x["market"], x["selection"]) is not None and in_sa(conn, x["match_id"]):
                 x["sa"] = True
+            # Super Cota n-are SuperAvantaj și nu se numără la SuperBonus: pierde mai mult decât aduce cota în plus
+            if x.get("sa") or notes.get("superbonus"):
+                x.pop("super_cota", None)
     play = None
     if pending and t["kind"] in PLAY_KINDS:
         try:
@@ -698,6 +701,12 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
         write_json(out_root / "api" / "superavantaj.json", list_doc(conn, datetime.now(timezone.utc)))
     except Exception as exc:  # noqa: BLE001
         _soft("lista SuperAvantaj", exc)
+    try:  # verificarea zilnică a ofertei SuperAvantaj
+        from betpredict.publish.sa_watch import doc as sa_watch_doc
+
+        write_json(out_root / "api" / "stats" / "superavantaj.json", sa_watch_doc(conn))
+    except Exception as exc:  # noqa: BLE001
+        _soft("verificarea SuperAvantaj", exc)
     try:  # analiza pe meci: api/match/<id>.json (ofertă Superbet, următoarele 3 zile)
         from betpredict.publish.match_analysis import publish_match_analysis
 

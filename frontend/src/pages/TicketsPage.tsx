@@ -17,11 +17,12 @@ import { NearTab } from '@/components/tickets/NearTab';
 import { ClaudeTab, MuseTab } from '@/components/tickets/MuseTab';
 import { TestTab } from '@/components/tickets/TestTab';
 import { Robot2, isR2 } from '@/components/tickets/Robot2';
+import { SaAlarm, SaWatch } from '@/components/tickets/SaWatch';
 import { TopTab } from '@/components/tickets/TopTab';
 import { ExtraSet } from '@/components/tickets/ExtraSet';
 import { Group, Heroes, Ladder, Rows } from '@/components/tickets/parts';
 import {
-  afterReset, bigLbl, byKick, byNewest, byOdds, cornerDay, dayOf, finished, isCorner, isLong, isMid, isShort, mine, noResult, rowTitle, sumAgg,
+  afterReset, bigLbl, byKick, byNewest, byOdds, cornerDay, dayOf, finished, isCorner, isLong, isMid, isShort, mine, noResult, rowTitle,
   type CornerDoc, type TrackDoc,
 } from '@/components/tickets/shared';
 import type { Ticket } from '@/lib/types';
@@ -119,7 +120,6 @@ export default function TicketsPage() {
   const tl = track.data?.last ?? [];
   const cl = ctrack.data?.last ?? [];
   const ctier = (v: string) => ctrack.data?.tiers.find((x) => x.variant === v) ?? null;
-  const cBigAgg = sumAgg((ctrack.data?.tiers ?? []).filter((x) => x.variant !== '10' && x.variant !== '50'));
   const robotLive = todayShort.filter((t) => !finished(t)).length + shortOther.length + mids.length + longs.length;
   const cornerLive = todayC10.filter((t) => !finished(t)).length + cActive.length;
   const live = { robot: robotLive, cornere: cornerLive, sa: saT.length, zile: weekT.length, claude: ana.claude, muse: ana.muse, mele: myActive.length };
@@ -194,17 +194,12 @@ export default function TicketsPage() {
               <Rows list={c10Other} busy={false} empty="" />
             </Group>
           )}
-          <Group icon={<Dices className="h-5 w-5" />} tone="sec-cornere" title="Cornere ~50" count={busy ? undefined : c50.length}
-            agg={ctier('50')} last={cl.filter((x) => x.variant === '50')}
-            sub="2–3 pe zi, din meciurile următoarelor 48 de ore.">
-            <Rows list={c50} busy={busy} empty="Niciun bilet de cornere ~50 în joc. Robotul face 2–3 pe zi, din meciurile următoarelor 48 de ore." />
-          </Group>
-          <Group icon={<Rocket className="h-5 w-5" />} tone="sec-cornere" title="Cornere mari" count={busy ? undefined : cBig.length}
-            agg={cBigAgg} last={cl.filter((x) => x.variant !== '10' && x.variant !== '50')}
-            sub={<><b className="text-warn">Doar de distracție</b>: cote de 100+ și 500+, ies foarte rar. Când se termină unul, Robotul face altul.</>}>
-            <Ladder tickets={cBig} slots={[['100', 1], ['500', 1]]} label={bigLbl} />
-            <Rows list={cBig} busy={busy} empty="Niciun bilet mare de cornere în joc. Robotul ține 1 × 100+ și 1 × 500+." />
-          </Group>
+          {c50.length + cBig.length > 0 && (
+            <Group icon={<Dices className="h-5 w-5" />} tone="sec-cornere" title="Rămase în joc" count={c50.length + cBig.length}
+              sub="Bilete de cornere de la ~50 în sus. Din 28 decembrie nu se mai fac: 1 leu valora doar vreo 50 de bani. Cele de aici se joacă până la capăt.">
+              <Rows list={[...c50, ...cBig].sort(byOdds)} busy={busy} title={rowTitle} empty="" />
+            </Group>
+          )}
           <StatsLink id="cornere" />
         </div>
       )}
@@ -227,16 +222,18 @@ export default function TicketsPage() {
             sub="Mereu unul în joc, din meciurile următoarelor 2–4 zile. Iese cam 1 din 130.">
             <Rows list={saT.filter((t) => t.variant === 'sa100')} busy={busy} title={rowTitle} empty="Niciun bilet de ~100 în joc. Apare când sunt destule meciuri în ofertă." />
           </Group>
+          <SaWatch />
           <StatsLink id="sa" />
         </div>
       )}
 
       {tab === 'zile' && (
         <div className="space-y-5">
+          <SaAlarm />
           <Group icon={<CalendarRange className="h-5 w-5" />} tone="sec-zile" title="Pe mai multe zile" count={busy ? undefined : weekT.length}
             sub={<>
-              <b>3 zile</b>: 11 meciuri, cel mult 4 pe zi, cota pe la 70 și încă +30% SuperBonus; iese cam 1 din 70. <b>7 zile</b>: 14 meciuri, cota pe la 300 și încă +45%; iese cam 1 din 420. <b>Big win</b>: 21 de meciuri, cota pe la 5.000 și încă +80%; iese cam 1 din 10.000, deci e loterie curată.
-              Toate cotele sunt de la 1,42 în sus, ca să intre la SuperBonus. Pe fiecare zi intră cele mai bune meciuri găsite, cel mult 6. Sunt mereu trei în joc: când unul pierde, Robotul face altul la următoarea rulare. Joacă-le cu miză mică și mereu aceeași; un bilet pierdut e regula, nu excepția.
+              <b>3 zile</b>: 8–12 meciuri, cel mult 4 pe zi, cota între 50 și 95; iese cam 1 din 95. <b>7 zile</b>: 12–16 meciuri, cota între 200 și 400; iese cam 1 din 400. <b>Big win</b>: cel puțin 21 de meciuri, cota între 4.000 și 8.000 și încă +80% SuperBonus; iese cam 1 din 10.000, deci e loterie curată.
+              Toate cotele sunt de la 1,42 în sus, ca să intre la SuperBonus. Robotul ia combinația care valorează cel mai mult: piețe de goluri la preț bun și victorii din SuperAvantaj, cel mult jumătate, câte 6 meciuri pe zi cel mult. Sunt mereu trei în joc: când unul pierde, Robotul face altul la următoarea rulare. Joacă-le cu miză mică și mereu aceeași; un bilet pierdut e regula, nu excepția.
             </>}>
             <Rows list={weekT} busy={busy} title={rowTitle} empty="Biletele apar la următoarea rulare a Robotului, dacă sunt destule meciuri în ofertă." />
           </Group>

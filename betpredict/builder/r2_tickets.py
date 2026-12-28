@@ -20,7 +20,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
 
-from betpredict.builder import sa_tickets as SA
+from betpredict.builder import match_cap, sa_tickets as SA
 from betpredict.builder.calea100 import bonus_on
 from betpredict.builder.sa_tickets import Tier
 from betpredict.timeutil import canon_utc, ro_date_of
@@ -143,7 +143,8 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
     if not need:
         return {"tickets": 0, "have": True}
     used = {m for _, ids in live.values() for m in ids}
-    cands = [x for x in pool(conn, now, robot) if x["mid"] not in used]
+    uses = match_cap.sa_uses(conn)
+    cands = [x for x in pool(conn, now, robot) if x["mid"] not in used and not (x["sa"] and uses[x["mid"]] >= match_cap.MATCH_CAP)]
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
     made, skipped = [], []
     for t in need:

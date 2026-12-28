@@ -18,7 +18,10 @@ def _db(n=120, ko='2026-11-26T18:00:00Z'):
 
 
 def test_corners_fixed_composition_extras_and_replacement(monkeypatch):
+    assert C.COMP == {} and C.DAILY_COMP == {"10": 2}  # 28.12: fără bilete noi de la ~50 în sus
     monkeypatch.setattr(C, "TEST_COMP", {})  # subcategoria Test are testul ei
+    monkeypatch.setattr(C, "COMP", {"100": 1, "500": 1})
+    monkeypatch.setattr(C, "DAILY_COMP", {"10": 2, "50": 3})
     c = _db(200)
     now = datetime(2026, 11, 25, 8, tzinfo=timezone.utc)
     rep = C.build(c, date(2026, 11, 25), now)
@@ -40,7 +43,15 @@ def test_corners_fixed_composition_extras_and_replacement(monkeypatch):
     assert s["all"]["n"] == 1 and s["extra"]["pending"] == 0
 
 
-def test_corner_daily_tickets_today_and_no_refill_same_day():
+def test_no_new_corner_tickets_from_50_up_and_live_ones_stay():
+    c = _db(200, ko='2026-11-25T18:00:00Z')
+    c.execute("INSERT INTO ticket (id, kind, variant, created_by, total_odds, status, created_at, day) VALUES (900, 'acca_corners', '100', 'robot', 120, 'pending', '2026-11-24T04:00:00Z', '2026-11-24')")
+    C.build(c, date(2026, 11, 25), datetime(2026, 11, 25, 8, tzinfo=timezone.utc))
+    assert [r[0] for r in c.execute("SELECT variant FROM ticket WHERE status='pending' ORDER BY id")] == ["100", "10", "10"]
+
+
+def test_corner_daily_tickets_today_and_no_refill_same_day(monkeypatch):
+    monkeypatch.setattr(C, "DAILY_COMP", {"10": 2, "50": 3})
     c = _db(60, ko='2026-11-25T18:00:00Z')
     now = datetime(2026, 11, 25, 8, tzinfo=timezone.utc)
     C.build(c, date(2026, 11, 25), now)

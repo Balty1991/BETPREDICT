@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from betpredict.builder import claude_markets as CM, week_tickets as W
+from betpredict.builder import claude_markets as CM, match_cap, week_tickets as W
 from betpredict.builder.calea100 import bonus_on
 from betpredict.builder.claude_markets import sa_extra as extra
 from betpredict.timeutil import canon_utc, ro_date_of
@@ -120,7 +120,7 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     """~10: unul pe zi. ~50 și ~100: mereu câte unul în joc; altul vine după ce se termină. Un meci stă pe un singur bilet din rubrică.
 
     Rubrica nu intră la limita comună de 3 bilete pe meci (match_cap): cele câteva zeci de meciuri din ofertă sunt aproape toate ocupate de
-    Robot și Claude, iar biletele de ~50 și ~100 n-ar mai ieși. Un meci poate sta deci pe 3 bilete ale celorlalte rubrici și pe unul de aici."""
+    Robot și Claude, iar biletele de ~50 și ~100 n-ar mai ieși. Aceeași victorie nu stă însă pe mai mult de 3 bilete din toată aplicația (``match_cap.sa_uses``)."""
     now = now or datetime.now(timezone.utc)
     with conn:  # biletul de probă din 28.12 intră în rubrică
         conn.execute("UPDATE ticket SET notes=json_remove(notes,'$.test') WHERE kind=? AND json_extract(notes,'$.test') IS NOT NULL", (KIND,))
@@ -131,7 +131,8 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     if not need:
         return {"tickets": 0, "have": True}
     used = {m for _, ids in live.values() for m in ids}
-    cands = [x for x in pool(conn, now) if x["m"].match_id not in used]
+    uses = match_cap.sa_uses(conn)  # aceeași victorie, cel mult 3 bilete în toate rubricile
+    cands = [x for x in pool(conn, now) if x["m"].match_id not in used and uses[x["m"].match_id] < match_cap.MATCH_CAP]
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
     made, skipped = [], []
     for t in need:

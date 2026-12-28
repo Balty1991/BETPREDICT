@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { SaAlarm } from '@/components/tickets/SaWatch';
 import { AlertTriangle, Calculator, LineChart, Search, Trophy } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTodayBoard, useMeta, useNow } from '@/lib/hooks';
@@ -72,6 +73,7 @@ export default function HomePage() {
     brief: (
       <section key="brief">
         <Head title="De știut azi" />
+        <SaAlarm />
         {warnings.length > 0 && <ul className="nv-notes">{warnings.slice(0, 2).map((w) => <li key={w}><AlertTriangle aria-hidden /><span>{w}</span></li>)}</ul>}
         <div className="nv-list mt-2"><More title="Analiza zilei" hint={brief.data?.headline}><AnalystBrief /></More></div>
       </section>

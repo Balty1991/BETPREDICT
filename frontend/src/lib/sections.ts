@@ -24,7 +24,7 @@ const own = (t: Ticket) => t.created_by === 'user' || !!t.followed;
 
 export const SECTIONS: SectionDef[] = [
   { id: 'robot', name: 'Robot', hint: 'Cotă ~10, ~50 și bilete mari', tone: 'sec-robot', live: '/bilete?fila=robot', match: (t) => t.kind === 'acca_super' && !t.test && !t.extra && fresh(t) },
-  { id: 'cornere', name: 'Cornere', hint: 'Goluri și cornere, de la ~10 în sus', tone: 'sec-cornere', live: '/bilete?fila=cornere', match: (t) => t.kind === 'acca_corners' && !t.test && !t.extra && fresh(t) },
+  { id: 'cornere', name: 'Cornere', hint: 'Goluri și cornere, cotă ~10', tone: 'sec-cornere', live: '/bilete?fila=cornere', match: (t) => t.kind === 'acca_corners' && !t.test && !t.extra && fresh(t) },
   { id: 'sa', name: 'SuperAvantaj', hint: 'Plătește și la 2 goluri avans', tone: 'sec-sa', live: '/bilete?fila=sa', match: (t) => t.kind === 'acca_sa' },
   { id: 'zile', name: 'Pe zile', hint: 'Cele mai bune meciuri din fiecare zi', tone: 'sec-zile', live: '/bilete?fila=zile', match: (t) => t.kind === 'acca_week' },
   { id: 'claude', name: 'Claude', hint: 'Analiză meci cu meci', tone: 'sec-claude', live: '/bilete?fila=claude', match: (t) => t.kind === 'claude' },

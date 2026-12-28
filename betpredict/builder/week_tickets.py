@@ -1,7 +1,9 @@
 """Biletele pe mai multe zile (28.12.2026, cererea lui Alin): cele mai bune meciuri din fiecare zi, miză mică. Mereu în joc: trei
 la Robot (``acca_week``) și unul la Claude (``claude``/``week``). Când unul se pierde sau se termină, următoarea rulare face altul.
 
-O singură selecție pe meci: piața de goluri Superbet cu marja cea mai mică față de prețul corect Pinnacle (``claude_markets``).
+O singură selecție pe meci: piața de goluri Superbet cu marja cea mai mică față de prețul corect Pinnacle (``claude_markets``) sau, din
+28.12 seara, o victorie din oferta SuperAvantaj. Dintre toate combinațiile se ia cea care valorează cel mai mult la 1 leu (``assemble``).
+Pe oferta din 28.12, 13:25, după calcul: 3 zile 0,97 → 1,16, 7 zile 1,12 → 1,24, big win 1,14 → 1,17; biletele cu SuperAvantaj sunt încă nedovedite.
 Fără cupe naționale, internaționale și meciuri de noapte; fără prețuri „prea bune” (peste QMAX), care sunt de obicei vechi.
 
 De ce doar prețul (verificat 28.12.2026):
@@ -13,13 +15,14 @@ De ce toate selecțiile de la 1,42: SuperBonusul (din 3 selecții de la 1,40; +2
 100%) e singurul lucru care acoperă o parte din marjă. Regulamentul numără doar cotele de la 1,40 (citit 28.12.2026; în prima zi
 biletele se făceau de la 1,36 și jumătate din selecții nu intrau la bonus). De la 1,42, ca o scădere mică să nu scoată selecția.
 La cea mai bună selecție pe meci (13.11–26.12, 1.630 de meciuri) din 1 leu se întorc 0,96–0,98: nu e un câștig dovedit.
-  * 11 selecții la 1,42–1,54 → cotă ~70, +30%; 14 la 1,42–1,56 → cotă ~300, +45%; 21 („big win”, cerut de Alin) → cotă ~5.000, +80%.
+  * ~11 selecții → cotă ~70, +30%; ~14 → cotă ~300, +45%; cel puțin 21 („big win”, cerut de Alin) → cotă ~5.000, +80%.
 """
 from __future__ import annotations
 
 import json
 import math
 import sqlite3
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
@@ -38,12 +41,27 @@ OFFER_MAX_H = 12      # oferta Superbet a meciului, citită de cel mult atât
 PIN_MAX_H = 72        # Pinnacle se scrie doar când se schimbă, deci o citire mai veche e încă valabilă
 QMIN, QMAX = 0.93, 0.99
 STAKE_U = 0.02
-# (kind, variantă, creat de, cote pe selecție, câte selecții, minimum, țintă, etichetă, câte pe zi, primele câte zile cu meciuri)
-SLOTS: Tuple[Tuple[str, str, str, Tuple[float, float], int, int, float, str, int, int], ...] = (
-    (KIND, "w1", "robot", (1.42, 1.54), 11, 9, 70.0, "3 zile · cotă mică", 4, 3),
-    (KIND, "w2", "robot", (1.42, 1.56), 14, 12, 300.0, "7 zile · SuperBonus", PER_DAY, DAYS),
-    ("claude", CLAUDE_VARIANT, "claude", (1.42, 1.56), 14, 12, 300.0, "7 zile", PER_DAY, DAYS),
-    (KIND, "w3", "robot", (1.42, 1.56), 21, 17, 5000.0, "7 zile · big win", PER_DAY, DAYS),  # ultimul: celelalte aleg primele meciurile
+GOALS = (1.42, 1.56)  # cotele la piețele de goluri; victoriile SuperAvantaj merg până la 2,40
+
+
+@dataclass(frozen=True)
+class Slot:
+    kind: str
+    variant: str
+    by: str
+    legs: Tuple[int, int]
+    total: Tuple[float, float]
+    target: float
+    label: str
+    per_day: int
+    days: int            # primele câte zile cu meciuri
+
+
+SLOTS: Tuple[Slot, ...] = (
+    Slot(KIND, "w1", "robot", (8, 12), (50.0, 95.0), 70.0, "3 zile · cotă mică", 4, 3),
+    Slot(KIND, "w2", "robot", (12, 16), (200.0, 400.0), 300.0, "7 zile · SuperBonus", PER_DAY, DAYS),
+    Slot("claude", CLAUDE_VARIANT, "claude", (12, 16), (200.0, 400.0), 300.0, "7 zile", PER_DAY, DAYS),
+    Slot(KIND, "w3", "robot", (21, 23), (4000.0, 8000.0), 5000.0, "7 zile · big win", PER_DAY, DAYS),  # ultimul: celelalte aleg primele
 )
 
 
@@ -100,73 +118,93 @@ def market_legs(conn: sqlite3.Connection, matches: Sequence[SimpleNamespace], no
         # selecțiile cu rambursare arată o „șansă” umflată (banii înapoi nu fac biletul), deci rămân pe dinafară
         b = next((x for x in best_markets(conn, m.match_id, since, until, lo, hi, 40) if x["refund"] <= 0.01 and QMIN <= x["q"] <= QMAX), None)
         if b:
-            out.append({"m": m, "market": "sb|0", "selection": b["key"], "odds": b["odds"], "p": b["p"], "q": b["q"],
+            out.append({"m": m, "market": "sb|0", "selection": b["key"], "odds": b["odds"], "p": b["p"], "extra": 0.0, "q": b["q"], "sa": False,
                         "why": f"Șansă {_pct(b['p'])}; cota corectă după Pinnacle ar fi {_fo(1 / b['p'])}, Superbet dă {_fo(b['odds'])}. "
                                "Cea mai bine plătită piață de goluri a meciului la cote de felul ăsta."})
     return out
 
 
-def assemble(legs: Sequence[Dict[str, Any]], n: int, others: Sequence[Set[int]] = (), per_day: int = PER_DAY) -> List[Dict[str, Any]]:
-    """Cele mai bune din fiecare zi, pe rând: întâi numărul 1 al fiecărei zile, apoi numărul 2… cel mult ``per_day`` pe zi."""
-    seen, days = set(), {}
-    for x in sorted(legs, key=lambda x: (-x["q"], x["m"].match_id)):
-        if x["m"].match_id not in seen:
-            seen.add(x["m"].match_id)
-            days.setdefault(x["m"].day, []).append(x)
-    out: List[Dict[str, Any]] = []
-    leagues: Dict[Any, int] = {}
-    count: Dict[str, int] = {}
-    ids: Set[int] = set()
-    for allow in (0, MAX_SHARED):  # întâi doar meciuri care nu sunt pe celelalte bilete; comune numai dacă nu ajung
-        for r in range(per_day):
-            for d in sorted(days):
-                if len(out) >= n or count.get(d, 0) > r:
-                    continue
-                for x in days[d]:
-                    mid, lg = x["m"].match_id, x["m"].league_id or f"m{x['m'].match_id}"
-                    if mid in ids or leagues.get(lg, 0) >= LEAGUE_CAP or any(mid in o and len(o & ids) >= allow for o in others):
-                        continue
-                    out.append(x)
-                    ids.add(mid)
-                    leagues[lg] = leagues.get(lg, 0) + 1
-                    count[d] = count.get(d, 0) + 1
-                    break
-    return sorted(out, key=lambda x: (x["m"].kickoff_utc, x["m"].match_id))
+def sa_legs(conn: sqlite3.Connection, now: datetime) -> List[Dict[str, Any]]:
+    """Victoriile din oferta SuperAvantaj la preț bun. Aceeași victorie stă pe cel mult două bilete de aici, ca să rămână loc și la SuperAvantaj."""
+    from betpredict.builder import sa_tickets as SA
+
+    uses = match_cap.sa_uses(conn)
+    return [{"m": x["m"], "market": "1x2|0", "selection": x["selection"], "odds": x["odds"], "p": x["p"], "extra": x["extra"], "q": min(1.0, x["q"]), "sa": True,
+             "why": f"{x['team']} câștigă sau conduce oricând cu 2 goluri (SuperAvantaj): șansă {_pct(x['p'])}. Cota corectă ar fi {_fo(1 / x['p'])}, "
+                    f"Superbet dă {_fo(x['odds'])}."} for x in SA.pool(conn, now) if uses[x["m"].match_id] < match_cap.MATCH_CAP - 1]
 
 
-def _insert(conn: sqlite3.Connection, slot: Tuple, legs: Sequence[Dict[str, Any]], day: date, created: str) -> Dict[str, Any]:
+def assemble(legs: Sequence[Dict[str, Any]], n: Tuple[int, int], total: Tuple[float, float], others: Sequence[Set[int]] = (),
+             per_day: int = PER_DAY) -> List[Dict[str, Any]]:
+    """Combinația care valorează cel mai mult la 1 leu: cota în interval, un meci o dată, cel mult ``per_day`` pe zi și, dacă se poate,
+    cel puțin unul din fiecare zi; cel mult jumătate SuperAvantaj, cel mult 3 dintr-o ligă și 3 comune cu alt bilet în joc."""
+    import numpy as np
+    from scipy.optimize import Bounds, LinearConstraint, milp
+
+    from betpredict.builder.r2_tickets import value
+
+    legs = sorted(legs, key=lambda x: (x["m"].kickoff_utc, x["m"].match_id, x["selection"]))
+    if len(legs) < n[0]:
+        return []
+    row = lambda f: np.array([float(f(x)) for x in legs])  # noqa: E731
+    keys = lambda f: sorted({f(x) for x in legs}, key=str)  # noqa: E731
+    league = lambda x: x["m"].league_id or f"m{x['m'].match_id}"  # noqa: E731
+    gain = -row(lambda x: math.log(x["q"]))
+    base = [(row(lambda x: math.log(x["odds"])), math.log(total[0]), math.log(total[1]))]
+    base += [(row(lambda x: x["m"].match_id == k), 0, 1) for k in keys(lambda x: x["m"].match_id)]
+    base += [(row(lambda x: league(x) == k), 0, LEAGUE_CAP) for k in keys(league)]
+    base += [(row(lambda x: x["m"].match_id in o), 0, MAX_SHARED) for o in others]
+    for least in (1, 0):  # fără „cel puțin unul pe zi” doar dacă altfel nu iese niciun bilet
+        best, best_v = [], 0.0
+        for k in range(n[0], n[1] + 1):
+            rules = base + [(row(lambda x: x["m"].day == d), least, per_day) for d in keys(lambda x: x["m"].day)]
+            rules += [(np.ones(len(legs)), k, k), (row(lambda x: x["sa"]), 0, (k + 1) // 2)]
+            a, lo, hi = zip(*rules)
+            r = milp(gain, constraints=LinearConstraint(np.array(a), lo, hi), integrality=np.ones(len(legs)), bounds=Bounds(0, 1), options={"time_limit": 2, "mip_rel_gap": 0.01})
+            pick = [x for x, v in zip(legs, r.x) if v > 0.5] if r.x is not None else []
+            if pick and value(pick) > best_v:
+                best, best_v = pick, value(pick)
+        if best:
+            return best
+    return []
+
+
+def _insert(conn: sqlite3.Connection, slot: Slot, legs: Sequence[Dict[str, Any]], day: date, created: str) -> Dict[str, Any]:
     from betpredict.builder.calea100 import bonus_on
 
-    kind, variant, by, (lo, hi), _n, _min, target, label, per_day, _days = slot
+    from betpredict.builder.r2_tickets import value
+
+    kind = slot.kind
     total, p = math.prod(x["odds"] for x in legs), math.prod(x["p"] for x in legs)
     bonus = bonus_on([x["odds"] for x in legs])
     payout = total + (total - 1) * bonus
     days = len({x["m"].day for x in legs})
-    how = ("Făcut automat după metoda Claude (piața cu marja cea mai mică față de Pinnacle), nu citit meci cu meci." if kind == "claude"
-           else "La fiecare meci, piața de goluri Superbet cu marja cea mai mică față de prețul corect Pinnacle.")
-    notes = {"label": label, "week": True, "paper": True, "risk_acknowledged": True, **({"claude": True} if kind == "claude" else {}),
+    n_sa, val = sum(x["sa"] for x in legs), value(legs)
+    how = ("Făcut automat, nu citit meci cu meci: " if kind == "claude" else "Dintre toate combinațiile, cea care valorează cel mai mult: ") + (
+        "piețele de goluri cu marja cea mai mică față de prețul corect Pinnacle" + (f" și {n_sa} victorii din oferta SuperAvantaj." if n_sa else "."))
+    notes = {"label": slot.label, "week": True, "paper": True, "risk_acknowledged": True, **({"claude": True} if kind == "claude" else {}),
              "superbonus": bonus, "payout_bonus": round(payout, 2),
              "leg_p": {f"{x['m'].match_id}|{x['selection']}": round(x["p"], 4) for x in legs},
              "leg_reasons": [{"m": x["m"].match_id, "s": x["selection"], "r": [x["why"]]} for x in legs],
-             "reasons": [f"{len(legs)} meciuri din {days} {'zi' if days == 1 else 'zile'}, cele mai bune din fiecare zi (cel mult {per_day}), "
-                         f"cote {_fo(lo)}–{_fo(hi)}.", how,
+             "reasons": [f"{len(legs)} meciuri din {days} {'zi' if days == 1 else 'zile'}, cel mult {slot.per_day} pe zi, "
+                         f"toate la cote de la {_fo(GOALS[0])} în sus, ca să prindă SuperBonus.", how,
                          f"Șansa biletului: ~1 la {max(1, round(1 / p)):,}.".replace(",", ".") + (f" SuperBonus +{bonus:.0%} din profit." if bonus else "")]}
     with conn:
         tid = conn.execute(
             """INSERT INTO ticket (kind, variant, created_by, target_odds, total_odds, p_ticket, ev, stake, status, created_at, notes, day)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (kind, variant, by, target, round(total, 2), round(p, 8), round(p * payout - 1, 4), 1.0 if kind == "claude" else STAKE_U, "pending", created,
+            (kind, slot.variant, slot.by, slot.target, round(total, 2), round(p, 8), round(val - 1, 4), 1.0 if kind == "claude" else STAKE_U, "pending", created,
              json.dumps(notes, ensure_ascii=False), day.isoformat())).lastrowid
         for x in legs:
             conn.execute("INSERT INTO ticket_leg (ticket_id, prediction_id, match_id, market, selection, odds, odds_source) VALUES (?,?,?,?,?,?,?)",
                          (tid, None, x["m"].match_id, x["market"], x["selection"], x["odds"], "superbet"))
-    return {"id": tid, "legs": len(legs), "days": days, "odds": round(total, 2), "one_in": round(1 / p), "pays": round(payout, 2)}
+    return {"id": tid, "legs": len(legs), "days": days, "sa": n_sa, "value": round(val, 3), "odds": round(total, 2), "one_in": round(1 / p), "pays": round(payout, 2)}
 
 
 def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     """Completează biletele care lipsesc; dacă toate sunt în joc, nu face nimic."""
     now = now or datetime.now(timezone.utc)
-    todo = [s for s in SLOTS if not active(conn, s[0], s[1])]
+    todo = [s for s in SLOTS if not active(conn, s.kind, s.variant)]
     rep: Dict[str, Any] = {"tickets": 0, "active": len(SLOTS) - len(todo)}
     if not todo:
         return rep
@@ -175,15 +213,15 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     rep["matches"] = len(matches)
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
     for s in todo:
-        legs, others = market_legs(conn, cap.keep(matches), now, *s[3]), _live_matches(conn)
-        near = set(sorted({x["m"].day for x in legs})[:s[9]])
-        pick = assemble([x for x in legs if x["m"].day in near], s[4], others, s[8])
-        if len(pick) < s[4] and s[9] < DAYS:  # zile sărace: se întinde pe toată săptămâna
-            pick = assemble(legs, s[4], others, s[8])
-        if len(pick) < s[5]:
-            rep[s[1]] = {"skipped": f"doar {len(pick)} meciuri potrivite din {s[5]}"}
+        legs, others = market_legs(conn, cap.keep(matches), now, *GOALS) + sa_legs(conn, now), _live_matches(conn)
+        near = set(sorted({x["m"].day for x in legs})[:s.days])
+        pick = assemble([x for x in legs if x["m"].day in near], s.legs, s.total, others, s.per_day)
+        if not pick and s.days < DAYS:  # zile sărace: se întinde pe toată săptămâna
+            pick = assemble(legs, s.legs, s.total, others, s.per_day)
+        if not pick:
+            rep[s.variant] = {"skipped": f"din {len(legs)} selecții nu iese un bilet de {s.legs[0]}+ meciuri"}
             continue
-        rep[s[1]] = _insert(conn, s, pick, today, created)
+        rep[s.variant] = _insert(conn, s, pick, today, created)
         cap.add(x["m"].match_id for x in pick)
         rep["tickets"] += 1
     return rep

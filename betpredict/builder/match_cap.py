@@ -47,3 +47,13 @@ def load(conn: sqlite3.Connection, today: Optional[date] = None, planned: bool =
             if t.get("variant") not in have:
                 uses.update({x["match_id"] for x in t.get("legs") or []})
     return MatchCap(uses)
+
+
+def sa_uses(conn: sqlite3.Connection) -> Counter:
+    """Pe câte bilete în joc (fără Muse) stă victoria „1”/„2” a fiecărui meci. La meciurile SuperAvantaj, rubricile SuperAvantaj, Robot 2 și
+    „Pe zile” folosesc aceleași câteva zeci de victorii: cel mult ``MATCH_CAP`` bilete pe fiecare, ca să nu cadă toate deodată."""
+    return Counter({r[0]: r[1] for r in conn.execute(
+        """SELECT l.match_id, COUNT(DISTINCT t.id) FROM ticket t JOIN ticket_leg l ON l.ticket_id=t.id
+           WHERE t.status='pending' AND t.kind NOT IN ('muse','pyramid')
+             AND (l.market LIKE '1x2%' AND l.selection IN ('HOME','AWAY') OR l.selection IN ('SB:Final|1','SB:Final|2'))
+             AND NOT EXISTS (SELECT 1 FROM ticket_leg x WHERE x.ticket_id=t.id AND x.result='lost') GROUP BY l.match_id""")})
