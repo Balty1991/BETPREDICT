@@ -215,10 +215,10 @@ export default function TicketsPage() {
 
       {tab === 'zile' && (
         <div className="space-y-5">
-          <Group icon={<CalendarRange className="h-5 w-5" />} tone="sec-zile" title="Pe 7 zile" count={busy ? undefined : weekT.length}
+          <Group icon={<CalendarRange className="h-5 w-5" />} tone="sec-zile" title="Pe mai multe zile" count={busy ? undefined : weekT.length}
             sub={<>
-              <b>Cotă mică</b>: 20 de meciuri la cote mici, cota totală pe la 50; iese cam 1 din 70. <b>SuperBonus</b>: 16 meciuri la 1,35–1,50, cota pe la 270 și încă +55% din câștig; iese cam 1 din 320.
-              Pe fiecare zi intră cele mai bune meciuri găsite, cel mult 6. Sunt mereu două în joc: când unul pierde, Robotul face altul la următoarea rulare. Joacă-le cu miză mică și mereu aceeași; un bilet pierdut e regula, nu excepția.
+              <b>3 zile</b>: 12 meciuri, câte 4 pe zi, cota pe la 65 și încă +35% SuperBonus; iese cam 1 din 70. <b>7 zile</b>: 16 meciuri, cota pe la 270 și încă +55%; iese cam 1 din 350.
+              Toate cotele sunt de la 1,36 în sus, ca să intre la SuperBonus. Pe fiecare zi intră cele mai bune meciuri găsite, cel mult 6. Sunt mereu două în joc: când unul pierde, Robotul face altul la următoarea rulare. Joacă-le cu miză mică și mereu aceeași; un bilet pierdut e regula, nu excepția.
             </>}>
             <Rows list={weekT} busy={busy} title={rowTitle} empty="Biletele apar la următoarea rulare a Robotului, dacă sunt destule meciuri în ofertă." />
           </Group>

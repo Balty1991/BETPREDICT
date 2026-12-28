@@ -24,7 +24,7 @@ type Prod = 'all' | 'robot' | 'cornere' | 'zile' | 'test' | 'claude' | 'muse' | 
 type Res = 'all' | 'won' | 'lost';
 
 const MUSE_TARGET: Record<string, string> = { m5: 'sub 5', m10: '~10', m50: '~50', m100: '~100', m500: '~500', week: '7 zile', e10: '~10', e100: '~100', e500: '~500', e1000: '~1.000', c10: '~10', c100: '~100', c500: '~500', c1000: '~1.000' };
-const PROD_LABEL: Record<Prod, string> = { all: 'Toate', robot: 'Robot', cornere: 'Cornere', zile: '7 zile', test: 'Test', claude: 'Claude', muse: 'Muse', mele: 'Ale mele' };
+const PROD_LABEL: Record<Prod, string> = { all: 'Toate', robot: 'Robot', cornere: 'Cornere', zile: 'Pe zile', test: 'Test', claude: 'Claude', muse: 'Muse', mele: 'Ale mele' };
 const DAYS_STEP = 3;
 
 const isMuse = (t: Ticket) => t.kind === 'muse';

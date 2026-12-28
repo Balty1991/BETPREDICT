@@ -19,7 +19,7 @@ SINCE = "2026-11-19"
 TOP_N = 3
 F_MIN, F_MAX = 0.67, 1.5
 PRIOR = 2.0
-NAMES = {"acca_super": "Robot", "acca_corners": "Cornere", "muse": "Muse", "claude": "Claude", "acca_week": "7 zile", "pyramid": "Piramidă"}
+NAMES = {"acca_super": "Robot", "acca_corners": "Cornere", "muse": "Muse", "claude": "Claude", "acca_week": "Pe zile", "pyramid": "Piramidă"}
 RULE = ("Din toate biletele zilei: șansa biletului × cât de bine și-a ținut tipul lui promisiunile până ieri "
         "(câștigate reale față de așteptate, plafonat 0,67–1,5). Primele 3, cel mult unul din fiecare tip; restul, clasate la fel.")
 BACKTEST = {"days": 27, "top_won": 7, "top_n": 78, "days_with_win": 7, "roi_top": -0.25, "roi_all": -0.66,

@@ -80,7 +80,7 @@ export default function HomePage() {
     long: (long.length > 0 || history.loading) && (
       <section key="long">
         <div className="nv-list">
-          {week7.length > 0 && <NavRow to="/bilete?fila=zile" mark={<SecMark id="zile" />} name="Bilete pe 7 zile" hint={`${week7.length} în joc, cote ${week7.map((t) => fo(t.total_odds)).join(' și ')}`} />}
+          {week7.length > 0 && <NavRow to="/bilete?fila=zile" mark={<SecMark id="zile" />} name="Bilete pe mai multe zile" hint={`${week7.length} în joc, cote ${week7.map((t) => fo(t.total_odds)).join(' și ')}`} />}
           <More title="Bilete mari în joc" hint={history.loading ? 'Se încarcă…' : `${long.length} bilete, cote ${fo(long[0]?.total_odds)} – ${Math.round(long[long.length - 1]?.total_odds ?? 0).toLocaleString('ro-RO')}`}>
             <div className="space-y-2">{long.map((t) => <TicketRow key={t.id} t={t} title={rowTitle(t)} />)}</div>
           </More>

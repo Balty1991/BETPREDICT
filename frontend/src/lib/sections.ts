@@ -25,7 +25,7 @@ const own = (t: Ticket) => t.created_by === 'user' || !!t.followed;
 export const SECTIONS: SectionDef[] = [
   { id: 'robot', name: 'Robot', hint: 'Cotă ~10, ~50 și bilete mari', tone: 'sec-robot', live: '/bilete?fila=robot', match: (t) => t.kind === 'acca_super' && !t.test && !t.extra && fresh(t) },
   { id: 'cornere', name: 'Cornere', hint: 'Goluri și cornere, de la ~10 în sus', tone: 'sec-cornere', live: '/bilete?fila=cornere', match: (t) => t.kind === 'acca_corners' && !t.test && !t.extra && fresh(t) },
-  { id: 'zile', name: '7 zile', hint: 'Cele mai bune meciuri din fiecare zi, pe o săptămână', tone: 'sec-zile', live: '/bilete?fila=zile', match: (t) => t.kind === 'acca_week' },
+  { id: 'zile', name: 'Pe zile', hint: 'Cele mai bune meciuri din fiecare zi', tone: 'sec-zile', live: '/bilete?fila=zile', match: (t) => t.kind === 'acca_week' },
   { id: 'claude', name: 'Claude', hint: 'Analiză meci cu meci', tone: 'sec-claude', live: '/bilete?fila=claude', match: (t) => t.kind === 'claude' },
   { id: 'muse', name: 'Muse', hint: 'Din statistici publice', tone: 'sec-muse', live: '/bilete?fila=muse', match: (t) => t.kind === 'muse' },
   { id: 'piramida', name: 'Piramidă', hint: 'Pași la cote mici', tone: 'sec-piramida', live: '/piramida', match: (t) => t.kind === 'pyramid' },
@@ -60,7 +60,7 @@ export function tally(list: Ticket[]): Tally {
 const VAR: Record<string, string> = {
   m5: 'sub 5', m10: '~10', m50: '~50', m100: '~100', m500: '~500',
   e10: '~10', e100: '~100', e500: '~500', e1000: '~1.000',
-  w1: 'cotă mică', w2: 'SuperBonus', week: '7 zile',
+  w1: '3 zile', w2: '7 zile', week: '7 zile',
   c10: 'clasic ~10', c100: 'clasic ~100', c500: 'clasic ~500', c1000: 'clasic ~1.000',
   p120: 'Piramida 1,45', psa: 'SuperAvantaj', p200v: 'Value 2.00', r43: 'R4-3', cote_marite: 'Cotă mărită',
 };
@@ -79,6 +79,7 @@ export function sectionTitle(t: Ticket): string | undefined {
   const s = t.test ? sectionOf('test') : SECTIONS.find((x) => x.id !== 'mele' && x.match(t));
   if (!s) return undefined;
   const v = variantLabel(t);
+  if (s.id === 'zile') return `Bilet pe ${v}`;
   if (s.id === 'piramida' || s.id === 'boost') return v;
   if (s.id === 'test' && t.kind === 'acca_corners') return `Test · cornere ${v}`;
   return `${s.name} · ${v}`;
