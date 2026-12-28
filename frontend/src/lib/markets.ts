@@ -70,6 +70,10 @@ export function selectionLabel(market: string, line: number | null, selection: s
 export function plainPick(market: string, line: number | null | undefined, selection: string, fallback?: string): string {
   const nice = shortPickLabel(market, selection, fallback);
   if (nice) return nice;
+  if (/^(bb|boost)/.test(market)) { // „piața|ieșirea”, de multe ori același text de două ori
+    const [a, b] = (selection || '').split('|').map((x) => x.trim());
+    return (!b || a === b ? a : `${a}: ${b}`).replace(/; /g, ' + ');
+  }
   const s = (selection || '').toUpperCase();
   const ln = line == null ? '' : String(Number(line));
   switch (market) {

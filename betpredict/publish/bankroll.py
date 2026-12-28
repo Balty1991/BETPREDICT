@@ -71,6 +71,8 @@ def _tickets(conn: sqlite3.Connection, kind: str, variants: Sequence[str], since
     out = []
     for r in rows:
         n = _notes(r[5])
+        if n.get("extra") or n.get("test"):  # „Variante în plus” și Test se țin separat, ca în Bilete (aici 316 bilete, acolo 165)
+            continue
         odds = float(r[3] or 0)
         pay = won_multiplier(conn, r[0], odds, r[5]) if r[2] == "won" else float(n.get("payout_bonus") or odds or 0)
         out.append({"id": r[0], "variant": r[1], "status": r[2], "odds": odds, "pay": pay, "paid": (settled_odds(conn, r[0]) if r[2] == "won" else None) or odds, "p": float(r[4] or 0),

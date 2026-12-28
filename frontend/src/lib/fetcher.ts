@@ -47,6 +47,17 @@ export function getJSON<T>(path: string, opts: { fresh?: boolean } = {}): Promis
 export function clearCache() { cache.clear(); stamps.clear(); }
 
 const watchers = new Set<() => void>();
+// Rețea lentă: service worker-ul a dat întâi ultima copie; când sosesc cifrele noi, paginile deschise le iau pe loc.
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
+    if ((e.data as { type?: string } | null)?.type !== 'DATA') return;
+    const u = String((e.data as { url?: string }).url ?? '');
+    for (const k of [...cache.keys()]) if (new URL(k, location.href).href === u) { cache.delete(k); stamps.delete(k); }
+    clearTimeout(t);
+    t = setTimeout(() => watchers.forEach((f) => f()), 400);
+  });
+}
 let seen: string | null = null;
 let checking = false;
 

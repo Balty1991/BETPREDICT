@@ -140,7 +140,8 @@ def short_tickets(conn: sqlite3.Connection, today: date, now: datetime) -> Dict[
             st = None
         note = (f"Azi nu e bilet de ~10: doar {st.get('matches', 0)} meciuri potrivite (cluburi, 10–24, piețe recomandate). "
                 "Nu forțăm un bilet din meciuri slabe." if st else "Biletul de ~10 al zilei nu e încă generat.")
-    long_rows = conn.execute("""SELECT variant, total_odds FROM ticket WHERE kind=? AND status='pending' AND variant NOT IN ('s10', 's50')
+    long_rows = conn.execute("""SELECT variant, total_odds FROM ticket WHERE kind=? AND status='pending' AND variant NOT IN ('s10', 's50', 'r43')
+                                AND COALESCE(notes,'') NOT LIKE '%"test": true%'
                                 AND created_at>=?""", (S.KIND, since)).fetchall()
     by_v: Dict[str, int] = {}
     for v, _ in long_rows:
@@ -191,7 +192,7 @@ def pyramid_state(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
     if out["ticket"]:
         tk = out["ticket"]
         out["text"] = (f"Pasul {step}: cotă {_num(tk['odds'])} din {len(tk['legs'])} meciuri de cluburi, șansă ~{_pct(tk['p'])}. "
-                       f"Miza {_num(out['stake'])} din banca piramidei de {_num(bank)} (jumătate).")
+                       + ("Pui tot ce ai câștigat la pasul dinainte." if active else "Pornești cu miza de start aleasă de tine."))
     elif out["status"] == "no_bet":
         out["text"] = f"Azi pauză la piramidă (pasul {step} rămâne pentru o zi bună). " + (st.get("reason") or "")
     else:
@@ -304,9 +305,9 @@ def bankroll_advice(quality: Dict[str, Any], markets: Dict[str, Any], pyr: Dict[
             "text": f"{_pct(PCT['long'], 1)} pe bilet, cel mult 5 în joc ({_pct(PCT['long'] * 5, 1)} expunere). Sunt loterie cu SuperBonus: "
                     "rar ies, miza trebuie să fie una pe care o poți pierde liniștit."},
            {"key": "pyramid", "title": "Piramida 1,45", "pct": None,
-            "text": f"Bancă separată (~{_pct(PCT['pyramid_bank'])} din banca totală, 100 de unități la start). Pe fiecare pas jumătate din banca "
-                    f"piramidei: azi pasul {pyr['step']}, miza {_num(pyr['stake'])} din {_num(pyr['bank'])} unități. "
-                    "După o pierdere se repornește de la 100, nu se dublează."},
+            "text": f"Bancă separată (~{_pct(PCT['pyramid_bank'])} din banca totală, 100 de unități la start). Azi pasul {pyr['step']}: "
+                    + ("pui tot ce ai câștigat la pasul dinainte. " if not pyr["restart"] else "pui miza de start. ")
+                    + "După o pierdere pornești din nou cu miza de start, nu dublezi."},
            {"key": "cap", "title": "Plafonul zilei", "pct": PCT["day_cap"],
             "text": f"Tot ce joci azi: cel mult {_pct(PCT['day_cap'])} din bancă. Marja casei e reală (~4–8% pe selecție la cotele astea): "
                     "pe termen lung câștigă doar disciplina mizei."}]

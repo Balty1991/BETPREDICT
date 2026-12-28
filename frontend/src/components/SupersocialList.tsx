@@ -253,7 +253,7 @@ export function SupersocialList({ day = null, today }: { day?: string | null; to
           <div className="card w-full rounded-b-none p-4 pb-8 text-sm" onClick={(e) => e.stopPropagation()}>
             <div className="mb-2 flex items-center justify-between"><b>Despre Stil Supersocial</b>
               <button className="chip min-h-[36px]" onClick={() => setInfo(false)}>Închide</button></div>
-            <p className="text-xs text-muted-foreground">Singura combinație măsurată e gol + 7,5 cornere: 354 decontate, cam 75% pe selecție, ROI în jur de +6%, cu limita de jos aproape de zero. Restul sunt estimări. EV-ul lor nu e un avantaj dovedit. {q.data?.note ?? ''}</p>
+            <p className="text-xs text-muted-foreground">Gol + 7,5 cornere e singura combinație urmărită pe multe selecții. Pe arhiva veche a intrat ~75% din 354; ultimele 30 de zile sunt mai slabe și se văd în Generator. Restul sunt estimări. EV-ul lor nu e un avantaj dovedit. {q.data?.note ?? ''}</p>
           </div>
         </div>
       )}
@@ -328,7 +328,7 @@ function SsPick({ r, m, gen }: { r: Row; m?: Match; gen?: GenRow }) {
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="break-words text-[16px] font-extrabold leading-tight">{name}</div>
-          {measured ? <div className="mt-0.5 break-words text-[12px] text-muted-foreground">354 decontate · ~75% pe selecție, nu pe bilet. Modelul zice {Math.round(r.p * 100)}%.</div>
+          {measured ? <div className="mt-0.5 break-words text-[12px] text-muted-foreground">Arhiva veche: ~75% din 354 de selecții, luna asta mai puțin. Modelul zice {Math.round(r.p * 100)}%.</div>
             : info && <div className="mt-0.5 break-words text-[12px] text-muted-foreground">{info.what}</div>}
           <div className="chance-track mt-2" aria-hidden><span style={{ width: `${Math.max(4, Math.round(r.p * 100))}%` }} /></div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[12px] text-muted-foreground">

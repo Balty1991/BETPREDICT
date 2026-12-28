@@ -283,7 +283,7 @@ export default function PredictionsPage() {
     <div className="nv-page">
       <PageTop title="Predicții" sub={MODE_SUB[marketMode]} help={<>
         <p><b>Top</b>: selecțiile din care Robotul face biletele, cu motivul din istoric.</p>
-        <p><b>Măsurat</b>: doar gol + 7,5 cornere. ~75% e pe selecție, din 354, nu pe bilet.</p>
+        <p><b>Măsurat</b>: doar gol + 7,5 cornere. Pe arhiva veche a intrat ~75% din 354 de selecții; cifrele din ultimele 30 de zile sunt în Generator.</p>
         <p><b>Catalog</b>: toate meciurile și piețele, cu filtre. Nu e un avantaj în sine.</p>
         <p><b>Hârtie</b>: experimente. Nu sunt ponturi și nu intră pe bilete.</p>
         <p>Toate orele sunt în ora României.</p>

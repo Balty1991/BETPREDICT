@@ -158,7 +158,7 @@ export default function TicketsPage() {
           <Group icon={<Target className="h-5 w-5" />} tone="sec-robot" title="Azi · cotă ~10" count={busy ? undefined : todayShort.filter((t) => !finished(t)).length}
             agg={track.data?.short} last={tl.filter((x) => x.variant === 's10')}
             sub="Biletul principal al zilei: 1–4 bilete din meciurile de azi, cotă între 10 și 24. Iese cam 1 din 8.">
-            <Heroes list={todayShort} busy={busy} label="Cotă ~10"
+            <Heroes list={todayShort} busy={loading} label="Cotă ~10"
               empty={<Empty title="Azi fără bilet de ~10" icon={<TicketIcon className="h-8 w-8" />}>
                 {ts && ts.made === 0
                   ? `${ts.matches === 0 ? 'Nu e niciun meci de cluburi' : `Doar ${ts.matches} ${ts.matches === 1 ? 'meci' : 'meciuri'} de cluburi`} cu piețe recomandate între 10 și 24. Nu forțăm biletul; mâine e din nou.`
@@ -191,7 +191,7 @@ export default function TicketsPage() {
           <Group icon={<Flag className="h-5 w-5" />} tone="sec-cornere" title="Azi · cornere ~10" count={busy ? undefined : todayC10.filter((t) => !finished(t)).length}
             agg={ctier('10')} last={cl.filter((x) => x.variant === '10')}
             sub="1–2 bilete pe zi, doar din meciurile de azi.">
-            <Heroes list={todayC10} busy={busy} label="Cornere ~10"
+            <Heroes list={todayC10} busy={loading} label="Cornere ~10"
               empty={<p className="nv-none">Azi încă fără bilet de cornere ~10. Apare după rularea Robotului, dacă sunt destule meciuri de azi cu combinația în ofertă.</p>} />
           </Group>
           {c10Other.length > 0 && (

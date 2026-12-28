@@ -38,7 +38,7 @@ function preloadFont(): Plugin {
     name: 'preload-font',
     apply: 'build',
     transformIndexHtml(html, ctx) {
-      const f = Object.keys(ctx.bundle ?? {}).find((k) => /manrope-latin-wght-normal.*\.woff2$/.test(k));
+      const f = Object.keys(ctx.bundle ?? {}).find((k) => /geist-latin-wght-normal.*\.woff2$/.test(k));
       if (!f) return html;
       return html.replace('</head>', `  <link rel="preload" href="./${f}" as="font" type="font/woff2" crossorigin>\n  </head>`);
     },

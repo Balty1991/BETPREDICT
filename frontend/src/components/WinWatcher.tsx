@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Trophy } from 'lucide-react';
-import { getJSON } from '@/lib/fetcher';
+import { loadTickets } from '@/lib/data';
+import { todayRo } from '@/lib/format';
 import { useStore } from '@/lib/store';
 import { reducedMotion, haptic } from '@/lib/gestures';
-import type { Ticket, TicketsFile } from '@/lib/types';
+import type { Ticket } from '@/lib/types';
 
 const KEY = 'bp.won.seen';
 const seen = (): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch { return new Set(); } };
@@ -17,7 +18,7 @@ export function WinWatcher() {
   useEffect(() => {
     let alive = true;
     const check = async () => {
-      const f = await getJSON<TicketsFile>('api/tickets/today.json', { fresh: true });
+      const f = await loadTickets(todayRo());
       const all: Ticket[] = [...(f?.tickets ?? []), ...mine];
       const s = seen(); const first = !localStorage.getItem(KEY);
       const fresh = all.filter((t) => t.status === 'won' && !s.has(String(t.id)));

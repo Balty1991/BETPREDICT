@@ -489,7 +489,7 @@ export function HeroTicket({ t, eyebrow, stake, odd }: { t: Ticket; eyebrow?: st
         <div className="rounded-2xl bg-[hsl(var(--elevated))] px-2.5 py-2.5">
           <div className="flex items-center text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Șansă estimată<InfoTip text={HELP.prudent} label="Ce înseamnă șansa biletului?" /></div>
           <div className="num text-[20px] font-extrabold leading-tight">{pct(p, (p ?? 1) < 0.1 ? 1 : 0)}</div>
-          {oneIn && <div className="text-[10px] text-muted-foreground">cam 1 din {oneIn}</div>}
+          {oneIn != null && oneIn > 1 && <div className="text-[10px] text-muted-foreground">cam 1 din {oneIn}</div>}
           <McRange t={t} />
         </div>
         <div className="rounded-2xl bg-[hsl(var(--elevated))] px-2.5 py-2.5">

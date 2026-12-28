@@ -699,6 +699,8 @@ function GeneratorBody({ date }: { date: string }) {
       ? `Am scos ${out.length} din ${want}. Nu mai rămân meciuri nefolosite pentru încă o variantă la cota asta, fără să repetăm un eveniment.`
       : '');
     setRes(out);
+    // biletul apare cu două ecrane mai jos: îl aducem în față, altfel butonul pare mort
+    setTimeout(() => document.getElementById('gen-rezultat')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
   };
   /** Biletul de la cota maximă, când ținta cerută nu încape în meciurile de azi. */
   const atCap = () => {
@@ -858,6 +860,7 @@ function GeneratorBody({ date }: { date: string }) {
         {locked.size > 0 && <button type="button" className="text-[11px] font-semibold text-primary" onClick={() => setLocked(new Set())}>Deblochează</button>}
         <button className="btn btn-primary h-11 shrink-0 px-5" disabled={days.loading || !groups.size || (wantStil && !gen) || (!!r.posOnly && !posDoc) || (!!r.segOnly && !segSet)} onClick={run}><Bot className="h-4 w-4" />{days.loading ? 'Se încarcă…' : locked.size ? `Generează (${locked.size})` : 'Generează'}</button>
       </div>
+      <div id="gen-rezultat" className="scroll-mt-4" aria-hidden />
       {err && <p className="mt-2 text-sm text-warn">{err}</p>}
       {err && why.length > 0 && (
         <div className="mt-1 rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-xs">

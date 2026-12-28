@@ -141,7 +141,7 @@ export function PredLine({ m, p, showMatch, cmp, hideLeague, plain }: { m: Match
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
           <ProbBar p={p.p} className="h-1 max-w-[120px]" />
-          <span className="text-xs tabular-nums text-muted-foreground">{measured ? <>Model <b className="text-foreground">{pct(p.p)}</b> · arhivă ~{Math.round(MEASURED_HIT * 100)}% pe selecție</> : <>Șansă <b className="text-foreground">{pct(p.p)}</b></>}</span>
+          <span className="text-xs tabular-nums text-muted-foreground">{measured ? <>Model <b className="text-foreground">{pct(p.p)}</b> · arhiva veche ~{Math.round(MEASURED_HIT * 100)}% pe selecție</> : <>Șansă <b className="text-foreground">{pct(p.p)}</b></>}</span>
           {v && p.odds != null && !plain && !measured && (p.ev ?? 0) > 0 && <span className={cn('text-xs tabular-nums', v.tone === 'win' ? 'text-win' : 'text-muted-foreground')}>EV {v.text}</span>}
         </div>
         {((cmp && p.odds != null) || (!isStarted(m) && !p.result)) && (
@@ -235,7 +235,7 @@ export function MatchCard({ m, focus }: { m: Match; focus: Prediction[] }) {
               </div>
               <div className="mt-0.5 line-clamp-2 text-[17px] font-extrabold leading-tight">{main.label}</div>
               {measured ? (
-                <p className="mt-1 text-[12px] leading-snug text-muted-foreground">{MEASURED_N} decontate · ~{Math.round(MEASURED_HIT * 100)}% pe selecție, nu pe bilet. Modelul zice {pct(main.p)} și stă sub istoric.</p>
+                <p className="mt-1 text-[12px] leading-snug text-muted-foreground">Arhiva veche: ~{Math.round(MEASURED_HIT * 100)}% din {MEASURED_N} de selecții, luna asta mai puțin. Modelul zice {pct(main.p)}.</p>
               ) : (
                 <>
                   <div className={cn('chance-track mt-2', (main.p ?? 0) >= 0.8 && 'chance-hot')} aria-hidden><span style={{ width: `${Math.max(4, Math.round((main.p ?? 0) * 100))}%` }} /></div>
