@@ -928,6 +928,10 @@ def publish_stats(conn: sqlite3.Connection, out_root: Path) -> None:
         write_json(out_root / "api" / "stats" / f"{name}.json", doc)
     write_json(out_root / "api" / "stats" / "learning.json", learning_doc(conn))
     write_json(out_root / "api" / "lab" / "results.json", lab_doc(conn))
+    from betpredict.lab.signals import load as signals_doc
+
+    n_xg = conn.execute("SELECT COUNT(*) FROM match WHERE xg_home IS NOT NULL").fetchone()[0]
+    write_json(out_root / "api" / "stats" / "signals.json", {**(signals_doc(conn) or {"sources": []}), "xg_matches": n_xg})
     try:
         from betpredict.publish.steam import steam_doc
 

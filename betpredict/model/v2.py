@@ -71,7 +71,7 @@ def _features(hist: History, cfg: Dict[str, Any], extra=None, conn: Optional[sql
         X = np.hstack([X, P])
         if Xe is not None and Pe is not None:
             Xe = np.hstack([Xe, Pe])
-    if cfg.get("xg"):  # xG Understat (doar dacă a câștigat backtestul)
+    if cfg.get("xg"):  # xG BSD (doar dacă a câștigat backtestul)
         from betpredict.ingest.understat import load_xg
         from betpredict.model.xgfeat import xg_features
 
@@ -490,7 +490,7 @@ def challenger_config(champ: Dict[str, Any], week: int) -> Dict[str, Any]:
         c["stakes"] = not c.get("stakes", False)
     elif knob == 6:  # v4: pi-ratings (backtest 10.10: +0.0006, mai slab) — reevaluat periodic pe date noi
         c["pi"] = not c.get("pi", False)
-    else:  # xG Understat pe modelul comun: 1X2, peste 1.5/2.5/3.5, GG. Intră în predicții și bilete doar dacă ține pe holdout.
+    else:  # xG BSD pe modelul comun: 1X2, peste 1.5/2.5/3.5, GG. Intră în predicții și bilete doar dacă ține pe holdout.
         c["xg"] = not c.get("xg", False)
     return c
 

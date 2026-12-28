@@ -17,7 +17,7 @@ def _db():
         corners = (5, 4) if lg == 1 else (None, None)
         c.execute("INSERT INTO match (id, league_id, kickoff_utc, home_name, away_name, status, ft_home, ft_away, corners_home, corners_away) "
                   "VALUES (?, ?, '2026-11-20T18:00:00Z', 'h', 'a', 'finished', 1, 0, ?, ?)", (i, lg, *corners))
-        c.execute("INSERT INTO corner_fetch VALUES (?, '2026-11-21T00:00:00Z', ?)", (i, 1 if lg == 1 else 0))
+        c.execute("INSERT INTO corner_fetch (match_id, fetched_at, ok) VALUES (?, '2026-11-21T00:00:00Z', ?)", (i, 1 if lg == 1 else 0))
     return c
 
 

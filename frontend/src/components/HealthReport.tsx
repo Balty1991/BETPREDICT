@@ -11,6 +11,29 @@ const LABEL: Record<string, string> = { H1U15: 'Repriza 1 sub 1.5', H2G12: 'Repr
 const p = (x: number | null | undefined, d = 0) => (x == null ? '–' : `${x >= 0 && d === 1 ? '+' : ''}${(x * 100).toFixed(d)}%`);
 const roi = (x: number | null | undefined) => (x == null ? '–' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`);
 
+type Signal = { id: string; name: string; n: number; z?: number; verdict: 'helps' | 'no' | 'wait' };
+const VERDICT = { helps: ['ajută', 'text-win'], no: ['nu aduce nimic în plus', 'text-muted-foreground'], wait: ['se strâng date', 'text-warn'] } as const;
+
+/** Ce surse îmbunătățesc prognoza peste prețul Pinnacle; testul se reface singur în fiecare săptămână. */
+export function SignalsCard() {
+  const d = useAsync(() => getJSON<{ sources: Signal[]; matches?: number; days?: number; xg_matches?: number }>('api/stats/signals.json').catch(() => null), []).data;
+  if (!d?.sources.length) return null;
+  return (
+    <section className="card space-y-2 p-3" aria-label="Ce ajută cu adevărat">
+      <h2 className="text-[15px] font-semibold">Ce ajută cu adevărat</h2>
+      <p className="text-[12px] text-muted-foreground">Fiecare sursă e comparată cu prețul corect Pinnacle, pe {d.matches} de meciuri. Dacă nu bate prețul, nu are întâietate pe biletele lungi. Testul se reface în fiecare săptămână.</p>
+      <ul className="divide-y divide-border">
+        {d.sources.map((s) => (
+          <li key={s.id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
+            <span>{s.name}{(s.id === 'xg' || s.id === 'shots') && s.verdict === 'wait' && <span className="block text-[11px] text-muted-foreground">{d.xg_matches ? `${d.xg_matches} meciuri strânse` : 'colectarea abia a pornit'}</span>}</span>
+            <b className={cn('shrink-0 text-right', VERDICT[s.verdict][1])}>{VERDICT[s.verdict][0]}</b>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** Sănătatea predicțiilor: dacă șansa promisă se ține și dacă rezultatul pe piețe e stabil (interval de încredere, două jumătăți). */
 export function HealthReport() {
   const q = useAsync(() => getJSON<Doc>('api/stats/health.json').catch(() => null), []);

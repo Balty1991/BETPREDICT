@@ -521,6 +521,14 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
                                                **EXP.settle(conn)}
         except Exception as exc:  # noqa: BLE001
             report["warnings"].append({"step": "experimental", "error": f"{type(exc).__name__}: {exc}"})
+    if mode in ("learn", "daily", "refresh"):
+        try:  # ce surse ajută peste prețul Pinnacle (Robot, BSD, Elo, xG, șuturi): o dată pe săptămână, publicat la fiecare rulare
+            from betpredict.lab import signals
+
+            if signals.due(conn, now):
+                report["steps"]["signals"] = signals.run_db(conn, now)
+        except Exception as exc:  # noqa: BLE001
+            report["warnings"].append({"step": "signals", "error": f"{type(exc).__name__}: {exc}"})
     if mode == "learn":
         try:  # v4: cote istorice deschidere/închidere + cornere/pauză (football-data.co.uk), săptămânal
             from betpredict.ingest.footballdata import ingest_footballdata

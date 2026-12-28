@@ -8,7 +8,7 @@ import { useSections, useWonTickets } from '@/lib/useSections';
 import { TicketRow } from '@/components/TicketCard';
 import { Empty, Skeleton } from '@/components/kit';
 import { BankrollPanel } from '@/components/BankrollPanel';
-import { HealthReport } from '@/components/HealthReport';
+import { HealthReport, SignalsCard } from '@/components/HealthReport';
 import { Pyramid140Stats } from '@/components/Pyramid140View';
 import { CornerTrack, NearMiss, RuleCheck, TrackStats } from '@/components/tickets/stats';
 import type { CornerDoc, RuleDoc, TrackDoc } from '@/components/tickets/shared';
@@ -32,7 +32,7 @@ export default function StatsPage() {
   const id = sp.get('rubrica');
   if (id === 'castigate') return <AllWon />;
   if (id === 'banca') return <Sub title="Banca și simulare" sub="Cât s-a câștigat și unde poate ajunge"><BankrollPanel /></Sub>;
-  if (id === 'sanatate') return <Sub title="Sănătatea predicțiilor" sub="Cât de bine nimeresc șansele estimate"><HealthReport /></Sub>;
+  if (id === 'sanatate') return <Sub title="Sănătatea predicțiilor" sub="Cât de bine nimeresc șansele estimate"><SignalsCard /><HealthReport /></Sub>;
   const sec = sectionOf(id);
   return sec ? <SectionStats key={sec.id} sec={sec} /> : <Hub />;
 }

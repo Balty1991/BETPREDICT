@@ -2,6 +2,8 @@
 
 Folosite la decontarea piețelor de cornere (total + prima repriză) și ca istoric pentru modelul de cornere.
 Prioritate: meciurile terminate recent / cu selecții de cornere în așteptare, apoi completare (backfill) sezon curent.
+Același răspuns aduce și xG-ul, șuturile pe poartă și ocaziile mari (28.12.2026): xG-ul merge în ``match.xg_home/xg_away``, restul
+în ``match_stats``. La meciurile noi nu costă nicio cerere în plus; istoricul se completează din ce rămâne din ``backfill``.
 Citirile eșuate se reîncearcă la 6 ore (fereastra ``recent``). Când BSD nu dă cornere deloc pentru un meci anume
 (deși liga are acoperire la alte meciuri), calea de reparare e ``MANUAL_CORNERS`` de mai jos: valoarea reală,
 verificată din surse externe, se scrie acolo și ``apply_manual`` o aplică la fiecare colectare și decontare —
@@ -44,13 +46,15 @@ def apply_manual(conn: sqlite3.Connection, now: Optional[datetime] = None) -> in
             if (row[0], row[1]) != (h, a):
                 conn.execute("UPDATE match SET corners_home=?, corners_away=? WHERE id=?", (h, a, mid))
                 n += 1
-            conn.execute("INSERT INTO corner_fetch VALUES (?,?,1) ON CONFLICT(match_id) DO UPDATE SET fetched_at=excluded.fetched_at, ok=1",
+            conn.execute("INSERT INTO corner_fetch (match_id, fetched_at, ok) VALUES (?,?,1) ON CONFLICT(match_id) DO UPDATE SET fetched_at=excluded.fetched_at, ok=1",
                          (mid, canon_utc(now.isoformat())))
     return n
 
 
 def ensure(conn: sqlite3.Connection) -> None:
     conn.execute(FETCH)
+    if "xg" not in {r[1] for r in conn.execute("PRAGMA table_info(corner_fetch)")}:
+        conn.execute("ALTER TABLE corner_fetch ADD COLUMN xg INTEGER")  # 1 = are xG, 0 = cerut, fără xG, NULL = încă necerut
     cols = {r[1] for r in conn.execute("PRAGMA table_info(match)")}
     for c in ("corners_ht_home", "corners_ht_away"):
         if c not in cols:
@@ -69,6 +73,42 @@ def parse(js: Any):
     return int(h), int(a), (None if ck(fh, "home") is None else int(ck(fh, "home"))), (None if ck(fh, "away") is None else int(ck(fh, "away")))
 
 
+STAT_KEYS = ("shots_on_target", "total_shots", "big_chances")
+
+
+def _num(x: Any) -> Optional[float]:
+    x = x.get("value") if isinstance(x, dict) else x
+    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else None
+
+
+def parse_shots(js: Any) -> Dict[str, Dict[str, float]]:
+    """{"home": {"xg": 1.19, "shots_on_target": 6, …}, "away": …}; gol dacă lipsește o echipă. xG-ul estimat (fără șuturi reale) nu se ia."""
+    st = (js or {}).get("stats") if isinstance(js, dict) else None
+    out: Dict[str, Dict[str, float]] = {}
+    for side in ("home", "away"):
+        d = st.get(side) if isinstance(st, dict) else None
+        if not isinstance(d, dict):
+            return {}
+        x = d.get("xg") if isinstance(d.get("xg"), dict) else {}
+        xg = None if x.get("estimated") else _num(d.get("expected_goals"))
+        if xg is None and not x.get("estimated"):
+            xg = _num(x.get("actual"))
+        out[side] = {k: v for k, v in (("xg", xg), *((k, _num(d.get(k))) for k in STAT_KEYS)) if v is not None}
+    return out
+
+
+def save_shots(conn: sqlite3.Connection, mid: int, js: Any) -> int:
+    s = parse_shots(js)
+    if not s:
+        return 0
+    conn.executemany("INSERT INTO match_stats (match_id, team_side, key, value) VALUES (?,?,?,?) ON CONFLICT(match_id, team_side, key) "
+                     "DO UPDATE SET value=excluded.value", [(mid, side, k, v) for side, d in s.items() for k, v in d.items() if k != "xg"])
+    if "xg" not in s["home"] or "xg" not in s["away"]:
+        return 0
+    conn.execute("UPDATE match SET xg_home=?, xg_away=? WHERE id=?", (s["home"]["xg"], s["away"]["xg"], mid))
+    return 1
+
+
 def collect(conn: sqlite3.Connection, client, recent_days: int = 3, backfill: int = 300, now: Optional[datetime] = None) -> Dict[str, int]:
     ensure(conn)
     apply_manual(conn, now)
@@ -84,20 +124,36 @@ def collect(conn: sqlite3.Connection, client, recent_days: int = 3, backfill: in
            WHERE m.status='finished' AND (m.corners_home IS NULL OR m.corners_ht_home IS NULL) AND m.kickoff_utc >= ? AND m.kickoff_utc < ?
              AND f.match_id IS NULL
            ORDER BY m.kickoff_utc DESC LIMIT ?""", (BACKFILL_FROM, lo, backfill))]
-    st = {"recent": len(recent), "backfill": len(old), "ok": 0, "ht": 0}
-    for mid in recent + old:
+    # istoricul de xG: meciurile cu cornere deja citite, cele mai noi întâi; sare peste cele la care BSD spune că nu are xG
+    seen = set(recent) | set(old)
+    past = [r[0] for r in conn.execute(
+        """SELECT m.id FROM match m JOIN corner_fetch f ON f.match_id=m.id
+           WHERE m.status='finished' AND f.xg IS NULL AND m.kickoff_utc >= ? AND m.kickoff_utc < ?
+             AND (m.raw_json IS NULL OR m.raw_json NOT LIKE '%"has_xg":false%')
+           ORDER BY m.kickoff_utc DESC LIMIT ?""", (BACKFILL_FROM, canon_utc((now - timedelta(hours=6)).isoformat()), max(0, backfill - len(old))))
+            if r[0] not in seen]
+    st = {"recent": len(recent), "backfill": len(old), "xg_backfill": len(past), "ok": 0, "ht": 0, "xg": 0}
+    done = set(past)
+    for mid in recent + old + past:
         try:
             js = client.get(f"events/{mid}/stats/")
         except Exception:  # noqa: BLE001
             js = None
         p = parse(js)
         with conn:
+            xg = save_shots(conn, mid, js)
+            st["xg"] += xg
+            if js is not None:
+                conn.execute("UPDATE corner_fetch SET xg=? WHERE match_id=?", (xg, mid))
+            if mid in done:  # doar xG: cornerele erau deja citite
+                continue
             if p:
                 conn.execute("UPDATE match SET corners_home=?, corners_away=?, corners_ht_home=?, corners_ht_away=? WHERE id=?", (*p, mid))
                 st["ok"] += 1
                 st["ht"] += p[2] is not None
-            conn.execute("INSERT INTO corner_fetch VALUES (?,?,?) ON CONFLICT(match_id) DO UPDATE SET fetched_at=excluded.fetched_at, ok=excluded.ok",
-                         (mid, canon_utc(now.isoformat()), 1 if p else 0))
+            conn.execute("INSERT INTO corner_fetch (match_id, fetched_at, ok, xg) VALUES (?,?,?,?) ON CONFLICT(match_id) DO UPDATE SET "
+                         "fetched_at=excluded.fetched_at, ok=excluded.ok, xg=excluded.xg",
+                         (mid, canon_utc(now.isoformat()), 1 if p else 0, None if js is None else xg))
     return st
 
 

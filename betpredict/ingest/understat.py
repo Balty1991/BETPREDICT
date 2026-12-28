@@ -1,7 +1,7 @@
 """Understat: xG istoric pe meci (top-5 ligi + RFPL), legat de tabelul ``match`` după dată și nume.
 
 Sursă publică (nu consumă cota BSD): ``/getLeagueData/<LIGA>/<AN>`` — o cerere pe ligă × sezon.
-Rulează doar în modul learn (săptămânal); sezoanele încheiate se descarcă o singură dată."""
+Din 28.12.2026 site-ul răspunde doar „We will come back soon”, deci nu rulează; xG-ul vine de la BSD (``ingest.corners``)."""
 
 from __future__ import annotations
 
@@ -112,8 +112,12 @@ def ingest_understat(conn: sqlite3.Connection, today: Optional[date] = None, lea
 
 
 def load_xg(conn: sqlite3.Connection) -> Dict[int, tuple]:
-    try:
-        return {int(r[0]): (float(r[1]), float(r[2])) for r in conn.execute(
-            "SELECT match_id, xg_h, xg_a FROM us_match WHERE match_id IS NOT NULL")}
-    except sqlite3.OperationalError:
-        return {}
+    """xG pe meci: BSD (toate ligile acoperite, colectat de ``ingest.corners``), completat cu Understat unde există."""
+    out: Dict[int, tuple] = {}
+    for sql in ("SELECT match_id, xg_h, xg_a FROM us_match WHERE match_id IS NOT NULL",
+                "SELECT id, xg_home, xg_away FROM match WHERE xg_home IS NOT NULL AND xg_away IS NOT NULL"):
+        try:
+            out.update({int(r[0]): (float(r[1]), float(r[2])) for r in conn.execute(sql)})
+        except sqlite3.OperationalError:
+            continue
+    return out
