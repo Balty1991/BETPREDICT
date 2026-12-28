@@ -36,7 +36,7 @@ def _legs(conn: sqlite3.Connection, now: datetime) -> List[SimpleNamespace]:
             """SELECT s.match_id, s.market_name, s.outcome, MAX(s.price), m.ft_home, m.ft_away, m.ht_home, m.ht_away,
                       m.corners_home, m.corners_away, m.kickoff_utc, l.name, m.league_id, m.home_name, m.away_name, m.home_id, m.away_id
                FROM sb_offer_close s JOIN match m ON m.id=s.match_id LEFT JOIN league l ON l.id=m.league_id
-               WHERE m.status='finished' AND m.ft_home IS NOT NULL AND m.kickoff_utc>=? AND m.kickoff_utc<?
+               WHERE m.status='finished' AND m.ft_home IS NOT NULL AND m.kickoff_utc>=? AND m.kickoff_utc<? AND """ + RM.sql_markets(ST.REC) + """
                GROUP BY s.match_id, s.market_name, s.outcome""", (START, hi)).fetchall()
     except sqlite3.OperationalError:
         return []

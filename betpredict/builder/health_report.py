@@ -92,7 +92,7 @@ def market_roi(conn: sqlite3.Connection, now: datetime, days: int = DAYS) -> Lis
             """SELECT s.match_id, s.market_name, s.outcome, MAX(s.price), m.ft_home, m.ft_away, m.ht_home, m.ht_away,
                       m.corners_home, m.corners_away, m.kickoff_utc, l.name
                FROM sb_offer_close s JOIN match m ON m.id=s.match_id LEFT JOIN league l ON l.id=m.league_id
-               WHERE m.status='finished' AND m.ft_home IS NOT NULL AND m.kickoff_utc>=? AND m.kickoff_utc<?
+               WHERE m.status='finished' AND m.ft_home IS NOT NULL AND m.kickoff_utc>=? AND m.kickoff_utc<? AND """ + RM.sql_markets(REC) + """
                GROUP BY s.match_id, s.market_name, s.outcome""", (lo, hi)).fetchall()
     except sqlite3.OperationalError:
         return []
@@ -136,9 +136,9 @@ def _ticket_series(conn: sqlite3.Connection, kind: str, since: str) -> List[Tupl
 
     out = []
     for tid, v, st, odds, notes, day, extra, pt in conn.execute(
-            "SELECT id, variant, status, total_odds, notes, COALESCE(settled_at, created_at), notes LIKE '%\"extra\": true%', p_ticket FROM ticket "
+            "SELECT id, variant, status, total_odds, notes, COALESCE(settled_at, created_at), notes LIKE '%\"extra\": true%' OR notes LIKE '%\"test\": true%', p_ticket FROM ticket "
             "WHERE kind=? AND status IN ('won','lost') AND created_at>=? ORDER BY COALESCE(settled_at, created_at)", (kind, since)).fetchall():
-        if extra:
+        if extra or v == "r43":  # „Variante în plus”, Test și R4-3 (oprit) au bilanțul lor, ca în Bilete
             continue
         pay = won_multiplier(conn, tid, odds, notes)
         out.append((str(v), str(day)[:10], pay, 1 if st == "won" else 0, float(pt or 0)))

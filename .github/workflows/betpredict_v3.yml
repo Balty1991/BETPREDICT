@@ -69,6 +69,16 @@ jobs:
           age=9999
           if [ -n "$gen" ]; then age=$(( ( $(date -u +%s) - $(date -u -d "$gen" +%s) ) / 60 )); fi
           echo "Vechime publicare: $age min"
+          # GitHub pornește uneori programarea de la 03:00 cu 6–8 ore întârziere (18.12, 28.12), când slotul de dimineață a făcut-o deja:
+          # „daily” ținea coada ~20 de minute degeaba
+          if [ "$SCHED" = "0 3 * * *" ]; then
+            daily=$(curl -fsSL --max-time 20 "https://balty1991.github.io/BETPREDICT/api/meta.json" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("last_steps") or {}).get("daily") or "")' || true)
+            if [ -n "$daily" ] && [ $(( ( $(date -u +%s) - $(date -u -d "$daily" +%s) ) / 60 )) -lt 720 ]; then
+              echo "go=0" >> "$GITHUB_OUTPUT"
+              echo "Rularea zilnică s-a făcut deja la $daily."
+              exit 0
+            fi
+          fi
           if [ "$age" -lt 25 ]; then
             echo "go=0" >> "$GITHUB_OUTPUT"
             echo "Publicat acum $age min. Nu mai schimb biletele."
@@ -139,11 +149,18 @@ jobs:
           # suprascris baza bună (istoricul biletelor și al piramidelor). De acum: dacă asset-ul există, se descarcă
           # cu reîncercări și se verifică; dacă tot nu merge, rularea SE OPREȘTE (nu se face niciodată bootstrap peste el).
           if gh release view betpredict-db >/dev/null 2>&1; then
-            if gh release view betpredict-db --json assets -q '.assets[].name' | grep -qx 'data.db.gz'; then
+            # dacă urcarea dinainte s-a întrerupt între ștergere și redenumire, baza e în data-next; altfel cea mai nouă copie zilnică
+            names=$(gh release view betpredict-db --json assets -q '.assets[].name')
+            SRC=""
+            for n in data.db.gz data-next.db.gz $(echo "$names" | grep -E '^data-[0-9]{4}-[0-9]{2}-[0-9]{2}\.db\.gz$' | sort -r) data-backup.db.gz; do
+              if echo "$names" | grep -qx "$n"; then SRC="$n"; break; fi
+            done
+            if [ -n "$SRC" ]; then
+              [ "$SRC" = data.db.gz ] || echo "::warning::data.db.gz lipsește din release; pornesc de la $SRC."
               ok=0
               for i in 1 2 3 4 5; do
                 rm -f .betpredict/data.db.gz .betpredict/data.db
-                if gh release download betpredict-db -p data.db.gz -D .betpredict --clobber && gzip -t .betpredict/data.db.gz \
+                if gh release download betpredict-db -p "$SRC" -O .betpredict/data.db.gz --clobber && gzip -t .betpredict/data.db.gz \
                    && gunzip -f .betpredict/data.db.gz \
                    && python -c "import sqlite3,sys; c=sqlite3.connect('.betpredict/data.db'); assert c.execute('PRAGMA quick_check').fetchone()[0]=='ok'"; then
                   ok=1; break
@@ -216,7 +233,22 @@ jobs:
               if [[ "$dd" < "$cutoff" ]]; then gh release delete-asset betpredict-db "$n" -y || true; fi
             done
           fi
-          gh release upload betpredict-db .betpredict/data.db.gz --clobber
+          # întâi urcăm baza nouă sub alt nume, apoi o schimbăm cu cea veche: „--clobber” ștergea întâi, iar o urcare căzută lăsa release-ul fără bază
+          swap_db() {
+            cp .betpredict/data.db.gz .betpredict/data-next.db.gz || return 1
+            local up=0 list next old
+            for i in 1 2 3; do gh release upload betpredict-db .betpredict/data-next.db.gz --clobber && { up=1; break; }; sleep $((i * 10)); done
+            [ "$up" = 1 ] || return 1
+            list=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/betpredict-db" -q '.assets[] | "\(.name) \(.id) \(.size) \(.state)"') || return 1
+            next=$(echo "$list" | awk -v s="$(stat -c %s .betpredict/data.db.gz)" '$1=="data-next.db.gz" && $3==s && $4=="uploaded" {print $2}')
+            old=$(echo "$list" | awk '$1=="data.db.gz" {print $2}')
+            [ -n "$next" ] || return 1
+            if [ -n "$old" ]; then gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$old" || return 1; fi   # de aici baza e doar în data-next
+            for i in 1 2 3; do gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/assets/$next" -f name=data.db.gz --silent && return 0; sleep 3; done
+            gh release upload betpredict-db .betpredict/data.db.gz --clobber
+          }
+          swap_db || { echo "::error::Baza nouă nu s-a putut urca; în release rămâne cea dinainte."; exit 1; }
+          rm -f .betpredict/data-next.db.gz
           [ -f .betpredict/site_api.tar.gz ] && gh release upload betpredict-db .betpredict/site_api.tar.gz --clobber || true
 
       - uses: actions/upload-artifact@v5

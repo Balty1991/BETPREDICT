@@ -129,13 +129,20 @@ def is_night(kickoff_utc: Optional[str]) -> bool:
     return NIGHT_HOURS_RO[0] <= h < NIGHT_HOURS_RO[1]
 
 
-def _rows(conn: sqlite3.Connection, since: str) -> List[tuple]:
+def sql_markets(rec: Dict[Tuple[str, str], tuple]) -> str:
+    """Condiția SQL pe numele piețelor urmărite (``sb_offer_close s``): baza citea ~2 milioane de rânduri ca să păstreze 5 piețe,
+    de câteva ori pe rulare. Combinația cu cornere are mai multe scrieri, deci aici e lăsată larg; ``_is_combo`` decide exact."""
+    names = ",".join("'" + n.replace("'", "''") + "'" for n in sorted({k[0] for k in rec if isinstance(k, tuple)}))
+    return f"(s.market_name IN ({names}) OR s.market_name LIKE 'peste%0_5%goluri%7_5%cornere%')"
+
+
+def _rows(conn: sqlite3.Connection, since: str, rec: Dict[Tuple[str, str], tuple]) -> List[tuple]:
     try:
         return conn.execute(
             """SELECT s.market_name, s.outcome, MAX(s.price), m.ft_home, m.ft_away, m.ht_home, m.ht_away, m.corners_home, m.corners_away,
                       m.kickoff_utc, l.name
                FROM sb_offer_close s JOIN match m ON m.id=s.match_id LEFT JOIN league l ON l.id=m.league_id
-               WHERE m.status='finished' AND m.ft_home IS NOT NULL AND m.kickoff_utc>=?
+               WHERE m.status='finished' AND m.ft_home IS NOT NULL AND m.kickoff_utc>=? AND """ + sql_markets(rec) + """
                GROUP BY s.match_id, s.market_name, s.outcome""", (since,)).fetchall()
     except sqlite3.OperationalError:
         return []
@@ -155,7 +162,7 @@ def _collect(conn, rec, combo_window, now, days):
     since = canon_utc((now - timedelta(days=days)).isoformat())
     recent = canon_utc((now - timedelta(days=RECENT_DAYS)).isoformat())
     out: Dict[Any, Dict[str, Dict[str, Any]]] = {}
-    for mn, oc, price, fh, fa, hh, ha, ch, ca, ko, league in _rows(conn, since):
+    for mn, oc, price, fh, fa, hh, ha, ch, ca, ko, league in _rows(conn, since, rec):
         if not price or price <= 1:
             continue
         key, lo, hi = _key(mn, oc, rec, combo_window)
