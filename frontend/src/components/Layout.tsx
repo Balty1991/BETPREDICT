@@ -1,5 +1,5 @@
 import { NavLink, Outlet, Link, useLocation } from 'react-router';
-import { RotateCw, Settings, Moon, Sun, Home, List, Ticket, Layers, CalendarDays, BarChart3, Calculator, Menu, Search, Trophy, Wallet } from 'lucide-react';
+import { RotateCw, Settings, Moon, Sun, Home, List, Ticket, Layers, BarChart3, Calculator, Menu, Search, Trophy, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
@@ -31,14 +31,13 @@ const MENU = [
   { title: 'Unelte', items: [
     { to: '/generator', label: 'Generator', hint: 'Fă-ți propriul bilet', icon: Calculator },
     { to: '/statistici?rubrica=castigate', label: 'Bilete câștigate', hint: 'Toate, cu selecțiile lor', icon: Trophy },
-    { to: '/istoric', label: 'Predicții pe zile', hint: 'Câte selecții au intrat', icon: CalendarDays },
   ] },
   { title: 'Aplicația', items: [
     { to: '/setari?grup=buget', label: 'Buget și mize', hint: 'Plafonul pe zi și pe săptămână', icon: Wallet },
     { to: '/setari', label: 'Setări', hint: 'Notificări, sincronizare, copie', icon: Settings },
   ] },
 ];
-const ORDER = [...NAV.map((n) => n.to), '/generator', '/istoric', '/setari'];
+const ORDER = [...NAV.map((n) => n.to), '/generator', '/setari'];
 
 function MenuSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const theme = useStore((s) => s.settings.theme);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { CalendarRange, Ticket as TicketIcon, Rocket, Target, Flag, Dices, Trophy } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
@@ -25,12 +25,12 @@ import {
 } from '@/components/tickets/shared';
 import type { Ticket } from '@/lib/types';
 
-type Tab = 'top' | 'robot' | 'cornere' | 'zile' | 'test' | 'claude' | 'muse' | 'mele' | 'istoric' | 'limita';
-const TABS: Tab[] = ['top', 'robot', 'cornere', 'zile', 'test', 'claude', 'muse', 'mele', 'istoric', 'limita'];
+type Tab = 'top' | 'robot' | 'cornere' | 'zile' | 'test' | 'extra' | 'claude' | 'muse' | 'mele' | 'istoric' | 'limita';
+const TABS: Tab[] = ['top', 'robot', 'cornere', 'zile', 'test', 'extra', 'claude', 'muse', 'mele', 'istoric', 'limita'];
 
 const byLiveThenP = (a: Ticket, b: Ticket) => Number(finished(a)) - Number(finished(b)) || (b.p_ticket ?? 0) - (a.p_ticket ?? 0);
 
-/** Bilete: Rubrici (prima: Robot, Cornere, Pe zile, Claude, Muse, Test, Ale mele), Top azi, Terminate și La limită. Adresele vechi (`?fila=`, `?bilet=`) merg în continuare. */
+/** Bilete: Rubrici (prima: Robot, Cornere, Pe zile, Claude, Muse, Ale mele), Top azi, Terminate și La limită. Test și Variante în plus se deschid din Statistici. Adresele vechi (`?fila=`, `?bilet=`) merg în continuare. */
 export default function TicketsPage() {
   const today = todayRo();
   const { full, map, loading } = useTodayBoard(today);
@@ -97,6 +97,7 @@ export default function TicketsPage() {
   const autoTab: Tab = !focusT ? 'robot'
     : focusT.test ? 'test'
     : finished(focusT) && !shownTop.has(focus) ? 'istoric'
+    : focusT.extra ? 'extra'
     : isCorner(focusT) ? 'cornere'
     : focusT.kind === 'acca_week' ? 'zile'
     : mine(focusT) && focusT.kind !== 'acca_super' ? 'mele' : 'robot';
@@ -115,14 +116,14 @@ export default function TicketsPage() {
   const cBigAgg = sumAgg((ctrack.data?.tiers ?? []).filter((x) => x.variant !== '10' && x.variant !== '50'));
   const robotLive = todayShort.filter((t) => !finished(t)).length + shortOther.length + mids.length + longs.length;
   const cornerLive = todayC10.filter((t) => !finished(t)).length + cActive.length;
-  const live = { robot: robotLive, cornere: cornerLive, zile: weekT.length, claude: ana.claude, muse: ana.muse, test: testTix.length, mele: myActive.length };
-  const pick: SectionId[] = ['robot', 'cornere', 'zile', 'claude', 'muse', 'test', 'mele'];
+  const live = { robot: robotLive, cornere: cornerLive, zile: weekT.length, claude: ana.claude, muse: ana.muse, mele: myActive.length };
+  const pick: SectionId[] = ['robot', 'cornere', 'zile', 'claude', 'muse', 'mele'];
   const mode: Mode = tab === 'top' ? 'azi' : tab === 'istoric' ? 'gata' : tab === 'limita' ? 'limita' : 'rubrici';
   const total = busy ? '…' : Object.values(live).reduce<number>((a, x) => a + (x ?? 0), 0);
 
   return (
     <div className="nv-page">
-      <PageTop title="Bilete" sub={<><b className="num text-foreground">{total}</b> în joc</>}
+      <PageTop title={tab === 'test' ? 'Test' : tab === 'extra' ? 'Variante în plus' : 'Bilete'} back={tab === 'test' || tab === 'extra' ? { to: '/statistici', label: 'Statistici' } : undefined} sub={<><b className="num text-foreground">{total}</b> în joc · <BudgetLine /></>}
         help={<>
           <p><b>Rubrici</b>: toate biletele în joc, după cine le face.</p>
           <p><b>Top azi</b>: dacă vrei să joci puține bilete, primele trei de aici.</p>
@@ -131,24 +132,12 @@ export default function TicketsPage() {
           <p>Pe bilet scrie dacă se mai poate pune întreg și cât plătește acum. Un meci stă pe cel mult 3 bilete ale aplicației (Muse nu intră la socoteală), ca să nu cadă toate odată.</p>
           <p>Atinge un bilet ca să-i vezi meciurile, să-l deschizi pe Superbet sau să-l marchezi „Îl joc”.</p>
         </>} />
-      {mode !== 'gata' && mode !== 'limita' && <BudgetLine />}
-      <div className="nv-sticky">
+      {tab !== 'test' && tab !== 'extra' && <div className="nv-sticky">
         <Switcher<Mode> label="Ce bilete vezi" value={mode} onChange={(m) => setTab(m === 'azi' ? 'top' : m === 'gata' ? 'istoric' : m === 'limita' ? 'limita' : 'robot')}
           options={[{ value: 'rubrici', label: 'Rubrici' }, { value: 'azi', label: 'Top azi' }, { value: 'gata', label: 'Terminate' }, { value: 'limita', label: 'La limită' }]} />
-      </div>
-      {mode === 'rubrici' && (
-        <div className="nv-pick" role="group" aria-label="Rubrica">
-          {pick.map((id) => {
-            const sec = sectionOf(id)!;
-            return (
-              <button key={id} type="button" aria-pressed={tab === id} style={acc(sec.tone)} onClick={() => setTab(id as Tab)}>
-                <SecMark id={id} size="sm" />
-                <span className="truncate">{sec.name}</span>
-                <span className="num nv-pick-n">{busy || live[id as keyof typeof live] == null ? '' : live[id as keyof typeof live]}</span>
-              </button>
-            );
-          })}
-        </div>
+      </div>}
+      {pick.includes(tab as SectionId) && (
+        <PickRow ids={pick} value={tab} onPick={(id) => setTab(id as Tab)} n={(id) => (busy ? undefined : live[id as keyof typeof live])} />
       )}
 
       {tab === 'top' && <TopTab />}
@@ -181,7 +170,6 @@ export default function TicketsPage() {
             <Ladder tickets={longs.map((t) => (t.variant === 's100' ? t : { ...t, variant: 's500' }))} slots={[['s100', 2], ['s500', 1]]} label={(v) => (v === 's500' ? '500+' : bigLbl(v))} />
             <Rows list={longs} busy={busy} title={rowTitle} empty="Niciun bilet mare în joc. Robotul ține 2 × 100+ și 1 × 500+; unul terminat se înlocuiește la următoarea rulare." />
           </Group>
-          {(extras.length > 0 || showExtra) && <ExtraSet on={showExtra} tickets={extras} superAgg={track.data?.extra} cornerAgg={ctrack.data?.extra} />}
           <StatsLink id="robot" />
         </div>
       )}
@@ -231,6 +219,8 @@ export default function TicketsPage() {
         </div>
       )}
 
+      {tab === 'extra' && <><ExtraSet on={showExtra} tickets={extras} superAgg={track.data?.extra} cornerAgg={ctrack.data?.extra} /><StatsLink id="extra" /></>}
+
       {tab === 'test' && <><TestTab tickets={testTix} done={testDone} track={track.data} ctrack={ctrack.data} busy={busy} focusId={focus || undefined} /><StatsLink id="test" /></>}
 
       {tab === 'claude' && <><ClaudeTab /><StatsLink id="claude" /></>}
@@ -275,6 +265,29 @@ function useAnalysts() {
   const c = useAsync(() => getJSON<{ today?: Ticket[]; history?: Ticket[] }>('api/claude.json').catch(() => null), []);
   const m = useAsync(() => getJSON<{ today?: Ticket[]; history?: Ticket[] }>('api/muse.json').catch(() => null), []);
   return { claude: countLive(c.data), muse: countLive(m.data) };
+}
+
+/** Rubricile pe un singur rând, derulat lateral: primul bilet se vede fără să cobori. */
+function PickRow({ ids, value, onPick, n }: { ids: SectionId[]; value: string; onPick: (id: SectionId) => void; n: (id: SectionId) => number | undefined }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (el && box.current) box.current.scrollTo({ left: el.offsetLeft - (box.current.clientWidth - el.offsetWidth) / 2 });
+  }, [value]);
+  return (
+    <div className="nv-pick" role="group" aria-label="Rubrica" ref={box}>
+      {ids.map((id) => {
+        const sec = sectionOf(id)!, k = n(id);
+        return (
+          <button key={id} type="button" aria-pressed={value === id} style={acc(sec.tone)} onClick={() => onPick(id)}>
+            <SecMark id={id} size="sm" />
+            <span>{sec.name}</span>
+            {k ? <span className="num nv-pick-n">{k}</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 /** Drumul din rubrică spre cifrele și biletele ei câștigate. */

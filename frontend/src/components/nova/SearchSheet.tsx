@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { Activity, Archive, BarChart3, Bell, Calculator, CalendarDays, FileText, Flag, Layers, LibraryBig, LineChart, Palette, RefreshCcw, Search, Settings, Star, Ticket, Trophy, Wallet, type LucideIcon } from 'lucide-react';
+import { Activity, Archive, BarChart3, Bell, Calculator, FileText, Flag, Layers, LibraryBig, LineChart, Palette, RefreshCcw, Search, Settings, Star, Ticket, Trophy, Wallet, type LucideIcon } from 'lucide-react';
 import { Sheet } from '@/components/kit';
 import { useDays } from '@/lib/hooks';
 import { addDays, dayLabel, roDay, roTime, todayRo } from '@/lib/format';
@@ -24,7 +24,6 @@ const PLACES: Item[] = [
   { to: '/statistici', name: 'Statistici', hint: 'Pe rubrici', words: 'cifre roi rezultate', icon: BarChart3 },
   { to: '/statistici?rubrica=banca', name: 'Banca și simulare', hint: 'Profit pe zile', words: 'bani profit simulator', icon: LineChart },
   { to: '/statistici?rubrica=sanatate', name: 'Sănătatea predicțiilor', hint: 'Estimat față de ieșit', words: 'calibrare', icon: Activity },
-  { to: '/istoric', name: 'Predicții pe zile', hint: 'Câte au intrat în fiecare zi', words: 'istoric jurnal', icon: CalendarDays },
   { to: '/setari?grup=buget', name: 'Buget și mize', hint: 'Plafon pe zi și pe săptămână', words: 'bani limita banca miza', icon: Wallet },
   { to: '/setari?grup=notificari', name: 'Notificări și aplicația Android', hint: 'Anunțuri pe telefon', words: 'alerte apk telefon', icon: Bell },
   { to: '/setari?grup=sincronizare', name: 'Sincronizare și copie', hint: 'Telefon și PC', words: 'backup gist cod', icon: RefreshCcw },

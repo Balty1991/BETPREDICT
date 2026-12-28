@@ -12,7 +12,6 @@ const PyramidPage = lazy(() => import('@/pages/PyramidPage'));
 const TicketsPage = lazy(() => import('@/pages/TicketsPage'));
 const StatsPage = lazy(() => import('@/pages/StatsPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
-const HistoryPage = lazy(() => import('@/pages/HistoryPage'));
 const GeneratorPage = lazy(() => import('@/pages/GeneratorPage'));
 const MuseTicketsPage = lazy(() => import('@/pages/MuseTicketsPage'));
 
@@ -32,7 +31,7 @@ export default function App() {
             <Route path="bilete-muse" element={<MuseTicketsPage />} />
             <Route path="statistici" element={<StatsPage />} />
             <Route path="setari" element={<SettingsPage />} />
-            <Route path="istoric" element={<HistoryPage />} />
+            <Route path="istoric" element={<Navigate to="/statistici" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

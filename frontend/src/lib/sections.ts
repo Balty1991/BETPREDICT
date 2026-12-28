@@ -31,7 +31,7 @@ export const SECTIONS: SectionDef[] = [
   { id: 'piramida', name: 'Piramidă', hint: 'Pași la cote mici', tone: 'sec-piramida', live: '/piramida', match: (t) => t.kind === 'pyramid' },
   { id: 'boost', name: 'Cote mărite', hint: 'Oferte Superbet cu cotă ridicată', tone: 'sec-boost', live: '/bilete', match: (t) => t.kind === 'acca_boost' && fresh(t) },
   { id: 'test', name: 'Test', hint: 'Idei încercate înainte de a fi folosite', tone: 'sec-test', live: '/bilete?fila=test', match: (t) => !!t.test && fresh(t) },
-  { id: 'extra', name: 'Variante în plus', hint: 'Al doilea set de bilete mari', tone: 'sec-extra', live: '/bilete?fila=robot', match: (t) => !!t.extra && !t.test && fresh(t) },
+  { id: 'extra', name: 'Variante în plus', hint: 'Al doilea set de bilete mari', tone: 'sec-extra', live: '/bilete?fila=extra', match: (t) => !!t.extra && !t.test && fresh(t) },
   { id: 'mele', name: 'Ale mele', hint: 'Marcate „Îl joc” sau din Generator', tone: 'sec-mele', live: '/bilete?fila=mele', match: own },
 ];
 

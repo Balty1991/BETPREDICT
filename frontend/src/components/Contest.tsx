@@ -7,9 +7,11 @@ import { cn } from '@/lib/utils';
 type Row = {
   id: Exclude<SectionId, 'test'> | 'sa'; n: number; won: number; pending: number; roi: number | null; even: number;
   sel: number; matches: number; ret: number | null; err: number | null;
+  /** Cât valora 1 leu pus pe selecții după cotele de la startul meciului (fără noroc). */
+  val?: number | null; val_err?: number | null; val_matches?: number | null;
   verdict: 'better' | 'worse' | 'same' | 'open' | 'few'; need: number; more: number; days: number | null;
 };
-export type ContestDoc = { min_matches: number; diff: number; all: { matches: number; ret: number; err: number }; methods: Row[] };
+export type ContestDoc = { min_matches: number; diff: number; all: { matches: number; ret: number; err: number; val?: number | null }; methods: Row[] };
 
 export const useContest = () => useAsync(() => getJSON<ContestDoc>('api/stats/contest.json').catch(() => null), []);
 
@@ -23,7 +25,8 @@ export function contestLine(d: ContestDoc): string {
   const up = d.methods.filter((r) => r.verdict === 'better'), down = d.methods.filter((r) => r.verdict === 'worse');
   if (up.length) return `Clar mai bine decât restul: ${names(up)}`;
   if (down.length) return `Clar mai slab decât restul: ${names(down)}`;
-  return 'Încă nicio metodă nu e clar mai bună';
+  const same = d.methods.filter((r) => r.verdict === 'same');
+  return same.length > 1 ? `${names(same)} aleg la fel de bine` : 'Încă nicio metodă nu e clar mai bună';
 }
 
 const wait = (days: number | null) => (days == null ? '' : days > 365 ? ', peste un an în ritmul de acum' : days < 14 ? `, cam ${days} zile` : days < 60 ? `, cam ${Math.round(days / 7)} săptămâni` : `, cam ${Math.round(days / 30)} luni`);
@@ -31,14 +34,14 @@ const wait = (days: number | null) => (days == null ? '' : days > 365 ? ', peste
 function status(r: Row): string {
   if (r.verdict === 'better') return 'Alege clar mai bine decât celelalte.';
   if (r.verdict === 'worse') return 'Alege clar mai slab decât celelalte.';
-  if (r.verdict === 'same') return 'Are destule meciuri: nu se deosebește de celelalte.';
+  if (r.verdict === 'same') return 'Nu se deosebește de celelalte: diferența e prea mică să conteze.';
   return `Mai trebuie ${num(r.more)} meciuri${wait(r.days)}.`;
 }
 
-const LO = 0.7, HI = 1.3;
+const LO = 0.8, HI = 1.2;
 const at = (x: number) => `${((Math.min(HI, Math.max(LO, x)) - LO) / (HI - LO)) * 100}%`;
 
-/** Punctul = cât s-a întors la 1 leu; banda = unde poate fi de fapt; linia = 1 leu (nici câștig, nici pierdere). */
+/** Punctul = cât valorează 1 leu; banda = unde poate fi de fapt; linia = 1 leu (nici câștig, nici pierdere). */
 function Range({ ret, err }: { ret: number; err: number }) {
   return (
     <div className="ct-range" role="img" aria-label={`${lei(ret)} lei la 1 leu, între ${lei(ret - err)} și ${lei(ret + err)}`}>
@@ -50,23 +53,27 @@ function Range({ ret, err }: { ret: number; err: number }) {
 }
 
 function Method({ r, min }: { r: Row; min: number }) {
-  const measured = r.ret != null && r.err != null && r.matches >= min;
+  // prețul de la start când există; altfel (SuperAvantaj, date vechi) cât s-a întors până acum
+  const byStart = r.val != null && r.val_err != null;
+  const v = byStart ? r.val! : r.ret, err = byStart ? r.val_err! : r.err, m = byStart ? r.val_matches ?? 0 : r.matches;
+  const measured = v != null && err != null && m >= min;
   return (
     <li className="ct-row" style={acc(sectionOf(secId(r))?.tone ?? 'primary')}>
       <div className="flex items-center gap-3">
         <SecMark id={secId(r)} />
         <div className="min-w-0 flex-1">
           <b className="block text-[16px] leading-tight">{nameOf(r)}</b>
-          <span className="text-[13px] text-muted-foreground">{r.matches ? `${num(r.matches)} meciuri terminate` : 'niciun meci terminat încă'}</span>
+          <span className="text-[13px] text-muted-foreground">{r.matches ? `${num(r.matches)} ${r.matches === 1 ? 'meci terminat' : 'meciuri terminate'}` : 'niciun meci terminat încă'}</span>
         </div>
         <span className="text-right">
-          <b className={cn('num block text-[20px] leading-tight', r.verdict === 'better' && 'text-win', r.verdict === 'worse' && 'text-loss', !measured && 'text-muted-foreground')}>{measured ? lei(r.ret!) : '–'}</b>
+          <b className={cn('num block text-[20px] leading-tight', r.verdict === 'better' && 'text-win', r.verdict === 'worse' && 'text-loss', !measured && 'text-muted-foreground')}>{measured ? lei(v!) : '–'}</b>
           <span className="text-[12px] text-muted-foreground">lei la 1 leu</span>
         </span>
       </div>
-      {measured && <Range ret={r.ret!} err={r.err!} />}
+      {measured && <Range ret={v!} err={err!} />}
       <p className="mt-3 text-[14px] leading-snug">{status(r)}</p>
-      {(r.verdict === 'open' || r.verdict === 'few') && <div className="ct-prog" aria-hidden><i style={{ width: `${Math.min(100, (100 * r.matches) / r.need)}%` }} /></div>}
+      {(r.verdict === 'open' || r.verdict === 'few') && <div className="ct-prog" aria-hidden><i style={{ width: `${Math.min(100, (100 * (r.need - r.more)) / r.need)}%` }} /></div>}
+      {byStart && r.ret != null && r.matches >= min && <p className="nv-cap">După rezultate s-au întors <span className="num">{lei(r.ret)}</span> lei la 1 leu, cu tot cu noroc</p>}
       <p className="nv-cap">{r.n
         ? <>Bilete: <b className="num">{r.won}</b> din <span className="num">{r.n}</span> câștigate, rezultat <span className="num">{roiTxt(r.roi)}</span></>
         : r.pending ? `${r.pending} ${r.pending === 1 ? 'bilet' : 'bilete'} în joc, niciunul terminat` : 'Niciun bilet terminat încă'}</p>
@@ -76,10 +83,11 @@ function Method({ r, min }: { r: Row; min: number }) {
 
 const HELP = (
   <>
-    <p><b>Ce comparăm</b>: cât s-ar fi întors dacă puneai câte 1 leu pe fiecare selecție de pe bilete, la cota de atunci, fără SuperBonus. 1,00 înseamnă nici câștig, nici pierdere.</p>
-    <p><b>De ce selecțiile, nu biletele</b>: la cota 10 iese un bilet din zece, așa că un singur noroc schimbă tot. Selecțiile sunt de zeci de ori mai multe și arată mai repede cine alege bine.</p>
-    <p><b>Banda colorată</b> arată unde poate fi rezultatul adevărat. Cu cât se strâng meciuri, cu atât se îngustează.</p>
-    <p><b>Când spunem „clar”</b>: doar când diferența e prea mare ca să fie noroc. „Mai trebuie” înseamnă câte meciuri lipsesc ca să se vadă o diferență de 5 bani la 1 leu, adică vreo 40% în plus pe un bilet cu 7 meciuri.</p>
+    <p><b>Numărul mare</b>: cât valora 1 leu pus pe fiecare selecție, la cota de pe bilet, dacă o compari cu șansa corectă de la startul meciului (Pinnacle, fără marjă). 1,00 înseamnă preț corect; sub 1 plătești marja casei.</p>
+    <p><b>De ce așa</b>: rezultatele au mult noroc, iar un bilet la cota 10 iese rar. Prețul de la start arată cine alege bine după zeci de meciuri, nu după mii. L-am verificat pe peste 2.000 de selecții: a prezis aproape exact cât s-a întors.</p>
+    <p><b>Banda colorată</b> arată unde poate fi valoarea adevărată. Cu cât se strâng meciuri, cu atât se îngustează.</p>
+    <p><b>Când spunem „clar”</b>: doar când diferența e prea mare ca să fie noroc sau o eroare de măsurare.</p>
+    <p>Test SuperAvantaj se judecă doar după rezultate, fiindcă plata la 2 goluri avans nu intră în prețul de la start.</p>
     <p>La Robot și Cornere intră și selecțiile din „Variante în plus” și „Test 100+”, fiindcă sunt alese după aceleași reguli.</p>
   </>
 );
@@ -95,12 +103,12 @@ export function ContestPage() {
           <div className="nv-panel nv-panel-acc" style={acc('primary')}>
             <b className="block text-[19px] leading-snug">{contestLine(data)}.</b>
             <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
-              Toate la un loc întorc <b className="num text-foreground">{lei(data.all.ret)} lei la 1 leu</b> pe selecție, înainte de SuperBonus.
-              {data.all.ret + data.all.err < 1 ? ' E sub 1 leu, deci joacă mize mici.' : ''}
+              Toate la un loc valorează <b className="num text-foreground">{lei(data.all.val ?? data.all.ret)} lei la 1 leu</b> pe selecție, înainte de SuperBonus.
+              {(data.all.val ?? data.all.ret + data.all.err) < 1 ? ' E sub 1 leu, deci joacă mize mici.' : ''}
             </p>
           </div>
           <ol className="nv-list">{data.methods.map((r) => <Method key={r.id} r={r} min={data.min_matches} />)}</ol>
-          <p className="nv-cap">Linia verticală e 1 leu: nici câștig, nici pierdere. Banda arată unde poate fi rezultatul adevărat.</p>
+          <p className="nv-cap">Linia verticală e 1 leu: nici câștig, nici pierdere. Banda arată unde poate fi valoarea adevărată.</p>
         </>
       )}
     </div>

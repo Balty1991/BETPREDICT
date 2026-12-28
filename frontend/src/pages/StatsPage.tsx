@@ -79,7 +79,6 @@ function Hub() {
           <NavRow to="/statistici?rubrica=concurs" mark={<span className="nv-ico"><Swords /></span>} name="Concurs între metode" hint={contest?.methods?.length ? contestLine(contest) : 'Care rubrică alege cel mai bine'} />
           <NavRow to="/statistici?rubrica=banca" mark={<span className="nv-ico"><LineChart /></span>} name="Banca și simulare" hint="Profit pe zile, scăderi, 30 de zile înainte" />
           <NavRow to="/statistici?rubrica=sanatate" mark={<span className="nv-ico"><Activity /></span>} name="Sănătatea predicțiilor" hint="Șansa estimată față de cât a ieșit" />
-          <NavRow to="/istoric" mark={<span className="nv-ico"><CalendarDays /></span>} name="Predicții pe zile" hint="Câte selecții au intrat în fiecare zi" />
         </div>
       </section>
     </div>

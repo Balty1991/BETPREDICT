@@ -45,12 +45,8 @@ export function BudgetLine() {
   const dayCap = Math.min(cap, Math.max(0, budget - week + day));
   const left = Math.max(0, dayCap - day);
   return (
-    <Link to="/setari" className="nv-budget" aria-label="Bugetul tău: deschide Setări">
-      <span className="flex items-baseline justify-between gap-2">
-        <span>Mai poți juca azi <b className="num">{left.toLocaleString('ro-RO')} lei</b></span>
-        <span className="text-muted-foreground">săptămâna: <span className="num">{Math.max(0, budget - week).toLocaleString('ro-RO')}/{budget.toLocaleString('ro-RO')}</span></span>
-      </span>
-      <span className="nv-meter" aria-hidden><i style={{ width: `${dayCap > 0 ? Math.min(100, (left / dayCap) * 100) : 0}%` }} /></span>
+    <Link to="/setari" className="nv-budget-in" aria-label={`Bugetul tău: azi ${left} lei, săptămâna ${Math.max(0, budget - week)} din ${budget} lei. Deschide Setări`}>
+      mai poți juca azi <b className="num">{left.toLocaleString('ro-RO')} lei</b>
     </Link>
   );
 }

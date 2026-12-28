@@ -9,13 +9,13 @@ import { bigLbl, byOdds, type Agg } from './shared';
 
 /** „Variante în plus”: al doilea set de bilete mari (2 × 100+, 500+, 1.000+, 10.000+, la lungi și la cornere), pentru când ai
  *  buget mai mare. Robotul le ține mereu la zi; întrerupătorul doar le arată (și le pune în Istoric) sau le ascunde.
- *  Stă pliat la finalul filei Robot. */
+ *  Se deschide din Statistici → Variante în plus. */
 export function ExtraSet({ on, tickets, superAgg, cornerAgg }: { on: boolean; tickets: Ticket[]; superAgg?: Agg; cornerAgg?: Agg }) {
   const longX = tickets.filter((t) => t.kind === 'acca_super').sort(byOdds);
   const cornX = tickets.filter((t) => t.kind === 'acca_corners').sort(byOdds);
   return (
     <div style={{ '--acc': 'var(--info)' } as CSSProperties}>
-      <Fold title={`Variante în plus${on ? ` · ${tickets.length} în joc` : ''}`} sub="Al doilea set de bilete mari, pentru buget mai mare" icon={<Plus className="h-4 w-4" />}>
+      <Fold title={`Variante în plus${on ? ` · ${tickets.length} în joc` : ''}`} sub="Al doilea set de bilete mari, pentru buget mai mare" icon={<Plus className="h-4 w-4" />} open>
         <div className="card flex items-center gap-3 px-4 py-3">
           <span className="min-w-0 flex-1 text-[12px] leading-snug">Arată-le aici și în Istoric</span>
           <Switch on={on} label="Variante în plus" onChange={(v) => actions.setSettings({ showExtra: v })} />
