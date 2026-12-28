@@ -28,7 +28,6 @@ function status(d: PyramidState | null | undefined): { text: string; tone: 'win'
 function PyrCard({ m, on, onPick }: { m: Meta; on: boolean; onPick: () => void }) {
   const d = useAsync(() => load(m.id), [m.id]).data;
   const ms = (d?.rules as { max_steps?: number } | undefined)?.max_steps; const cap = ms && ms < 100 ? ms : null;
-  const step = (d?.action?.step ?? (d?.run?.status === 'active' ? (d.run.step ?? 0) + 1 : 1)) || 1;
   const s = m.id === 'manual' ? { text: 'Creezi tu treptele', tone: 'primary' as const } : status(d);
   return (
     <button type="button" onClick={onPick} aria-pressed={on} ref={(el) => { if (on && el) el.scrollIntoView({ block: 'nearest', inline: 'center' }); }}
@@ -38,7 +37,7 @@ function PyrCard({ m, on, onPick }: { m: Meta; on: boolean; onPick: () => void }
         <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-muted-foreground" title={RISK[m.risk][0]}><i className={cn('h-2 w-2 rounded-full', RISK[m.risk][1])} />{RISK[m.risk][0].replace('Risc ', '')}</span>
       </span>
       <span className="big-num mt-1 block text-[22px] leading-none">{m.target}</span>
-      <span className="num mt-1.5 block truncate text-[11px] text-muted-foreground">Treapta {step}{cap ? `/${cap}` : ''}{(d?.record?.steps ?? 0) > 0 ? ` · record ${d!.record!.steps}` : ''}</span>
+      <span className="num mt-1.5 block truncate text-[11px] text-muted-foreground">{m.id === 'manual' ? 'Tu alegi biletul' : `${cap ? `${cap} pași` : 'Un pas pe zi'}${(d?.record?.steps ?? 0) > 0 ? ` · record ${d!.record!.steps}` : ''}`}</span>
       <span className={cn('mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-bold', s.tone === 'win' ? 'text-win' : 'text-muted-foreground')}>
         <i className={cn('h-1.5 w-1.5 shrink-0 rounded-full', s.tone === 'win' ? 'bg-[hsl(var(--win))]' : 'bg-muted-foreground/50')} /><span className="truncate">{s.text}</span>
       </span>

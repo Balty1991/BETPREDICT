@@ -46,6 +46,28 @@ export function getJSON<T>(path: string, opts: { fresh?: boolean } = {}): Promis
 
 export function clearCache() { cache.clear(); stamps.clear(); }
 
+const watchers = new Set<() => void>();
+let seen: string | null = null;
+let checking = false;
+
+/** Datele se reîmprospătează singure: întreabă doar de api/meta.json (câțiva KB) și, dacă Robotul a publicat ceva nou,
+ *  paginile deschise își recitesc datele pe loc, fără „Se încarcă…” și fără să piardă ce ai deschis. `true` = am putut verifica. */
+export async function refreshIfNew(): Promise<boolean> {
+  if (checking) return true;
+  checking = true;
+  try {
+    const url = `${BASE}api/meta.json`;
+    if (seen === null && cache.has(url)) seen = ((await cache.get(url)) as { generated_at?: string } | null)?.generated_at ?? null;
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) return false;
+    const at = ((await r.json()) as { generated_at?: string }).generated_at ?? null;
+    const changed = !!at && seen !== null && at !== seen;
+    if (at) seen = at;
+    if (changed) { clearCache(); watchers.forEach((f) => f()); }
+    return true;
+  } catch { return false; } finally { checking = false; }
+}
+
 export interface AsyncState<T> { data: T | null; loading: boolean; error: string | null; reload: () => void }
 
 /** Hook minimal de încărcare asincronă (lazy, per pagină). */
@@ -60,7 +82,10 @@ export function useAsync<T>(fn: () => Promise<T | null>, deps: unknown[]): Async
     run()
       .then((data) => { if (alive) setState({ data, loading: false, error: null }); })
       .catch((e: unknown) => { if (alive) setState({ data: null, loading: false, error: e instanceof Error ? e.message : String(e) }); });
-    return () => { alive = false; };
+    // date noi publicate cât pagina e deschisă: le schimbăm pe loc, iar dacă nu se pot citi rămân cele de pe ecran
+    const quiet = () => { run().then((data) => { if (alive && data != null) setState({ data, loading: false, error: null }); }).catch(() => {}); };
+    watchers.add(quiet);
+    return () => { alive = false; watchers.delete(quiet); };
   }, [run, tick]);
   const reload = useCallback(() => { clearCache(); setTick((x) => x + 1); }, []);
   return { ...state, reload };

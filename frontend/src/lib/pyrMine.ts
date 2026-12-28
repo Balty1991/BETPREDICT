@@ -22,7 +22,10 @@ export const dayAfter = (d: string) => new Date(Date.parse(`${d}T12:00:00Z`) + 8
 const picks = (h: PyrDay[]) => h.filter((x) => x.status === 'pick').sort((a, b) => a.date.localeCompare(b.date));
 
 /** Prima deschidere: seria mea începe după ultima pierdere a piramidei. */
-export function freshMine(history: PyrDay[], era = ''): MineState {
+export function freshMine(history: PyrDay[], era = '', today = ''): MineState {
+  const last = picks(history).pop()?.date;
+  // pista n-a mai avut bilete de peste două săptămâni: o serie veche nu e seria mea
+  if (today && last && Date.parse(today) - Date.parse(last) > 14 * 864e5) return { since: today, starts: [], odds: {}, outs: [], sets: [], skip: [] };
   const lost = picks(history).filter((x) => x.result === 'lost').pop()?.date;
   return { since: lost ? dayAfter(lost) : era, starts: [], odds: {}, outs: [], sets: [], skip: [] };
 }
@@ -31,7 +34,7 @@ export function startAt(st: MineState, date: string): number {
   return [...st.starts].sort((a, b) => a.from.localeCompare(b.from)).filter((s) => s.from <= date).pop()?.v ?? START;
 }
 
-export function computeMine(history: PyrDay[], st: MineState, today: string, maxSteps = 20): Mine {
+export function computeMine(history: PyrDay[], st: MineState, today: string, maxSteps = 20, plan = 1.45): Mine {
   const closed: MineSeries[] = [];
   let cur: MineSeries = { rows: [], start: 0, wins: 0, amount: 0, out: 0 };
   let open = false, pending: MineRow | null = null, todayRow: MineRow | null = null;
@@ -59,7 +62,7 @@ export function computeMine(history: PyrDay[], st: MineState, today: string, max
   for (const d of picks(history)) {
     if (d.date < st.since) continue;
     applySets(d.date);
-    const robot = d.odds ?? null, odds = st.odds[d.date] ?? robot ?? st.plan ?? 1.45;
+    const robot = d.odds ?? null, odds = st.odds[d.date] ?? robot ?? st.plan ?? plan;
     if (st.skip.includes(d.date)) {
       const row: MineRow = { date: d.date, stake: 0, odds, robot, res: 'skip', get: 0, out: 0 };
       if (open) cur.rows.push(row);

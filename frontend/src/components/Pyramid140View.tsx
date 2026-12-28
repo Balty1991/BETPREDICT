@@ -1,133 +1,12 @@
-import { useState } from 'react';
-import { leiRo } from '@/components/YourStake';
 import { useAsync } from '@/lib/fetcher';
 import { loadPyramid, loadPyramid140, loadPyramidGoal130, loadPyramidMici, loadPyramidMix, loadPyramidRisk, loadPyramidSafe } from '@/lib/data';
 import { odds as fo, pct, lei } from '@/lib/format';
 import { Card, Loading, Stat, Badge, Notice, PriceNote } from '@/components/kit';
-import { TicketCard, HeroTicket, isLostTicket } from '@/components/TicketCard';
+import { HeroTicket } from '@/components/TicketCard';
 import type { PyramidBacktest } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { Figures, More } from '@/components/nova/ui';
+import { More } from '@/components/nova/ui';
 import { PyrMine } from '@/components/PyrMine';
-import { ActionCard, type PyrAction } from '@/components/PyramidAction';
-
-/** Miza mea de start pe piramidă (lei), aleasă manual; ținută pe telefon. Implicit 2 lei (minimul Superbet). */
-function useMyStart(track: string): [number, (v: number) => void] {
-  const key = `bp.pyr.start.${track}`;
-  const defaultStart = track === '1.20' || track === 'sa' ? 10 : 2;
-  const [v, setV] = useState<number>(() => { try { const x = Number(localStorage.getItem(key)); return x > 0 ? x : defaultStart; } catch { return defaultStart; } });
-  return [v, (x) => { setV(x); try { localStorage.setItem(key, String(x)); } catch { /* fără stocare */ } }];
-}
-
-/** Seria mea: pornesc de la treapta 1 într-o zi aleasă (pe biletele Robotului). Se ține pe telefon; se încheie singură
- *  când seria Robotului se rupe (alt run). */
-type MyBase = { run: number; step: number; bank: number; date: string; amount?: number };
-function useMyBase(track: string): [MyBase | null, (v: MyBase | null) => void] {
-  const key = `bp.pyr.base.${track}`;
-  const [v, setV] = useState<MyBase | null>(() => { try { const x = localStorage.getItem(key); return x ? JSON.parse(x) as MyBase : null; } catch { return null; } });
-  return [v, (x) => { setV(x); try { if (x) localStorage.setItem(key, JSON.stringify(x)); else localStorage.removeItem(key); } catch { /* fără stocare */ } }];
-}
-
-/** Arhiva seriilor personale încasate/repornite; nu modifică seria publică a Robotului. */
-type MyCycle = { id: string; run: number; date: string; steps: number; amount: number; start: number; previousBase?: MyBase | null };
-function useMyHistory(track: string): [MyCycle[], (v: MyCycle[]) => void] {
-  const key = `bp.pyr.history.${track}`;
-  const [v, setV] = useState<MyCycle[]>(() => { try { return JSON.parse(localStorage.getItem(key) || '[]') as MyCycle[]; } catch { return []; } });
-  return [v, (x) => { setV(x); try { localStorage.setItem(key, JSON.stringify(x)); } catch { /* fără stocare */ } }];
-}
-
-/** Retragerile mele parțiale din seria curentă (lei), cu banca Robotului din momentul retragerii, ca restul să se
- *  recalculeze: banii rămași cresc la fel cu seria de acolo încolo. */
-type MyWd = { run: number; bank: number; amount: number; date: string };
-function useMyWd(track: string): [MyWd[], (v: MyWd[]) => void] {
-  const key = `bp.pyr.wd.${track}`;
-  const [v, setV] = useState<MyWd[]>(() => { try { return JSON.parse(localStorage.getItem(key) || '[]') as MyWd[]; } catch { return []; } });
-  return [v, (x) => { setV(x); try { localStorage.setItem(key, JSON.stringify(x)); } catch { /* fără stocare */ } }];
-}
-
-/** Sunt deja mai sus (ex. seria mea a continuat când a Robotului s-a oprit): treapta mea de azi și cât am în joc. */
-function MyStepField({ def, maxStep = 31, onSet }: { def: number; maxStep?: number; onSet: (step: number, amount: number) => void }) {
-  const [open, setOpen] = useState(false);
-  const [st, setSt] = useState('');
-  const [am, setAm] = useState('');
-  const u = Math.round(Number(st)), a = Number(am.replace(',', '.'));
-  const ok = u >= 1 && u <= maxStep && a > 0;
-  if (!open) return <div className="mt-1 text-center"><button type="button" className="text-[11px] font-semibold text-primary" onClick={() => setOpen(true)}>Sunt deja la altă treaptă…</button></div>;
-  return (
-    <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[12px]">
-      <span>Treapta</span>
-      <input inputMode="numeric" className="input h-9 w-14 min-h-0 py-0 text-center" value={st} onChange={(e) => setSt(e.target.value)} placeholder="5" aria-label="Treapta mea de azi" />
-      <span>cu</span>
-      <input inputMode="decimal" className="input h-9 w-20 min-h-0 py-0 text-center" value={am} onChange={(e) => setAm(e.target.value)} placeholder={String(Math.round(def * 2))} aria-label="Lei în joc azi" />
-      <span>lei în joc</span>
-      <button type="button" disabled={!ok} className="btn h-9 px-3 text-xs" onClick={() => { onSet(u, a); setOpen(false); }}>Setează</button>
-    </div>
-  );
-}
-
-function LogCashOut({ onSave }: { onSave: (steps: number, amount: number, start: number) => void }) {
-  const [open, setOpen] = useState(false);
-  const [st, setSt] = useState('8');
-  const [am, setAm] = useState('');
-  const [start, setStart] = useState('30');
-  const steps = Math.round(Number(st));
-  const amount = Number(am.replace(',', '.'));
-  const stake = Number(start.replace(',', '.'));
-  const ok = steps >= 1 && steps <= 40 && amount > 0 && stake > 0;
-  if (!open) return <div className="mt-2 text-center"><button type="button" className="text-[11px] font-semibold text-primary" onClick={() => setOpen(true)}>Am încasat o serie anterioară…</button></div>;
-  return (
-    <div className="mt-2 space-y-1 text-center text-[12px]">
-      <p className="text-[11px] text-muted-foreground">Înregistrează și o încasare mai veche (de exemplu treapta 8). Seria Robotului nu se schimbă. Apoi seria ta reîncepe de la pasul 1.</p>
-      <div className="flex flex-wrap items-center justify-center gap-1.5">
-        <span>Treapta</span>
-        <input inputMode="numeric" className="input h-9 w-14 min-h-0 py-0 text-center" value={st} onChange={(e) => setSt(e.target.value)} aria-label="Treapta încasată" />
-        <span>încasat</span>
-        <input inputMode="decimal" className="input h-9 w-20 min-h-0 py-0 text-center" value={am} onChange={(e) => setAm(e.target.value)} aria-label="Sumă încasată" />
-        <span>lei, start</span>
-        <input inputMode="decimal" className="input h-9 w-16 min-h-0 py-0 text-center" value={start} onChange={(e) => setStart(e.target.value)} aria-label="Miza de start" />
-        <button type="button" className="btn h-9 px-3 text-xs" disabled={!ok} onClick={() => { onSave(steps, amount, stake); setOpen(false); }}>Salvează încasarea</button>
-      </div>
-    </div>
-  );
-}
-
-function personalAction(a: PyrAction | null | undefined, base: { step: number } | null, step: number, done: number, mine: number, robotStep: number): PyrAction | null | undefined {
-  if (!a) return a;
-  if (!base) return a;
-  return { ...a, kind: done > 0 ? 'suggest' : a.kind, short: 'Seria ta',
-    text: `Seria ta: ${done} ${done === 1 ? 'pas câștigat' : 'pași câștigați'}, acum treapta ${step}. Poți încasa ${leiRo(mine)} sau continui. Robotul e la pasul ${robotStep} și nu se amestecă cu seria ta.` };
-}
-
-function WithdrawField({ max, onWithdraw }: { max: number; onWithdraw: (v: number) => void }) {
-  const [t, setT] = useState('');
-  const n = Number(t.replace(',', '.'));
-  const ok = n > 0 && n <= max + 0.001;
-  return (
-    <div className="mt-2 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-      Retrag acum
-      <input type="text" inputMode="decimal" enterKeyHint="done" className="input h-9 w-20 text-center font-bold" aria-label="Retrag acum (lei)" placeholder="0"
-        value={t} onChange={(e) => setT(e.target.value.replace(/[^\d.,]/g, ''))} />
-      lei
-      <button type="button" className="btn h-9 px-3 text-xs" disabled={!ok} onClick={() => { onWithdraw(Math.round(n * 100) / 100); setT(''); }}>Retrag</button>
-    </div>
-  );
-}
-
-function StartField({ value, onChange }: { value: number; onChange: (v: number) => void }) {
-  const [t, setT] = useState<string | null>(null);
-  const commit = () => { if (t !== null) { const n = Number(t.replace(',', '.')); if (n > 0) onChange(Math.round(n * 100) / 100); setT(null); } };
-  // se salvează pe loc, la fiecare cifră validă (nu doar la ieșirea din câmp)
-  const type = (v: string) => { setT(v); const n = Number(v.replace(',', '.')); if (n > 0) onChange(Math.round(n * 100) / 100); };
-  return (
-    <label className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
-      Miza mea de start
-      <input type="text" inputMode="decimal" enterKeyHint="done" className="input h-9 w-20 text-center font-bold" aria-label="Miza mea de start (lei)"
-        value={t ?? String(value)} onFocus={(e) => { setT(String(value)); e.currentTarget.select(); }}
-        onChange={(e) => type(e.target.value.replace(/[^\d.,]/g, ''))} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-      lei
-    </label>
-  );
-}
 
 export type Track = '2.00' | '1.20' | '1.40' | '1.55' | '1.60' | 'boost' | 'mici' | 'r5' | 'r10' | 'r100' | 'mix140' | 'mix25' | 'goal130' | 'sa';
 export function useP140(track: Track = '1.40') {
@@ -278,44 +157,6 @@ export function BacktestCard({ bt, title = '1.40' }: { bt?: PyramidBacktest | nu
   );
 }
 
-/** Suma scurtă pentru interiorul treptei: 2,76 · 12,8 · 245 · 1,2k */
-function short(v: number): string {
-  if (v >= 10000) return `${Math.round(v / 1000)}k`;
-  if (v >= 1000) return `${(v / 1000).toFixed(1).replace('.', ',')}k`;
-  if (v >= 100) return String(Math.round(v));
-  if (v >= 10) return v.toFixed(1).replace('.', ',');
-  return v.toFixed(2).replace('.', ',');
-}
-
-function StepBars({ current, p, n = 8, money }: { current: number; p: number; n?: number; money?: (k: number) => number | null }) {
-  const base = Math.min(0.97, Math.max(0.05, p));
-  const bars = Array.from({ length: n }, (_, i) => i + 1).map((k) => ({ k, p: Math.pow(base, k) }));
-  const wide = n > 10; // piramidele lungi (20–30 de pași): bandă derulabilă cu toate treptele, centrată pe treapta curentă
-  return (
-    <>
-      <div className={cn('mt-5', wide && '-mx-1 overflow-x-auto px-1 pb-1')} ref={(el) => {
-        if (el && wide) { const li = el.querySelector<HTMLElement>(`[data-step="${current}"]`); if (li) el.scrollLeft = li.offsetLeft - el.clientWidth / 2 + li.clientWidth / 2; }
-      }}>
-        <ol className="grid items-end gap-1.5" style={{ gridTemplateColumns: wide ? `repeat(${n}, 30px)` : `repeat(${n}, minmax(0, 1fr))` }} aria-label="Treptele piramidei">
-          {bars.map(({ k, p: chance }) => {
-            const on = k === current, done = k < current;
-            return (
-              <li key={k} data-step={k} className="flex flex-col items-center gap-1">
-                <span className="num text-[10px] text-muted-foreground">{chance >= 0.995 ? '' : chance < 0.01 ? '<1%' : pct(chance)}</span>
-                <span className={cn('pyr-step flex w-full items-start justify-center overflow-hidden rounded-t-lg pt-1', done ? 'pyr-done' : on ? 'pyr-on' : '')} style={{ height: `${30 + Math.min(k, 12) * 7}px` }}>
-                  {(() => { const v = money?.(k); return done ? <span className="text-[10px] font-bold text-foreground/80">✓</span> : v != null && v > 0 ? <span className={cn('num text-[9px] font-bold leading-none', on ? 'text-white' : 'text-win')}>{short(v)}</span> : null; })()}
-                </span>
-                <span className={cn('num text-[11px] font-bold', on ? 'text-primary' : 'text-muted-foreground')}>{k}</span>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
-      <p className="mt-1 text-center text-[11px] text-muted-foreground">Treapta curentă: <b className="text-foreground">{current}</b> din {n} · deasupra: șansa de a ajunge acolo{money ? ' · în treaptă: cât ai dacă o câștigi (lei)' : ''}</p>
-    </>
-  );
-}
-
 function CornerNote() {
   return (
     <Card className="p-4">
@@ -330,175 +171,30 @@ function CornerNote() {
 export default function Pyramid140View({ track = '1.40' }: { track?: Track }) {
   const api = useP140(track);
   const cp = COPY[track];
-  const [myStartRaw, setMyStart] = useMyStart(track);
-  const [myBase, setMyBase] = useMyBase(track);
-  const [myHistory, setMyHistory] = useMyHistory(track);
-  const [myWd, setMyWd] = useMyWd(track);
-  if (api.loading) return <Loading />;
   const d = api.data;
-  const expected = track;
-  if (d?.track && d.track !== expected) return <Loading />;
-  if (!d) return (
-    <div className="space-y-3">
-      <div className="card px-4 py-3">
-        <StartField value={myStartRaw} onChange={setMyStart} />
-        <p className="mt-1 text-center text-[11px] text-muted-foreground">Miza de start este salvată separat pentru această pistă pe dispozitivul tău.</p>
-      </div>
-      <Notice>{cp.title} pornește la următoarea rulare a robotului.</Notice>
-    </div>
-  );
+  if (api.loading || (d?.track && d.track !== track)) return <Loading />;
+  if (!d) return <Notice>{cp.title} pornește la următoarea rulare a robotului.</Notice>;
+  const rules = d.rules as { max_steps?: number; stake_fraction?: number; target_odds?: number } | undefined;
   const main = d.today?.status === 'pick' ? d.today.main : null;
-  if (track === 'sa' || track === '1.20') return (
-    <PyrMine track={track} title={cp.title} sub={cp.eyebrow} history={d.history ?? []} today={d.date} era={ERA_START[track]}
-      maxSteps={Number((d.rules as { max_steps?: number } | undefined)?.max_steps) || 20} ticketOdds={main?.total_odds ?? null}
-      chance={Math.min(0.97, Math.max(0.05, main?.p_ticket ?? 0.68))} reason={d.today?.reason}
-      renderTicket={(stake, odd) => main && <>{track === 'sa' && <PriceNote ev={main.ev} />}<HeroTicket t={main} eyebrow="Biletul de azi" stake={stake} odd={odd} /></>}>
+  const plan = track === 'sa' || track === '1.20' ? 1.45 : Number(rules?.target_odds) || 1.4;
+  const picks = (d.history ?? []).filter((h) => h.status === 'pick');
+  const lastPick = picks.reduce((a, h) => (h.date > a ? h.date : a), '');
+  const idle = !main && lastPick && Date.parse(d.date) - Date.parse(lastPick) > 14 * 864e5;
+  const chance = main?.p_ticket ?? (d.backtest as PyramidBacktest | undefined)?.win_rate ?? (track === '2.00' ? 0.52 : track === 'sa' || track === '1.20' ? 0.68 : 0.95 / plan);
+  return (
+    <PyrMine track={track} title={cp.title} sub={cp.eyebrow} history={d.history ?? []} today={d.date} era={ERA_START[track]} plan={plan}
+      maxSteps={Math.min(31, Number(rules?.max_steps) || 20)} ticketOdds={main?.total_odds ?? null} chance={Math.min(0.97, Math.max(0.05, chance))}
+      reason={idle ? `Robotul nu mai face bilete pentru piramida asta (ultimul: ${dm(lastPick)}). Pentru biletele tale folosește „Manuală”.` : d.today?.reason}
+      renderTicket={(stake, odd) => main && <>{track !== '1.20' && <PriceNote ev={main.ev} />}<HeroTicket t={main} eyebrow="Biletul de azi" stake={stake} odd={odd} /></>}>
       <More title="Seriile Robotului" hint="Recordul și fiecare serie, zi cu zi">
-        <p className="nv-prose mb-3">Robotul își ține separat o bancă de test și pune la fiecare pas doar jumătate din ea. Sumele de aici sunt ale lui, nu ale tale.</p>
+        <p className="nv-prose mb-3">Robotul își ține separat o bancă de test{rules?.stake_fraction && rules.stake_fraction < 1 ? ' și pune la fiecare pas doar jumătate din ea' : ''}. Sumele de aici sunt ale lui, nu ale tale.</p>
         <SeriesTimeline d={d} track={track} /></More>
       <More title="Cum funcționează" hint="Regula piramidei și probele pe istoric"><div className="space-y-3">
-        {track === '1.20' ? <CornerNote /> : <><p className="nv-prose">Un favorit pe zi la cotă 1,30–1,60, doar din meciurile cu SuperAvantaj Superbet: pariul câștigă și dacă echipa conduce oricând cu 2 goluri.</p><BacktestCard bt={d.backtest} title={track} /><GridCard grid={(d as unknown as { grid?: PyramidGrid }).grid} /></>}
+        {track === '1.20' ? <CornerNote /> : track === 'sa' ? <p className="nv-prose">Un favorit pe zi la cotă 1,30–1,60, doar din meciurile cu SuperAvantaj Superbet: pariul câștigă și dacă echipa conduce oricând cu 2 goluri.</p> : <p className="nv-prose">{cp.text}</p>}
+        {track === '1.20' ? null : track === 'mici' ? <MiciBacktest bt={d.backtest as unknown as MiciBt} /> : track === 'r100' ? <P100Backtest bt={d.backtest as unknown as P100Bt} /> : track === 'r5' || track === 'r10' ? <RiskBacktest bt={d.backtest as unknown as RiskBt} /> : <BacktestCard bt={d.backtest} title={track} />}
+        {track !== '1.20' && <GridCard grid={(d as unknown as { grid?: PyramidGrid }).grid} />}
       </div></More>
     </PyrMine>
-  );
-  const paper = (d.rules as { paper?: boolean } | undefined)?.paper === true;
-  // Soldul tău urmează seria Robotului proporțional cu miza personală; starea de hârtie nu modifică miza Robotului.
-  const publishedFrac = (d.rules as { stake_fraction?: number } | undefined)?.stake_fraction;
-  const stakeFrac = publishedFrac != null && publishedFrac > 0 ? Math.min(1, publishedFrac) : 1;
-  // 11.12: câmpul se numește „Miza mea de start” și înseamnă exact miza pasului 1. La piramidele cu jumătate de bancă
-  // banca de start e deci dublul ei (miză 10 lei → bancă 20, pui 10); înainte câmpul era banca și se punea doar 5.
-  const myStart = stakeFrac < 1 ? myStartRaw / stakeFrac : myStartRaw;
-  const run = d.run;
-  const restart = !run || run.status === 'lost' || run.status === 'completed';
-  // treapta biletului de azi (aceeași ca în „Ce faci azi”); fără bilet azi: următoarea treaptă a seriei
-  const robotStep = (d.action?.step as number | null | undefined) ?? (restart ? 1 : (run!.step ?? 0) + 1);
-  const startBank = (d.rules as unknown as { start_bank?: number }).start_bank ?? 100;
-  const bank = restart ? startBank : run!.bank ?? startBank;
-  // seria mea: dacă am pornit de la treapta 1 într-o zi (și seria Robotului nu s-a rupt de atunci), număr de acolo
-  const base = myBase && !restart && run?.id === myBase.run && robotStep >= myBase.step ? myBase : null;
-  const step = base ? robotStep - base.step + 1 : robotStep;
-  // serie nouă: banca Robotului pornește de la capăt, deci și a mea. Împărțirea la startul seriei pierdute (ex. 3,21 lei)
-  // umfla banca mea de zeci de ori (10 lei apăreau ca 311,53).
-  const ref = base ? base.bank : restart ? startBank : (run!.start_bank || startBank);
-  // miza mea de azi: miza mea de start × cât a crescut seria de când am pornit (aceleași bilete, aceeași reinvestire)
-  // „Sunt la treapta N cu X lei”: suma mea de atunci crește la fel cu seria Robotului
-  const gross = base?.amount ? base.amount * (bank / base.bank) : myStart * (bank / ref);
-  // retragerile mele din seria curentă: fiecare scade din bani cât ar fi crescut suma retrasă de atunci încoace
-  const wds = !restart && run?.id != null ? myWd.filter((w) => w.run === run.id && (!base || w.bank >= base.bank)) : [];
-  const out = wds.reduce((a, w) => a + w.amount * (bank / w.bank), 0);
-  const mine = Math.max(0, gross - out);
-  const withdrawn = wds.reduce((a, w) => a + w.amount, 0);
-  // pașii câștigați ai seriei de acum (nu tot istoricul: o serie pierdută înainte nu se mai numără)
-  const wins = Math.max(0, step - 1);
-  const pendingPast = (d.history ?? []).filter((row) => row.date < d.date && row.status === 'pick' && row.result !== 'won' && row.result !== 'lost');
-  const shownStep = step;
-  const completedMySteps = wins;
-  const personalInitial = base?.amount ?? myStart;
-  const personalNet = mine + withdrawn - personalInitial;
-  const cycleId = run?.id == null ? '' : `${track}:${run.id}:${d.date}:${robotStep}`;
-  const saveAndRestartMyRun = (): boolean => {
-    if (run?.id == null || robotStep <= 1) return false;
-    if (!myHistory.some((cycle) => cycle.id === cycleId)) {
-      setMyHistory([{ id: cycleId, run: run.id, date: d.date, steps: completedMySteps, amount: mine, start: myStart, previousBase: base }, ...myHistory].slice(0, 50));
-    }
-    // Începerea personală la pasul 1 nu resetează seria oficială a Robotului.
-    setMyBase({ run: run.id, step: robotStep, bank, date: d.date, amount: myStart });
-    return true;
-  };
-  const undoMyRestart = () => {
-    const saved = myHistory.find((cycle) => cycle.id === cycleId);
-    if (!saved) return;
-    setMyHistory(myHistory.filter((cycle) => cycle.id !== cycleId));
-    setMyBase(saved.previousBase ?? null);
-  };
-  const boostSettledOdds = track === 'boost' ? (d.history ?? [])
-    .filter((row) => row.status === 'pick' && (row.result === 'won' || row.result === 'lost') && Number(row.odds) > 1)
-    .map((row) => Number(row.odds)) : [];
-  const boostRealizedAvg = boostSettledOdds.length
-    ? boostSettledOdds.reduce((sum, value) => sum + value, 0) / boostSettledOdds.length : null;
-  const avgOdds = (d.backtest as PyramidBacktest | undefined)?.avg_odds
-    || (track === 'boost' ? boostRealizedAvg : null)
-    || main?.total_odds
-    || Number((d.rules as { target_odds?: number } | undefined)?.target_odds)
-    || 1.4;
-  const grow = 1 + stakeFrac * ((main?.total_odds ?? avgOdds) - 1);
-  const money = (k: number) => (k < shownStep ? null : mine * Math.pow(grow, k - shownStep + 1));
-  const stepChance = main?.p_ticket
-    ?? (track === 'goal130' ? (d.backtest as PyramidBacktest | undefined)?.avg_p ?? null : null)
-    ?? (track === 'mici' ? (d.backtest as MiciBt | undefined)?.test?.win_rate : (d.backtest as PyramidBacktest | undefined)?.win_rate)
-    ?? (track === '2.00' ? 0.52 : track === '1.40' ? 0.7 : track === '1.60' ? 0.62 : track === 'boost' ? 0.6 : track === 'r5' ? 0.2 : track === 'r100' ? 0.48 : track === 'r10' ? 0.1 : track === 'mix140' ? 0.66 : track === 'mix25' ? 0.42 : track === 'goal130' ? 0.62 : 0.5);
-  const cashAt = track === 'goal130' ? Number((d.rules as { suggest_at?: number }).suggest_at ?? 4) : 0;
-  const nSteps = Math.min(31, Math.max(1, Number((d.rules as { max_steps?: number } | undefined)?.max_steps) || (track === '2.00' ? 10 : track === 'r5' || track === 'r100' ? 5 : track === 'r10' ? 4 : track === '1.40' ? 20 : track === '1.60' ? 15 : track === 'boost' ? 10 : 9)));
-  const todayTicket = !main ? <Notice tone="warn">{d.today?.reason ?? (track === 'goal130' ? 'Nicio selecție azi. Următoarea verificare este la 00:00, 06:00, 12:00 sau 18:00, ora României.' : 'Azi fără bilet. Seria stă pe loc, banii rămân în bancă.')}</Notice>
-    : isLostTicket(main) ? <Notice>Biletul de azi a pierdut. {cp.lost}</Notice>
-    : <>{track === 'r100' && d.today?.reason && <p className="mb-2 text-xs text-muted-foreground">{d.today.reason}</p>}<PriceNote ev={main.ev} /><TicketCard t={main} /></>;
-  return (
-    <div className="space-y-5">
-      <section className="nv-panel nv-pyr" aria-label={cp.title}>
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0"><h2>{cp.title}</h2><p className="nv-sub">{cp.eyebrow}</p></div>
-          <div className="shrink-0 text-right"><div className="nv-pyr-odd num">{main ? fo(main.total_odds) : 'Pauză'}</div><div className="nv-cap">{main ? 'cota de azi' : 'azi'}</div></div>
-        </div>
-        <Figures items={[
-          { k: 'Pasul', v: <>{shownStep}<small>/{nSteps}</small></>, sub: pendingPast.length ? 'pasul trecut nedecontat' : restart ? 'serie nouă' : `${wins} ${wins === 1 ? 'câștigat' : 'câștigați'}` },
-          { k: paper ? 'Miză pe hârtie' : 'Pui azi', v: main ? leiRo(mine * stakeFrac) : '—', sub: `din banca de ${leiRo(mine)}` },
-          { k: 'Dacă intră', v: main ? leiRo(mine * (1 + stakeFrac * (main.total_odds - 1))) : '—', tone: main ? 'win' : '', sub: stakeFrac < 1 && !base ? `miza de start ${leiRo(myStartRaw)}` : `start ${leiRo(personalInitial)}` },
-        ]} />
-        <StepBars current={shownStep} n={nSteps} money={mine > 0 ? money : undefined} p={stepChance} />
-        {pendingPast.length > 0 && <p className="mt-1 text-center text-[11px] text-warn">Biletul din {pendingPast[pendingPast.length - 1].date} încă nu e decontat. Nu e un pas câștigat.</p>}
-        {track === 'goal130' && stepChance > 0 && (
-          <p className="mt-1 text-center text-[11px] text-muted-foreground">
-            Șansă pe treaptă: <b className="text-foreground">{pct(stepChance, 1)}</b>
-            {cashAt > 0 && <> · șansă să ajungi la încasarea de la pasul {cashAt}: <b className="text-foreground">{pct(Math.pow(stepChance, Math.max(1, cashAt - step + 1)), 1)}</b></>}
-          </p>
-        )}
-        {track === 'boost' && <p className="mt-1 text-center text-[11px] text-muted-foreground">Proiecția folosește {boostRealizedAvg != null ? `media cotelor efective ${fo(boostRealizedAvg)} din ${boostSettledOdds.length} bilete câștigate/pierdute` : main ? `cota efectivă a biletului de azi (${fo(main.total_odds)})` : `ținta 2.00 până există bilete decontate`}.</p>}
-      </section>
-      <section className="space-y-2.5" aria-label="Biletul de azi">
-        {todayTicket}
-      </section>
-      <ActionCard a={personalAction(d.action, base, step, completedMySteps, mine, robotStep)} scale={bank > 0 ? mine / bank : myStart / ref} stepShift={base ? base.step - 1 : 0} onCashOut={saveAndRestartMyRun} onUndoCashOut={undoMyRestart} />
-      <div className="nv-list">
-      <More title="Seriile Robotului" hint="Recordul și fiecare serie, zi cu zi"><SeriesTimeline d={d} track={track} /></More>
-      <More title="Banca mea" hint="Miza de start, retrageri, seria ta. E o simulare, nu soldul contului.">
-        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Stat label="Sold curent în joc" value={leiRo(mine)} sub={`start ${leiRo(personalInitial)}`} />
-          <Stat label="Treapta curentă" value={`${shownStep}/${nSteps}`} sub={pendingPast.length ? 'pasul trecut încă nu e decontat' : restart ? 'seria pornește de la pasul 1' : `${wins} ${wins === 1 ? 'pas câștigat' : 'pași câștigați'}`} />
-          <Stat label="Retras din serie" value={leiRo(withdrawn)} sub="retrageri salvate pe dispozitiv" />
-          <Stat label="Rezultat net · seria curentă" value={`${personalNet > 0 ? '+' : ''}${leiRo(personalNet)}`} tone={personalNet >= 0 ? 'win' : 'loss'} sub="în joc + retras − start" />
-        </div>
-        <StartField value={myStartRaw} onChange={setMyStart} />
-        <p className="mt-1 text-center text-[11px] text-muted-foreground">{paper ? 'Pistă experimentală: suma este pentru simularea ta personală și nu schimbă miza regulii Robotului. ' : ''}{stakeFrac < 1
-          ? `Miza ta de start e ${leiRo(myStartRaw)}, deci banca de start e ${leiRo(myStart)}. Acum banca ta e ${leiRo(mine)}; azi pui jumătate, ${leiRo(mine * stakeFrac)}. Cealaltă jumătate rămâne, deci o pierdere nu șterge seria.`
-          : `Miza ta de start pentru această pistă este ${leiRo(myStart)}; la treapta ${step} ai ${leiRo(mine)}${step > 1 ? ` (start ${leiRo(myStart)} × ${(bank / ref).toFixed(2)}${withdrawn > 0 ? ', minus ce ai retras' : ''})` : ''}. După o pierdere reiei cu miza de start.`} Piramida are {nSteps} trepte{nSteps > 10 ? ' (glisează treptele de sus ca să le vezi pe toate)' : ''}.</p>
-        {!restart && run?.id != null && step > 1 && mine > 0 && <WithdrawField max={mine} onWithdraw={(v) => setMyWd([...myWd.filter((w) => w.run === run.id), { run: run.id!, bank, amount: v, date: d.date }])} />}
-        {withdrawn > 0 && <p className="mt-1 text-center text-[11px] text-win">Ai retras {leiRo(withdrawn)} din seria asta{mine > 0 ? `; pe treapta ${step} rămân în joc ${leiRo(mine)}` : ' — ai retras tot, seria ta s-a încheiat'}. <button type="button" className="font-semibold text-primary" onClick={() => setMyWd(myWd.filter((w) => w.run !== run?.id))}>Șterge retragerile</button></p>}
-        {!restart && run?.id != null && (base
-          ? <><p className="mt-1 text-center text-[11px] text-muted-foreground">{base.amount ? `Seria ta: setată pe ${base.date} cu ${leiRo(base.amount)} în joc; de atunci crește cu seria Robotului.` : `Seria ta a pornit pe ${base.date} (treapta ${base.step} a Robotului).`} <button type="button" className="font-semibold text-primary" onClick={() => setMyBase(null)}>Anulează</button></p>
-            {completedMySteps > 0 && <div className="mt-2 text-center"><button type="button" className="btn h-9 px-3 text-xs" onClick={saveAndRestartMyRun}>Salvează {completedMySteps} pași în istoricul meu și reîncepe de la pasul 1</button></div>}</>
-          : <>
-            {completedMySteps > 0 && <div className="mt-2 text-center"><button type="button" className="btn h-9 px-3 text-xs" onClick={saveAndRestartMyRun}>Salvează {completedMySteps} pași în istoricul meu și reîncepe de la pasul 1</button></div>}
-            {!paper && <MyStepField maxStep={nSteps} def={myStart} onSet={(u, amount) => setMyBase({ run: run.id!, step: robotStep - u + 1, bank, date: d.date, amount })} />}
-          </>)}
-        {myHistory.length > 0 && <div className="mt-2 border-t pt-2" aria-label="Seriile mele">
-          <div className="text-center text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Seriile mele · separate de Robot</div>
-          <ul className="mt-1 space-y-1">{myHistory.map((cycle) => <li key={cycle.id} className="flex flex-wrap items-center justify-center gap-x-2 text-center text-[11px] text-muted-foreground">
-            <span>{cycle.date} · {cycle.steps} pași · încasat {leiRo(cycle.amount)} · profit {leiRo(cycle.amount - cycle.start)}</span>
-            {cycle.id === cycleId && <button type="button" className="font-semibold text-primary" onClick={undoMyRestart}>Anulează ultima repornire</button>}
-          </li>)}</ul>
-        </div>}
-        {!paper && run?.id != null && <LogCashOut onSave={(steps, amount, start) => {
-          const id = `cash-${d.date}-${steps}-${amount}`;
-          if (!myHistory.some((c) => c.id === id)) setMyHistory([{ id, run: run.id!, date: d.date, steps, amount, start }, ...myHistory].slice(0, 50));
-          setMyBase({ run: run.id!, step: robotStep, bank, date: d.date, amount: myStart });
-        }} />}
-      </More>
-      <More title="Cum funcționează" hint="Regula piramidei și probele pe istoric"><div className="space-y-3">
-      {track === 'mici' ? <MiciBacktest bt={d.backtest as unknown as MiciBt} /> : track === 'r100' ? <P100Backtest bt={d.backtest as unknown as P100Bt} /> : track === 'r5' || track === 'r10' ? <RiskBacktest bt={d.backtest as unknown as RiskBt} /> : <BacktestCard bt={d.backtest} title={track} />}
-      <GridCard grid={(d as unknown as { grid?: PyramidGrid }).grid} />
-      </div></More>
-      </div>
-    </div>
   );
 }
 

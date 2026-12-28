@@ -7,6 +7,7 @@ import { useStore, actions, getState } from '@/lib/store';
 import { weekSpent } from '@/lib/stake';
 import { lei, odds as fo, pct, roTime, todayRo } from '@/lib/format';
 import { Card, Badge, Notice, SectionTitle } from '@/components/kit';
+import { Equation, Ladder, Withdraw } from '@/components/PyrMine';
 import { cn } from '@/lib/utils';
 import { combo, loadManualPool, loadManualResults, pyrState, ticketLegs, type MPItem, type ManualPyr, type MPStep } from '@/lib/manualPyr';
 import type { Ticket } from '@/lib/types';
@@ -16,12 +17,12 @@ const num = (s: string) => Number(String(s).replace(',', '.'));
 const sgn = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`;
 
 function NewForm({ onDone }: { onDone: (id: string) => void }) {
-  const [start, setStart] = useState('2');
+  const [start, setStart] = useState('10');
   const [steps, setSteps] = useState(5);
   const [target, setTarget] = useState('2');
   const [name, setName] = useState('');
   const create = () => {
-    const s = clamp(num(start) || 2, 0.01, 100000), t = clamp(num(target) || 2, 1.01, 5);
+    const s = clamp(num(start) || 10, 0.01, 100000), t = clamp(num(target) || 2, 1.01, 5);
     const id = `mp-${Date.now().toString(36)}`;
     actions.saveManualPyr({ id, name: name.trim() || `Piramida mea ${t.toFixed(2)}×${steps}`, created: todayRo(), start: s, steps, target: t, history: [], cycles: [] });
     toast.success('Piramidă creată. Alege selecțiile pentru treapta 1.');
@@ -45,39 +46,6 @@ function NewForm({ onDone }: { onDone: (id: string) => void }) {
       <p className="text-xs text-muted-foreground">Dacă iese tot: {lei(num(start) || 0)} → <b className="text-foreground">{lei(final)}</b>. După fiecare câștig poți retrage orice sumă și continui cu soldul rămas.</p>
       <button type="button" className="btn btn-primary w-full" onClick={create}>Creează piramida</button>
     </Card>
-  );
-}
-
-function Steps({ mp, st, phase }: { mp: ManualPyr; st: ReturnType<typeof pyrState>['st']; phase: string }) {
-  // bara pe trepte + graficul băncii (ținta vs. realizat)
-  const bars = Array.from({ length: mp.steps }, (_, i) => {
-    const x = st[i];
-    const plan = mp.start * Math.pow(mp.target, i + 1);
-    const real = x && x.status === 'won' ? x.s.stake * x.odds : null;
-    return { i, x, plan, real };
-  });
-  // scară logaritmică cu înălțime minimă: la cota 3, T5 e de 243 de ori T1 — liniar, primele trepte nu s-ar vedea
-  const vals = bars.flatMap((b) => [b.plan, b.real ?? b.plan]).filter((v) => v > 0);
-  const lo = Math.min(...vals, mp.start), hi = Math.max(...vals);
-  const h = (v: number) => (hi <= lo ? 60 : 22 + 78 * (Math.log(Math.max(v, lo)) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)));
-  return (
-    <div>
-      <div className="mb-2 flex gap-1" aria-label="Progres pe trepte">{bars.map((b) => (
-        <div key={b.i} className={cn('h-2 flex-1 rounded-full', !b.x ? 'bg-muted' : b.x.status === 'won' ? 'bg-[hsl(var(--win))]' : b.x.status === 'lost' ? 'bg-[hsl(var(--loss))]' : 'bg-[hsl(var(--warn))]')} />))}
-      </div>
-      <div className="flex h-28 gap-1.5" role="img" aria-label="Banca pe fiecare treaptă">{bars.map((b) => (
-        <div key={b.i} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-          <span className="num truncate text-[10px] font-bold">{lei(b.real ?? b.plan)}</span>
-          <div className="relative w-full flex-1">
-            <div className="absolute bottom-0 w-full rounded-t-md bg-[hsl(var(--muted-foreground)/0.22)]" style={{ height: `${h(b.plan)}%` }} />
-            {b.real != null && <div className="absolute bottom-0 w-full rounded-t-md bg-[hsl(var(--win))]" style={{ height: `${h(b.real)}%` }} />}
-            {b.x?.status === 'pending' && <div className="absolute bottom-0 w-full rounded-t-md pyr-on" style={{ height: '18%' }} />}
-          </div>
-          <span className="num text-[10px] text-muted-foreground">T{b.i + 1}</span>
-        </div>))}
-      </div>
-      <p className="mt-1 text-[11px] text-muted-foreground">Gri = planul la cota {fo(mp.target)}; verde = banca reală (scară logaritmică). {phase === 'done' ? 'Gata: toate treptele au ieșit.' : ''}</p>
-    </div>
   );
 }
 
@@ -229,7 +197,7 @@ export default function ManualPyramid() {
     const fresh = s.n === 1 ? s.stake : 0; // doar miza de start e bani noi; treptele următoare = câștig rulat
     if (budget && fresh > budget - spent && !window.confirm(`Bugetul săptămânii: mai ai ${lei(Math.max(0, budget - spent))} din ${lei(budget)}. O joci totuși?`)) return;
     const id = `${mp.id}-t${s.n}-${mp.cycles.length}`;
-    const odds = s.legs.reduce((a, l) => a * l.odds, 1);
+    const odds = s.myOdds ?? s.legs.reduce((a, l) => a * l.odds, 1);
     actions.saveTicket({ id, kind: 'pyramid', variant: 'manual_pyr', variant_label: `Piramida mea · T${s.n}`, created_by: 'user', date: s.date, created_at: new Date().toISOString(),
       total_odds: odds, target_odds: mp.target, status: 'pending', followed: true, played_at: new Date().toISOString(), stake: s.stake, stake_lei: fresh,
       ...(s.n > 1 ? { pyr_action: 'Reinvestește', pyr_step: s.n } : { pyr_step: 1 }),
@@ -238,20 +206,32 @@ export default function ManualPyramid() {
     actions.saveManualPyr({ ...mp, history: mp.history.map((h) => (h.n === s.n ? { ...h, played: true, ticketId: id } : h)) });
     toast.success(fresh ? `Îl joc: ${lei(fresh)} din buget` : 'Îl joc: treaptă reinvestită (nu consumă bugetul)');
   };
-  const withdrawFromStep = (s: MPStep, payout: number, requested?: number) => {
-    if (!mp || payout <= 0) return;
-    const raw = requested ?? num(window.prompt(`Cât retragi din plata de ${lei(payout)}?`, '0') ?? '0');
-    if (!Number.isFinite(raw) || raw < 0 || raw > payout) { toast.error(`Retragerea trebuie să fie între 0 și ${lei(payout)}`); return; }
-    const withdrawn = Math.round(raw * 100) / 100;
-    const nextStake = Math.round((payout - withdrawn) * 100) / 100;
-    const later = mp.history.find((h) => h.n === s.n + 1);
-    if (later?.played) { toast.error('Pasul următor este deja marcat jucat; nu mai schimb retragerea acestui pas.'); return; }
-    actions.saveManualPyr({ ...mp, history: mp.history.map((h) => h.n === s.n
-      ? { ...h, withdrawn, nextStake }
-      : h.n === s.n + 1 ? { ...h, stake: nextStake } : h) });
-    toast.success(`Retras ${lei(withdrawn)} · continui cu ${lei(nextStake)}`);
+  // retragerea se scade din ultimul pas câștigat; pasul următor pornește cu ce rămâne
+  const wonSt = state?.st.filter((x) => x.status === 'won') ?? [];
+  const lastWon = wonSt[wonSt.length - 1] ?? null;
+  const open = state?.phase === 'pending' ? state.st[state.st.length - 1] : null;
+  const inPlay = !state ? 0 : open ? open.s.stake : state.phase === 'lost' ? 0 : state.stake;
+  const setWithdrawn = (total: number) => {
+    if (!mp || !lastWon) return;
+    const payout = Math.round(lastWon.s.stake * lastWon.odds * 100) / 100, w = Math.round(total * 100) / 100, next = Math.round((payout - w) * 100) / 100;
+    actions.saveManualPyr({ ...mp, history: mp.history.map((h) => (h.n === lastWon.s.n ? { ...h, withdrawn: w, nextStake: next } : h.n === lastWon.s.n + 1 ? { ...h, stake: next } : h)) });
   };
-  const keepStartStake = (s: MPStep, payout: number) => withdrawFromStep(s, payout, Math.max(0, payout - mp!.start));
+  const takenLast = Number(lastWon?.s.withdrawn ?? 0);
+  const withdraw = (v: number, all?: boolean) => {
+    if (!mp || !state) return;
+    if (!all) { setWithdrawn(takenLast + v); return; }
+    actions.saveManualPyr({ ...mp, history: [], cycles: [{ date: todayRo(), steps: wonSt.length, result: 'done', payout: inPlay, start: mp.start, withdrawn: Math.round((state.totalWithdrawn + inPlay) * 100) / 100, history: mp.history }, ...mp.cycles] });
+    toast.success(`Ai retras tot. Seria nouă pornește cu ${lei(mp.start)}.`);
+  };
+  const undoAll = mp && !mp.history.length && mp.cycles[0]?.history?.length ? mp.cycles[0].history : null;
+  const setStart = (v: number) => { if (mp) actions.saveManualPyr({ ...mp, start: v, history: mp.history.map((h) => (h.n === 1 ? { ...h, stake: v } : h)) }); };
+  const setMyOdds = (v: number) => {
+    if (!mp) return;
+    if (!open) { if (v <= 100) actions.saveManualPyr({ ...mp, target: v }); return; }
+    actions.saveManualPyr({ ...mp, history: mp.history.map((h) => (h.n === open.s.n ? { ...h, myOdds: v } : h)) });
+    const t = open.s.ticketId ? getState().myTickets.find((q) => String(q.id) === open.s.ticketId) : null;
+    if (t) actions.saveTicket({ ...t, total_odds: v } as Ticket);
+  };
   const restart = (result: 'lost' | 'done' | 'reset') => {
     if (!mp || !state) return;
     if (result === 'reset' && !window.confirm('Repornești piramida de la treapta 1? Treptele de acum trec în istoric.')) return;
@@ -275,8 +255,18 @@ export default function ManualPyramid() {
                 <button type="button" className="slip-ico" aria-label="Șterge piramida" onClick={del}><Trash2 className="h-4 w-4" /></button>
               </div>
             </div>
-            <p className="mb-3 text-xs text-muted-foreground">Start {lei(mp.start)} · {mp.steps} trepte la cota ~{fo(mp.target)} · treapta {Math.min(state.phase === 'pending' ? mp.history.length : state.next, mp.steps)}/{mp.steps}{state.phase === 'pending' ? ' (în joc)' : ''} · miza acum <b className="text-foreground">{lei(state.stake)}</b></p>
-            <Steps mp={mp} st={state.st} phase={state.phase} />
+            <div className="nv-pyr mt-3">
+              {(state.phase === 'build' || open) && <div>
+                <p className="nv-pm-status">{open ? `Pasul ${open.s.n} din ${mp.steps} e în joc` : `Pasul ${state.next} din ${mp.steps}: alege mai jos selecțiile`}</p>
+                <Equation stake={open ? open.s.stake : state.stake} odd={Math.round((open ? open.odds : mp.target) * 100) / 100} note={open ? 'schimb-o' : 'cota țintă'}
+                  onStake={wonSt.length === 0 && !open?.s.played ? setStart : undefined} onOdd={setMyOdds} />
+              </div>}
+              {state.phase !== 'lost' && <Ladder step={wonSt.length + 1} maxSteps={mp.steps} stake={open ? open.s.stake : state.stake} odd={open ? open.odds : mp.target}
+                chance={Math.min(0.97, open ? open.s.legs.reduce((a, l) => a * l.p, 1) : 0.95 / mp.target)} />}
+              {state.phase !== 'lost' && <Withdraw amount={inPlay} out={state.totalWithdrawn} can={!!lastWon && inPlay > 0 && !open?.s.played} onOut={withdraw}
+                note={open?.s.played ? 'Pasul de acum e deja jucat. Poți retrage după ce se termină.' : undoAll ? `Ai retras tot, ${lei(mp.cycles[0].withdrawn ?? 0)}.` : open && lastWon ? 'Retrage doar dacă nu ai pus încă biletul deschis.' : undefined}
+                onUndo={undoAll ? () => actions.saveManualPyr({ ...mp, history: undoAll, cycles: mp.cycles.slice(1) }) : takenLast > 0 && !open?.s.played ? () => setWithdrawn(0) : undefined} />}
+            </div>
           </Card>
           {state.phase === 'lost' && <Card className="p-3 text-sm">Treapta {state.st.length} a pierdut. <button type="button" className="btn btn-primary mt-2 w-full" onClick={() => restart('lost')}>Reia cu {lei(mp.start)} de la treapta 1</button></Card>}
           {state.phase === 'done' && <Card className="p-3 text-sm">Toate cele {mp.steps} trepte au ieșit: <b className="text-win">{lei(state.payout)}</b>. Încasează pe Superbet. <button type="button" className="btn btn-primary mt-2 w-full" onClick={() => restart('done')}>Încasat · pornesc din nou</button></Card>}
@@ -296,18 +286,7 @@ export default function ManualPyramid() {
                   <Badge tone={x.rs[k] === 'w' ? 'win' : x.rs[k] === 'l' ? 'loss' : x.rs[k] === 'v' ? 'muted' : 'pending'}>{x.rs[k] === 'w' ? 'câștigat' : x.rs[k] === 'l' ? 'pierdut' : x.rs[k] === 'v' ? 'anulat' : 'în așteptare'}</Badge>
                 </li>))}
               </ul>
-              {x.status === 'won' && (() => {
-                const payout = Math.round(x.s.stake * x.odds * 100) / 100;
-                const withdrawn = Math.min(payout, Math.max(0, Number(x.s.withdrawn ?? 0)));
-                const next = Math.round((x.s.nextStake ?? (payout - withdrawn)) * 100) / 100;
-                return <div className="mt-2 rounded-xl border border-[hsl(var(--win)/0.35)] bg-[hsl(var(--win)/0.06)] p-2 text-xs">
-                  <div className="flex flex-wrap justify-between gap-1"><span>Plată: <b>{lei(payout)}</b></span><span>Retras: <b className="text-win">{lei(withdrawn)}</b></span><span>Continuă cu: <b>{lei(next)}</b></span></div>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    <button type="button" className="btn btn-outline h-8 min-h-0 text-[11px]" onClick={() => withdrawFromStep(x.s, payout)}>Retrage sumă</button>
-                    <button type="button" className="btn btn-outline h-8 min-h-0 text-[11px]" onClick={() => keepStartStake(x.s, payout)}>Retrage profitul · păstrează {lei(mp.start)}</button>
-                  </div>
-                </div>;
-              })()}
+              {x.status === 'won' && <p className="mt-2 text-xs">Ai câștigat <b className="text-win">{lei(Math.round(x.s.stake * x.odds * 100) / 100)}</b>{Number(x.s.withdrawn) > 0 ? <>, din care ai retras <b>{lei(Number(x.s.withdrawn))}</b></> : null}.</p>}
               {x.status === 'pending' && (
                 <div className="mt-2 flex gap-1.5">
                   <button type="button" className={cn('btn h-9 min-h-0 flex-1 rounded-xl text-xs', x.s.played ? 'border border-[hsl(var(--win))] text-win' : 'btn-primary')} onClick={() => play(x.s)}>{x.s.played ? 'Jucat ✓' : 'Îl joc'}</button>
