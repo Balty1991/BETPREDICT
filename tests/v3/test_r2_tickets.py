@@ -72,3 +72,18 @@ def test_compare_uses_the_start_price_and_waits_for_enough_tickets():
     assert R.compare_doc(old, values)["rows"][0]["robot"]["n"] == 0
     half = {**ts[0], "legs": [{**ts[0]["legs"][0], "result": None}, *ts[0]["legs"][1:]]}
     assert R.start_value(half, values) is None
+
+
+def test_weak_tickets_wait_and_unstarted_weak_ones_are_redone(monkeypatch):
+    weak = [cand(i, 1.6, 0.92) for i in range(12)]
+    assert R.choose(weak, R.TIERS[1]) is None
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    DB.init_db(c)
+    for m, ko in ((1, "2026-12-29T18:00:00Z"), (2, "2026-12-29T06:00:00Z")):
+        c.execute("INSERT INTO match (id, kickoff_utc, home_id, away_id, home_name, away_name, status) VALUES (?,?,1,2,'A','B','notstarted')", (m, ko))
+        c.execute("INSERT INTO ticket (id, kind, variant, created_by, status, created_at, day, ev) VALUES (?,?,'r2_50','robot','pending','2026-12-28T15:40:00Z','2026-12-28',-0.26)", (m, R.KIND))
+        c.execute("INSERT INTO ticket_leg (ticket_id, match_id, market, selection, odds) VALUES (?,?,'1x2|0','HOME',1.6)", (m, m))
+    monkeypatch.setattr(R, "pool", lambda conn, now, robot=None: [])
+    R.build(c, date(2026, 12, 29), NOW)
+    assert [r[0] for r in c.execute("SELECT status FROM ticket ORDER BY id")] == ["replaced", "pending"]

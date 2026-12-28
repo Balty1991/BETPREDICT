@@ -7,7 +7,8 @@ bune ~18 selecții și o ia pe cea care valorează cel mai mult la 1 leu:
     au întors selecțiile la cotele ei;
   * victoriile din oferta SuperAvantaj la preț bun, cel mult jumătate din bilet: altfel ar ieși chiar biletul din rubrica SuperAvantaj.
 
-Biletele lui nu ocupă locuri la limita pe meci și nu o respectă: Robotul rămâne exact cum era, ca să-i putem compara (``compare_doc``)."""
+Un meci poate sta și pe un bilet SuperAvantaj, și pe unul de aici: în prima rulare, cu meciurile separate, SuperAvantaj le luase pe toate cele
+bune, iar biletul de ~50 valora doar 0,74. Biletele lui nu ocupă locuri la limita pe meci și nu o respectă: Robotul rămâne exact cum era, ca să-i putem compara (``compare_doc``)."""
 from __future__ import annotations
 
 import json
@@ -31,6 +32,7 @@ QMIN, QMAX = 0.92, 1.00
 Q_CORNERS = 0.95
 TOP_ROBOT, TOP_SA = 10, 8
 DAILY = 2                    # bilete de ~10 pe zi
+MIN_VALUE = {"r2_10": 0.90, "r2_50": 0.85, "r2_100": 0.80}  # sub atât nu se face: proba e despre bilete bune, nu despre resturi
 STAKE_U = 0.02
 TIERS = (Tier("r2_10", 10.0, (8.5, 13.0), (3, 7), (0, 1), 18, 2, True),
          Tier("r2_50", 50.0, (45.0, 70.0), (5, 10), (2, 3), 18, 3, False),
@@ -107,25 +109,30 @@ def choose(cands: Sequence[Dict[str, Any]], tier: Tier) -> Optional[List[Dict[st
     for i in ok[np.argsort(-v, kind="stable")]:
         legs = [x for x, b in zip(top, bits[i]) if b]
         if len({x["mid"] for x in legs}) == len(legs) and max(Counter(x["league"] for x in legs).values()) <= tier.league_cap:
-            return legs
+            return legs if value(legs) >= MIN_VALUE[tier.variant] else None
     return None
 
 
-def _live(conn: sqlite3.Connection, kinds: Sequence[str]) -> Dict[int, Tuple[str, str, Set[int]]]:
-    out: Dict[int, Tuple[str, str, Set[int]]] = {}
-    for tid, kind, v, mid in conn.execute(
-            f"""SELECT t.id, t.kind, t.variant, l.match_id FROM ticket t JOIN ticket_leg l ON l.ticket_id=t.id
-                WHERE t.kind IN ({','.join('?' * len(kinds))}) AND t.status='pending'
-                AND NOT EXISTS (SELECT 1 FROM ticket_leg x WHERE x.ticket_id=t.id AND x.result='lost')""", tuple(kinds)):
-        out.setdefault(tid, (kind, v, set()))[2].add(mid)
+def _live(conn: sqlite3.Connection) -> Dict[int, Tuple[str, Set[int]]]:
+    out: Dict[int, Tuple[str, Set[int]]] = {}
+    for tid, v, mid in conn.execute(
+            """SELECT t.id, t.variant, l.match_id FROM ticket t JOIN ticket_leg l ON l.ticket_id=t.id
+                WHERE t.kind=? AND t.status='pending'
+                AND NOT EXISTS (SELECT 1 FROM ticket_leg x WHERE x.ticket_id=t.id AND x.result='lost')""", (KIND,)):
+        out.setdefault(tid, (v, set()))[1].add(mid)
     return out
 
 
 def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None, robot: Optional[Sequence] = None) -> Dict[str, Any]:
-    """~10: două pe zi. ~50 și ~100: mereu câte unul în joc. Meciurile nu se repetă între biletele lui și nici cu rubrica SuperAvantaj."""
+    """~10: două pe zi. ~50 și ~100: mereu câte unul în joc. Meciurile nu se repetă între biletele lui."""
     now = now or datetime.now(timezone.utc)
-    live = _live(conn, (KIND, SA.KIND))
-    have = {v for k, v, _ in live.values() if k == KIND}
+    start = canon_utc(now.isoformat())
+    with conn:  # biletele sub pragul de valoare, la care n-a început niciun meci, se refac
+        for v, least in MIN_VALUE.items():
+            conn.execute("""UPDATE ticket SET status='replaced' WHERE kind=? AND variant=? AND status='pending' AND ev<? AND NOT EXISTS
+                            (SELECT 1 FROM ticket_leg l JOIN match m ON m.id=l.match_id WHERE l.ticket_id=ticket.id AND m.kickoff_utc<=?)""", (KIND, v, least - 1 - 1e-3, start))
+    live = _live(conn)
+    have = {v for v, _ in live.values()}
     need: List[Tier] = []
     for t in TIERS:
         if t.daily:
@@ -135,7 +142,7 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
             need.append(t)
     if not need:
         return {"tickets": 0, "have": True}
-    used = {m for _, _, ids in live.values() for m in ids}
+    used = {m for _, ids in live.values() for m in ids}
     cands = [x for x in pool(conn, now, robot) if x["mid"] not in used]
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
     made, skipped = [], []
