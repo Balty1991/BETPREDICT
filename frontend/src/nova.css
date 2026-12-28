@@ -359,3 +359,14 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 .nv-pm-mini { width: 50px; height: 34px; border-radius: 10px; text-align: center; border: 1px dashed hsl(var(--primary) / 0.7); background: hsl(var(--primary) / 0.1); }
 .nv-pm-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .nv-pm-line .input { width: 72px; text-align: center; }
+
+/* Concursul între metode: punct + bandă pe aceeași scară, linia = 1 leu */
+.ct-row { padding: 16px; }
+.ct-range { position: relative; height: 18px; margin-top: 14px; }
+.ct-range::before { content: ''; position: absolute; inset: 8px 0; border-radius: 99px; background: hsl(var(--muted-foreground) / 0.18); }
+.ct-range i { position: absolute; }
+.ct-band { top: 5px; bottom: 5px; border-radius: 99px; background: hsl(var(--acc) / 0.42); }
+.ct-one { top: 0; bottom: 0; width: 2px; margin-left: -1px; background: hsl(var(--foreground) / 0.7); }
+.ct-dot { top: 3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 99px; background: hsl(var(--acc)); box-shadow: 0 0 0 2px hsl(var(--nv-surface)); }
+.ct-prog { height: 4px; margin-top: 8px; border-radius: 99px; overflow: hidden; background: hsl(var(--muted-foreground) / 0.18); }
+.ct-prog i { display: block; height: 100%; border-radius: 99px; background: hsl(var(--acc)); }

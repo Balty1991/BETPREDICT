@@ -719,13 +719,17 @@ SHORT_PER_DAY = 4     # biletele de ~10 ale zilei: până la 4 (cerut 23.11), me
 # 26.11 (cerut): componența fixă a biletelor lungi în joc: 2 × 100+, 1 × 500+, 1 × 1.000+, 1 × 10.000+. Când se pierde
 # (sau se termină) unul, la următoarea rulare vine altul pe aceeași țintă. „Variantele în plus” (buton în aplicație) sunt
 # un al doilea set cu aceeași componență, marcat notes.extra, cu meciurile lui (se pot repeta față de setul principal).
-LONG_COMP = {"s100": 2, "s500": 1, "s1000": 1, "s10000": 1}
+# 28.12 (cerut): un singur bilet de 500+ în joc, pe toate seturile Robotului la un loc (înainte 3 principale + 10 de test). Se
+# face cel de ~500, care iese cel mai des dintre ele; cele deja în joc rămân, iar altul nou vine abia după ce s-au terminat toate.
+LONG_COMP = {"s100": 2, "s500": 1}
+BIG = ("s500", "s1000", "s5000", "s10000")
+BIG_MAX = 1
 EXTRA_COMP: Dict[str, int] = {}
 # 13.12 (cerut): subcategoria „Test” — doar cote 100+, ~15 în joc, complet separată de setul principal și de
 # „variante în plus” (notes.test), cu urmărirea ei în stats_doc. Când se termină unul, la următoarea rulare vine
 # altul pe aceeași țintă. Scopul e doar măsurarea: efectul jucării mai multor variante constant, fără să
 # amestece cifrele principale.
-TEST_COMP = {"s100": 5, "s500": 4, "s1000": 3, "s5000": 2, "s10000": 1}
+TEST_COMP = {"s100": 5}  # 28.12: fără 500+ (182 de bilete terminate pe toate seturile, 0 câștigate, așteptat sub 0,1: nu măsoară nimic)
 # 14.12 (decizie Alin + analiza completă): varianta de test „R4-3” — 3 selecții din piețele măsurate cel mai bine în
 # fereastra curată (șansă dublă 1X, pariul fără egal pe gazdă, Sub 3,5/4,5; fără 1X2 gazdă), cote 1,25–1,80, alese
 # după probabilitatea calibrată a modelului (NU după EV), cel mult 6 bilete pe zi, meciuri disjuncte între biletele
@@ -827,6 +831,9 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
     plan_long: List[Tuple[str, str]] = [(v, "") for v, n in LONG_COMP.items() for _ in range(max(0, n - have_main.count(v)))]
     plan_long += [(v, "extra") for v, n in EXTRA_COMP.items() for _ in range(max(0, n - have_extra.count(v)))]
     plan_long += [(v, "test") for v, n in TEST_COMP.items() for _ in range(max(0, n - have_test.count(v)))]
+    room = max(0, BIG_MAX - sum(v in BIG for v in have_main + have_extra + have_test))
+    for item in [x for x in plan_long if x[0] in BIG][room:]:
+        plan_long.remove(item)
     need_long = len(plan_long)
     r43_today = conn.execute("SELECT COUNT(*) FROM ticket WHERE kind=? AND variant=? AND day=? AND status!='replaced'",
                              (KIND, R43_VARIANT, today.isoformat())).fetchone()[0]

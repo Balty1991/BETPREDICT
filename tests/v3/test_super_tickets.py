@@ -14,7 +14,14 @@ def _cand(i, odds=1.6, p=0.62, market="over_under", sel="OVER", line=2.5, league
     return c
 
 
+def _old_comp(monkeypatch):
+    """Componența de dinainte de 28.12 (toate treptele), pentru testele care verifică mecanica pe mai multe ținte."""
+    monkeypatch.setattr(S, "LONG_COMP", {"s100": 2, "s500": 1, "s1000": 1, "s10000": 1})
+    monkeypatch.setattr(S, "BIG_MAX", 9)
+
+
 def test_many_tickets_per_tier_with_limited_reuse_and_stats(monkeypatch):
+    _old_comp(monkeypatch)
     monkeypatch.setattr(S, "EXTRA_COMP", {})
     monkeypatch.setattr(S, "TEST_COMP", {})  # fără variantele în plus (testate separat)
     monkeypatch.setattr(S, "LONG_MAX", S.LONG_ACTIVE)
@@ -47,6 +54,7 @@ def test_many_tickets_per_tier_with_limited_reuse_and_stats(monkeypatch):
 
 
 def test_long_tickets_are_kept_at_five_and_replaced_when_lost(monkeypatch):
+    _old_comp(monkeypatch)
     monkeypatch.setattr(S, "RICH_MATCHES", 10**6)  # zi obișnuită (miercuri, ofertă normală): exact 5
     monkeypatch.setattr(S, "EXTRA_COMP", {})
     monkeypatch.setattr(S, "TEST_COMP", {})
@@ -195,6 +203,11 @@ def test_fixed_composition_and_separate_extra_set(monkeypatch):
     assert [(m["variant"], m["extra"]) for m in rep["made"]] == [("s100", False)]
     st = S.stats_doc(c, now)
     assert st["extra"]["pending"] == len(extra) and st["long"]["n"] == 1
+    # 28.12: un singur bilet de 500+ în joc; unul vechi de 1.000+ ține locul până se termină
+    c.execute("UPDATE ticket SET variant='s1000' WHERE variant='s500'")
+    assert not [m for m in S.build(c, date(2026, 11, 14), now, pool).get("made", []) if m["variant"] in S.BIG]
+    c.execute("UPDATE ticket SET status='lost' WHERE variant='s1000'")
+    assert [m["variant"] for m in S.build(c, date(2026, 11, 14), now, pool)["made"]] == ["s500"]
 
 
 def test_short_ticket_prefers_tier_a_markets(monkeypatch):
@@ -232,6 +245,7 @@ def test_build_one_lookahead_keeps_long_ticket_near_target():
 
 
 def test_long_spans_try_tight_window_first_and_thousand_from_17_legs(monkeypatch):
+    _old_comp(monkeypatch)
     monkeypatch.setattr(S, "TEST_COMP", {})  # subcategoria Test ar consuma bazinul și ar împinge bilete pe fereastra mai largă
     assert S.LONG_SPANS[0] < S.LONG_SPANS[-1] == S.LONG_SPAN and list(S.LONG_SPANS) == sorted(S.LONG_SPANS)
     rng = {v: r for v, _t, _n, r in S.TIERS}
@@ -446,6 +460,7 @@ def test_test_track_separate_comp_and_stats(monkeypatch):
     monkeypatch.setattr(S, "EXTRA_COMP", {})
     monkeypatch.setattr(S, "LONG_COMP", {"s100": 1})
     monkeypatch.setattr(S, "TEST_COMP", {"s500": 2})
+    monkeypatch.setattr(S, "BIG_MAX", 2)
     monkeypatch.setattr(S, "SEL_CAP", {"YES": 4})
     c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
     for i in range(1, 201):

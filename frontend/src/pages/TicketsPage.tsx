@@ -177,9 +177,9 @@ export default function TicketsPage() {
           </Group>
           <Group icon={<Rocket className="h-5 w-5" />} tone="sec-robot" title="Bilete mari" count={busy ? undefined : longs.length}
             agg={track.data?.long} last={tl.filter((x) => x.variant !== 's10' && x.variant !== 's50')}
-            sub={<><b className="text-warn">Doar de distracție</b>: cote de la 100 la 10.000, ies foarte rar. Când se termină unul, Robotul face altul.</>}>
-            <Ladder tickets={longs} slots={[['s100', 2], ['s500', 1], ['s1000', 1], ['s10000', 1]]} label={bigLbl} />
-            <Rows list={longs} busy={busy} title={rowTitle} empty="Niciun bilet mare în joc. Robotul ține 2 × 100+, 1 × 500+, 1 × 1.000+ și 1 × 10.000+; unul terminat se înlocuiește la următoarea rulare." />
+            sub={<><b className="text-warn">Doar de distracție</b>: ies foarte rar. În joc e cel mult unul de 500+; altul vine după ce se termină.</>}>
+            <Ladder tickets={longs.map((t) => (t.variant === 's100' ? t : { ...t, variant: 's500' }))} slots={[['s100', 2], ['s500', 1]]} label={(v) => (v === 's500' ? '500+' : bigLbl(v))} />
+            <Rows list={longs} busy={busy} title={rowTitle} empty="Niciun bilet mare în joc. Robotul ține 2 × 100+ și 1 × 500+; unul terminat se înlocuiește la următoarea rulare." />
           </Group>
           {(extras.length > 0 || showExtra) && <ExtraSet on={showExtra} tickets={extras} superAgg={track.data?.extra} cornerAgg={ctrack.data?.extra} />}
           <StatsLink id="robot" />
@@ -206,9 +206,9 @@ export default function TicketsPage() {
           </Group>
           <Group icon={<Rocket className="h-5 w-5" />} tone="sec-cornere" title="Cornere mari" count={busy ? undefined : cBig.length}
             agg={cBigAgg} last={cl.filter((x) => x.variant !== '10' && x.variant !== '50')}
-            sub={<><b className="text-warn">Doar de distracție</b>: cote de la 100 la 10.000, ies foarte rar. Când se termină unul, Robotul face altul.</>}>
-            <Ladder tickets={cBig} slots={[['100', 2], ['500', 1], ['1000', 1], ['10000', 1]]} label={bigLbl} />
-            <Rows list={cBig} busy={busy} empty="Niciun bilet mare de cornere în joc. Robotul ține 2 × 100+, 1 × 500+, 1 × 1.000+ și 1 × 10.000+." />
+            sub={<><b className="text-warn">Doar de distracție</b>: cote de 100+ și 500+, ies foarte rar. Când se termină unul, Robotul face altul.</>}>
+            <Ladder tickets={cBig} slots={[['100', 1], ['500', 1]]} label={bigLbl} />
+            <Rows list={cBig} busy={busy} empty="Niciun bilet mare de cornere în joc. Robotul ține 1 × 100+ și 1 × 500+." />
           </Group>
           <StatsLink id="cornere" />
         </div>

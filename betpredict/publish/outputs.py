@@ -733,6 +733,12 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
     write_json(out_root / "api" / "tickets" / "won.json", won_doc(hist_json))
     # Pierdute la limită (o selecție sau două): fila „La limită” din Bilete.
     write_json(out_root / "api" / "tickets" / "near.json", near_doc(hist_json))
+    try:
+        from betpredict.publish.contest import contest_doc
+
+        write_json(out_root / "api" / "stats" / "contest.json", contest_doc(hist_json, today))
+    except Exception as exc:  # noqa: BLE001 — concursul nu oprește publicarea biletelor
+        _soft("concurs", exc)
     # Rezultatele selecțiilor (aceleași 90 de zile ca history.json; biletele mele „Plasat” pot fi vechi de o lună+), pentru decontarea biletelor mele în aplicație: în loc de
     # history.json întreg (~10 MB, secunde de așteptare pe telefon), un fișier mic doar cu meci/piață/rezultat.
     write_json(out_root / "api" / "tickets" / "leg_results.json", leg_results_doc(hist_json, today))

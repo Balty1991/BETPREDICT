@@ -51,9 +51,9 @@ export function TestTab({ tickets, done, track, ctrack, busy, focusId }: { ticke
         live={live.filter(sa)} done={done.filter(sa)} titleFn={() => 'SuperAvantaj ~10'}
         empty="Azi nu sunt destule meciuri din oferta SuperAvantaj la un preț bun. Robotul mai încearcă la fiecare rulare." />
       <TestBlock icon={<FlaskConical className="h-5 w-5" />} title="Test 100+ Robot" tone="sec-test" busy={busy} focusId={focusId}
-        sub="Testăm dacă biletele foarte mari (cote de la 100 la 10.000) ies măcar din când în când. Ține câte ~15 în joc."
+        sub="Testăm dacă biletele de peste 100 ies măcar din când în când. Ține câte 5 în joc, fără altele noi de 500+."
         live={live.filter(long)} done={done.filter(long)} agg={track?.test}
-        ladder={{ slots: [['s100', 5], ['s500', 4], ['s1000', 3], ['s5000', 2], ['s10000', 1]] }} titleFn={(t) => `Cotă ${tierLabel(t)}`} />
+        ladder={{ slots: [['s100', 5]] }} titleFn={(t) => `Cotă ${tierLabel(t)}`} />
       <TestBlock icon={<Flag className="h-5 w-5" />} title="Test Cornere" tone="sec-test" busy={busy} focusId={focusId}
         sub="Același test ca la Robot, dar cu bilete mari de cornere (100+). Ține câte ~15 în joc."
         live={live.filter(corn)} done={done.filter(corn)} agg={ctrack?.test}
