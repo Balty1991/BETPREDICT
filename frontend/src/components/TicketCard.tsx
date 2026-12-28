@@ -13,7 +13,7 @@ import { actions, getState, useStore } from '@/lib/store';
 import { HELP } from '@/lib/ui';
 import { toast } from 'sonner';
 import { isSafeTicket, settledOdds } from '@/lib/robot';
-import { stakePct, suggestedLei, budgetLei, weekSpent, daySpent, dailyCapLei } from '@/lib/stake';
+import { PLAY_KINDS, stakePct, suggestedLei, budgetLei, weekSpent, daySpent, dailyCapLei } from '@/lib/stake';
 import { SECTIONS, paid, sectionTitle } from '@/lib/sections';
 import { isWeek } from '@/lib/board';
 import { useNow } from '@/lib/clock';
@@ -182,7 +182,6 @@ export function useTicketPlay(t: Ticket) {
 /** Bilet pierdut: status „lost” sau (acumulator, nu sistem) cel puțin o selecție pierdută. Ascuns peste tot în afară de Statistici. */
 export { isLostTicket } from '@/lib/board';
 
-const PLAY_KINDS = new Set(['acca_super', 'acca_corners', 'acca_week', 'acca_sa', 'acca_r2', 'claude', 'muse']);
 /** Înainte să-l joci: se mai poate pune întreg și cât plătește acum. Nu sfătuiește după cote scăzute: scăderea mică nu strică biletul. */
 function PlayVerdict({ t, now, placed, className }: { t: Ticket; now: number; placed: boolean; className?: string }) {
   if (placed || t.followed || t.created_by === 'user' || (t.status && t.status !== 'pending') || !PLAY_KINDS.has(t.kind)) return null;

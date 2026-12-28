@@ -132,7 +132,7 @@ export default function TicketsPage() {
       <PageTop title={tab === 'test' ? 'Test' : tab === 'extra' ? 'Variante în plus' : 'Bilete'} back={tab === 'test' || tab === 'extra' ? { to: '/statistici', label: 'Statistici' } : undefined} sub={<><b className="num text-foreground">{total}</b> în joc · <BudgetLine /></>}
         help={<>
           <p><b>Rubrici</b>: toate biletele în joc, după cine le face.</p>
-          <p><b>Top azi</b>: dacă vrei să joci puține bilete, primele trei de aici.</p>
+          <p><b>Ce joc azi</b>: câteva bilete alese pentru bugetul tău, cu miza fiecăruia, și primele trei după șansă.</p>
           <p><b>Terminate</b>: tot ce s-a încheiat, câștigat sau pierdut, cu filtre și căutare după echipă.</p>
           <p><b>La limită</b>: biletele pierdute din cauza unui singur meci (din minimum 4) sau a două (din minimum 6), cu meciul care le-a stricat.</p>
           <p>Pe bilet scrie dacă se mai poate pune întreg și cât plătește acum. Un meci stă pe cel mult 3 bilete ale aplicației, plus unul SuperAvantaj și unul Robot 2 (Muse nu intră la socoteală), ca să nu cadă toate odată.</p>
@@ -140,7 +140,7 @@ export default function TicketsPage() {
         </>} />
       {tab !== 'test' && tab !== 'extra' && <div className="nv-sticky">
         <Switcher<Mode> label="Ce bilete vezi" value={mode} onChange={(m) => setTab(m === 'azi' ? 'top' : m === 'gata' ? 'istoric' : m === 'limita' ? 'limita' : 'robot')}
-          options={[{ value: 'rubrici', label: 'Rubrici' }, { value: 'azi', label: 'Top azi' }, { value: 'gata', label: 'Terminate' }, { value: 'limita', label: 'La limită' }]} />
+          options={[{ value: 'rubrici', label: 'Rubrici' }, { value: 'azi', label: 'Ce joc azi' }, { value: 'gata', label: 'Terminate' }, { value: 'limita', label: 'La limită' }]} />
       </div>}
       {pick.includes(tab as SectionId) && (
         <PickRow ids={pick} value={tab} onPick={(id) => setTab(id as Tab)} n={(id) => (busy ? undefined : live[id as keyof typeof live])} />

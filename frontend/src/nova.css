@@ -156,6 +156,8 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 .nv-ticket-m { display: block; margin-top: 2px; font-size: 13px; line-height: 1.35; color: hsl(var(--muted-foreground)); }
 .nv-ticket-o { flex: none; font-size: 18px; font-weight: 650; }
 .nv-ticket.is-won .nv-ticket-o { color: hsl(var(--win)); }
+.nv-lei { width: 38px !important; height: 42px !important; font-size: 17px !important; line-height: 1; align-content: center; gap: 2px; }
+.nv-lei small { font-size: 11px; font-weight: 600; }
 .nv-rank { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 10px; font-size: 14px; font-weight: 650; background: hsl(var(--primary) / 0.14); color: hsl(var(--primary)); }
 .nv-tag { padding: 1px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600; background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); }
 
@@ -260,6 +262,7 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 .nv-ticket { position: relative; padding: 0 0 0 16px; border-radius: 20px; overflow: hidden; }
 .nv-ticket > span:first-child { align-items: stretch; min-height: 74px; }
 .nv-ticket > span:first-child > * { align-self: center; }
+.nv-ticket > span:first-child > span:not(.nv-stub):not(.nv-rank) { padding-block: 9px; }
 .nv-ticket > span:first-child > .nv-stub { position: relative; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; width: 92px; background: linear-gradient(160deg, hsl(var(--acc) / 0.26), hsl(var(--acc) / 0.10)); border-left: 2px dashed hsl(var(--background)); }
 .nv-stub::before, .nv-stub::after { content: ''; position: absolute; left: -8px; width: 14px; height: 14px; border-radius: 99px; background: hsl(var(--background)); }
 .nv-stub::before { top: -8px; } .nv-stub::after { bottom: -8px; }

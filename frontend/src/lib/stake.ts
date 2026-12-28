@@ -1,6 +1,9 @@
 import type { Ticket } from './types';
 import { roDay } from './format';
 
+/** Biletele aplicației care se joacă pe bani, chiar dacă Robotul le ține „pe hârtie”. */
+export const PLAY_KINDS = new Set(['acca_super', 'acca_corners', 'acca_week', 'acca_sa', 'acca_r2', 'claude', 'muse']);
+
 /** Miza sugerată ca procent din bancă, după cât de des iese un astfel de bilet.
  *  Ideea: biletele care ies rar (cotă 80–200) primesc o miză mică, ca o serie lungă de pierderi să nu golească banca
  *  înainte să vină câștigul. Piramida are regulile ei (nu primește sugestie aici). */
@@ -38,7 +41,8 @@ export function budgetCost(t: Ticket, budget?: number): { lei: number; why: stri
   if (!t.followed) return { lei: 0, why: 'nemarcat' };
   const x = t as Ticket & { pyr_action?: string; pyr_step?: number; stake_lei?: number; paper?: boolean; experimental?: boolean };
   // bilete pe hârtie (piramida 100+, experimentale): nu sunt bani jucați
-  if (t.created_by !== 'user' && (x.paper === true || x.experimental === true)) return { lei: 0, why: 'pe hârtie (nu e bani reali)' };
+  // (SuperAvantaj, Robot 2 și Pe zile sunt „pe hârtie” doar pentru Robot: marcate „plasat”, se numără)
+  if (t.created_by !== 'user' && !(PLAY_KINDS.has(t.kind ?? '') && x.stake_lei != null) && (x.paper === true || x.experimental === true)) return { lei: 0, why: 'pe hârtie (nu e bani reali)' };
   const act = `${x.pyr_action ?? ''}`.toLowerCase();
   if ((t.kind === 'pyramid' || x.pyr_step != null) && (/reinvest|încas|incas/.test(act) || (x.pyr_step ?? 1) > 1))
     return { lei: 0, why: 'treaptă reinvestită (câștig rulat)' };

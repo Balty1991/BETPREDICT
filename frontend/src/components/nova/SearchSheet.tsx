@@ -9,7 +9,7 @@ import { SecMark } from './ui';
 
 type Item = { to: string; name: string; hint: string; words?: string; icon: LucideIcon };
 const PLACES: Item[] = [
-  { to: '/bilete?fila=top', name: 'Top azi', hint: 'Primele 3 bilete ale zilei', words: 'cele mai bune recomandate', icon: Ticket },
+  { to: '/bilete?fila=top', name: 'Ce joc azi', hint: 'Bilete pentru bugetul de azi', words: 'top azi primele cele mai bune recomandate', icon: Ticket },
   { to: '/statistici?rubrica=castigate', name: 'Bilete câștigate', hint: 'Toate, cu selecțiile lor', words: 'castigatoare iesite reusite', icon: Trophy },
   { to: '/bilete?fila=limita', name: 'Pierdute la limită', hint: 'Au lipsit unul sau două meciuri', words: 'aproape ratate pierdute', icon: Archive },
   { to: '/bilete?fila=istoric', name: 'Bilete terminate', hint: 'Câștigate și pierdute, pe zile', words: 'istoric pierdute', icon: Archive },
