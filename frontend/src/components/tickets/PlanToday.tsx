@@ -1,9 +1,10 @@
 import { CheckCheck, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { Loading } from '@/components/kit';
-import { Figures, Head, NavRow, SecMark } from '@/components/nova/ui';
+import { Figures, Head, More, NavRow, SecMark } from '@/components/nova/ui';
 import { TicketRow, ticketTitle } from '@/components/TicketCard';
-import { pct } from '@/lib/format';
+import { getJSON, useAsync } from '@/lib/fetcher';
+import { odds as fo, pct, dayLabel } from '@/lib/format';
 import { usePlan } from '@/lib/plan';
 import { variantLabel } from '@/lib/sections';
 import { actions } from '@/lib/store';
@@ -12,6 +13,41 @@ import { valueTxt } from '@/lib/value';
 
 const title = (t: Ticket) => (t.kind === 'acca_super' ? `Robot ${variantLabel(t)}` : ticketTitle(t).replace(/^Bilet Claude/, 'Claude'));
 const bilete = (n: number) => (n === 1 ? '1 bilet' : `${n} bilete`);
+
+type Row = Pick<Ticket, 'id' | 'kind' | 'variant' | 'target_odds' | 'variant_label'> & { odds: number; lei: number; back: number | null; status: 'won' | 'lost' | 'pending' | 'void' };
+type PlanDoc = { since: string; budget: number; total: { days: number; n: number; won: number; won_exp: number; lei: number; back: number; back_exp: number; pending: number }; days: { day: string; tickets: Row[] }[] };
+const lei = (x: number) => `${x.toLocaleString('ro-RO', { maximumFractionDigits: 2 })} lei`;
+const ST = { won: ['câștigat', 'text-win'], lost: ['pierdut', 'text-loss'], pending: ['în joc', 'text-muted-foreground'], void: ['anulat', 'text-muted-foreground'] } as const;
+
+/** Planul salvat în fiecare dimineață pe server, pentru 50 de lei pe săptămână, și ce s-a ales de el. */
+function PlanTrack() {
+  const { data } = useAsync(() => getJSON<PlanDoc>('api/stats/plan.json').catch(() => null), []);
+  if (!data?.total) return null;
+  const { total: t, days } = data;
+  return (
+    <More title="Cum merge planul" hint={t.n ? `Pus ${lei(t.lei)}, întors ${lei(t.back)}` : t.days ? 'Încă niciun bilet terminat' : `Se măsoară din ${dayLabel(data.since)}`}>
+      <div className="space-y-3">
+        <p className="text-[13px] text-muted-foreground">În fiecare dimineață salvez planul pentru {data.budget} de lei pe săptămână și nu-l mai schimb. Al tău poate fi altul, după buget și ce ai pus deja.</p>
+        {t.n > 0 && <Figures items={[
+          { k: 'Pus', v: lei(t.lei) },
+          { k: 'Întors', v: lei(t.back), tone: t.back >= t.lei ? 'win' : 'loss', sub: `așteptat ${lei(Math.round(t.back_exp))}` },
+          { k: 'Câștigate', v: `${t.won} din ${t.n}`, sub: `așteptat ${t.won_exp.toLocaleString('ro-RO', { maximumFractionDigits: 1 })}` },
+        ]} />}
+        {t.n > 0 && t.n < 60 && <p className="text-[13px] text-muted-foreground">Sunt prea puține bilete ca să tragem o concluzie: un singur câștig schimbă tot.</p>}
+        {days.map((d) => (
+          <div key={d.day}>
+            <h3 className="mb-1 text-[13px] font-semibold">{dayLabel(d.day)}</h3>
+            {d.tickets.length ? <ul className="space-y-1.5 text-[14px]">{d.tickets.map((x) => (
+              <li key={x.id} className="flex items-baseline gap-2">
+                <span className="min-w-0 flex-1">{title({ ...x, total_odds: x.odds, legs: [] } as unknown as Ticket)} <span className="num text-muted-foreground">· cota {fo(x.odds)} · {lei(x.lei)}</span></span>
+                <span className={`num shrink-0 ${ST[x.status][1]}`}>{ST[x.status][0]}{x.status === 'won' && x.back != null ? ` ${lei(x.back)}` : ''}</span>
+              </li>))}</ul> : <p className="text-[13px] text-muted-foreground">Niciun bilet nu trecea pragul.</p>}
+          </div>
+        ))}
+      </div>
+    </More>
+  );
+}
 
 /** „Ce joc azi”: biletele care încap în bugetul de azi, cu miza fiecăruia. */
 export function PlanToday() {
@@ -54,6 +90,7 @@ export function PlanToday() {
       )}
       {count > 0 && <div className="nv-list mt-2"><NavRow to="/bilete?fila=mele" mark={<SecMark id="mele" size="sm" />} name="Puse deja" hint={`${bilete(count)} azi, ${spent.toLocaleString('ro-RO')} lei`} /></div>}
       {(!budget || left < 1) && <div className="nv-list mt-2"><NavRow to="/setari" mark={<span className="nv-ico nv-ico-sm"><Wallet /></span>} name="Bugetul meu" hint="Pe săptămână și pe zi" /></div>}
+      <div className="mt-3"><PlanTrack /></div>
     </section>
   );
 }

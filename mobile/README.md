@@ -23,10 +23,10 @@ Schimbările de interfață **nu** cer APK nou: aplicația încarcă site-ul liv
 ## Notificări (fără server)
 
 - `CheckWorker` (WorkManager) rulează la ~30 de minute, cu internet, și la fiecare deschidere a aplicației.
-- `Checker` citește `api/tickets/history.json` (cu `ETag` → de obicei 304, câțiva octeți), îl compară cu
-  starea salvată și trimite notificări locale pentru: bilete noi, câștigate, pierdute, piramida zilei și
-  (opțional) ponturile zilei (`api/meta.json` + `api/days/<azi>.json`, o dată pe zi).
-- Prima rulare doar memorează biletele existente (fără avalanșă de notificări).
+- `Checker` citește `api/notify.json` (câțiva KB, cu `ETag`): anunțurile sunt scrise de server (`betpredict/publish/notify.py`), cu titlu,
+  text, comutatorul din Setări (`ch`) și până când au rost (`until`). Telefonul arată doar ce n-a mai arătat. Un fel nou de anunț
+  pe un comutator existent nu cere APK nou.
+- Prima rulare doar memorează anunțurile existente.
 - Ore de liniște 23:00–08:00 (implicit active): noutățile din timpul nopții vin dimineața.
 - Setările (Setări → Notificări în aplicație) sunt salvate nativ (`SharedPreferences`) prin pluginul
   `BetPredictNative` (`window.Capacitor.nativePromise('BetPredictNative', …)` din `frontend/src/lib/native.ts`).

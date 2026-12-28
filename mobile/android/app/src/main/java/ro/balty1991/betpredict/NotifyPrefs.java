@@ -27,12 +27,13 @@ final class NotifyPrefs {
     }
 
     static boolean defaultFor(String key) {
-        // Biletele noi, câștigate și pierdute pornesc active; restul le activează utilizatorul.
+        // Toate pornesc active; cine a oprit una rămâne cu ea oprită.
         switch (key) {
             case TICKETS_NEW:
             case TICKETS_WON:
             case TICKETS_LOST:
             case PYRAMID:
+            case DAILY:
             case WEEKLY:
             case QUIET:
                 return true;

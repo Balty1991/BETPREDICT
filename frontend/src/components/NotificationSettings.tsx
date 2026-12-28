@@ -5,12 +5,12 @@ import { Card } from '@/components/kit';
 import { APK_URL, isAndroidBrowser, isNativeApp, latestApk, nativeNotify, type NativeStatus, type NotifyPrefs, type NotifyType } from '@/lib/native';
 
 const TYPES: Array<{ key: NotifyType; title: string; desc: string; icon: typeof Bell }> = [
-  { key: 'tickets_new', title: 'Bilete noi', desc: 'Când Robotul publică bilete acumulator noi (sigur, cota 50/100/500+).', icon: Ticket },
-  { key: 'tickets_won', title: 'Bilete câștigătoare', desc: 'Când un bilet al Robotului intră.', icon: Trophy },
-  { key: 'tickets_lost', title: 'Bilete pierdute', desc: 'Când un bilet al Robotului pierde.', icon: XCircle },
-  { key: 'pyramid', title: 'Piramida zilei', desc: 'Alegerea zilnică de cotă ~2. Rezultatul ei vine la „câștigătoare” / „pierdute”.', icon: Triangle },
-  { key: 'daily', title: 'Ponturile zilei', desc: 'O notificare pe zi cu recomandările Robotului.', icon: Star },
-  { key: 'weekly', title: 'Raportul săptămânii', desc: 'Bilanțul săptămânal: predicții, rată de câștig, ROI.', icon: CalendarRange },
+  { key: 'daily', title: 'Ce joc azi', desc: 'Dimineața: ce bilete se potrivesc în buget și cu ce miză.', icon: Star },
+  { key: 'tickets_won', title: 'Bilete câștigătoare', desc: 'Când un bilet intră sau îi mai lipsește un singur meci.', icon: Trophy },
+  { key: 'tickets_lost', title: 'Bilete pierdute', desc: 'Doar cele din „Ce joc azi”.', icon: XCircle },
+  { key: 'tickets_new', title: 'Bilete noi', desc: 'Când apare peste zi un bilet bun, de la 0,90 la 1 leu.', icon: Ticket },
+  { key: 'pyramid', title: 'Piramida zilei', desc: 'Pasul de azi. Rezultatul vine la „câștigătoare”.', icon: Triangle },
+  { key: 'weekly', title: 'Raportul săptămânii', desc: 'Bilanțul săptămânal al Robotului.', icon: CalendarRange },
 ];
 
 function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
@@ -63,7 +63,7 @@ export function NotificationSettings() {
       <Card className="space-y-3 p-4">
         <h2 className="flex items-center gap-2 font-semibold"><Smartphone className="h-4 w-4 text-primary" />Aplicația Android</h2>
         <p className="text-sm text-muted-foreground">
-          Instalează BetPredict pe telefon ca aplicație: iconiță proprie și <b>notificări</b> la bilete noi, bilete câștigătoare sau pierdute, piramida zilei și ponturile zilei.
+          Instalează BetPredict pe telefon ca aplicație: iconiță proprie și <b>notificări</b>: ce joci azi, bilete câștigate, piramida zilei.
           Fără cont și fără server: aplicația verifică singură, în fundal, biletele publicate de Robot.
         </p>
         <a className="btn btn-primary w-full" href={APK_URL} rel="noopener">
