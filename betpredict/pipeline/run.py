@@ -327,7 +327,7 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
         _t0[0] = now_t
 
     def sa_settle() -> None:
-        """Piramida SuperAvantaj: avansul de 2 goluri din minutul golurilor, înainte de decontarea la scorul final."""
+        """SuperAvantaj: avansul de 2 goluri din minutul golurilor, înainte de decontarea la scorul final (toate biletele)."""
         try:
             from betpredict.ingest.superavantaj import settle as settle_sa
 
@@ -343,7 +343,7 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
     def analyst_tickets() -> None:
         """Biletele Muse și Claude (alese în afara Robotului): la fiecare tip de rulare, ca să apară la prima după publicarea lor."""
         run_builders(("muse_tickets", "betpredict.builder.muse_tickets"), ("claude_tickets", "betpredict.builder.claude_tickets"),
-                     ("week_tickets", "betpredict.builder.week_tickets"))
+                     ("week_tickets", "betpredict.builder.week_tickets"), ("sa_tickets", "betpredict.builder.sa_tickets"))
 
     def run_builders(*steps: tuple) -> None:
         for name, mod in steps:

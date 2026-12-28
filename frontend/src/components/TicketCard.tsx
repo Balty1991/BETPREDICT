@@ -174,7 +174,7 @@ export function useTicketPlay(t: Ticket) {
 /** Bilet pierdut: status „lost” sau (acumulator, nu sistem) cel puțin o selecție pierdută. Ascuns peste tot în afară de Statistici. */
 export { isLostTicket } from '@/lib/board';
 
-const PLAY_KINDS = new Set(['acca_super', 'acca_corners', 'acca_week', 'claude', 'muse']);
+const PLAY_KINDS = new Set(['acca_super', 'acca_corners', 'acca_week', 'acca_sa', 'claude', 'muse']);
 /** Înainte să-l joci: se mai poate pune întreg și cât plătește acum. Nu sfătuiește după cote scăzute: scăderea mică nu strică biletul. */
 function PlayVerdict({ t, now, placed, className }: { t: Ticket; now: number; placed: boolean; className?: string }) {
   if (placed || t.followed || t.created_by === 'user' || (t.status && t.status !== 'pending') || !PLAY_KINDS.has(t.kind)) return null;
@@ -299,7 +299,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
                 {l.steam && <span className="ml-1.5 inline-block rounded-full bg-primary/15 px-1.5 py-px align-middle text-[10px] font-bold uppercase tracking-wider text-primary">steam</span>}
                 {l.market === 'boost' && t.kind !== 'acca_boost' && <span className="ml-1.5 inline-block rounded-full bg-[hsl(var(--glow-3)/0.18)] px-1.5 py-px align-middle text-[10px] font-bold uppercase tracking-wider text-[hsl(var(--glow-3))]">cotă mărită</span>}</div>
               <Link to={`/meci/${l.match_id}?zi=${l.kickoff_utc ? roDay(l.kickoff_utc) : ''}`} className="mt-0.5 block break-words text-[13px] leading-snug text-foreground/85 hover:text-primary">
-                {l.home} – {l.away}{l.score ? <b className="num ml-1">{l.score}</b> : null}
+                {l.home} – {l.away}{l.score ? <b className="num ml-1">{l.score}</b> : null}{l.sa_saved ? <span className="ml-1 text-win">· a condus cu 2 goluri</span> : null}
               </Link>
               <div className="num mt-0.5 text-[11px] font-medium text-muted-foreground">{roKickoff(l.kickoff_utc)}{l.absences ? ` · absenți ${l.absences.home}–${l.absences.away}` : ''}</div>
               {l.reasons?.[0] && t.kind === 'claude' ? <div className="mt-0.5 text-[12px] leading-snug text-muted-foreground">{l.reasons.slice(0, 2).join(' · ')}</div> : null}
@@ -516,7 +516,7 @@ export function HeroTicket({ t, eyebrow, stake, odd }: { t: Ticket; eyebrow?: st
               <div className="min-w-0 flex-1">
                 <div className="break-words text-[15px] font-extrabold leading-tight">{plainPick(l.market, l.line, l.selection, l.label)}</div>
                 <Link to={`/meci/${l.match_id}?zi=${l.kickoff_utc ? roDay(l.kickoff_utc) : ''}`} className="mt-0.5 block break-words text-[13px] leading-snug text-foreground/85 hover:text-primary">
-                  {l.home} – {l.away}{l.score ? <b className="num ml-1">{l.score}</b> : null}
+                  {l.home} – {l.away}{l.score ? <b className="num ml-1">{l.score}</b> : null}{l.sa_saved ? <span className="ml-1 text-win">· a condus cu 2 goluri</span> : null}
                 </Link>
                 {l.league && <div className="truncate text-[11px] text-muted-foreground">{l.league}</div>}
                 {l.unavailable && <div className="text-[11px] font-bold text-loss">Nu se mai poate pune pe Superbet acum</div>}

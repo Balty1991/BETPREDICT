@@ -60,7 +60,7 @@ export default function TicketsPage() {
   const robotIds = new Set([...todayAll, ...robotPast].map((t) => String(t.id)));
   const own = mineSettled.filter((t) => !robotIds.has(String(t.id)));
   const all = [...todayAll, ...robotPast, ...own]
-    .filter((t) => (t.kind === 'acca_corners' || t.kind === 'acca_super' || t.kind === 'acca_week' || mine(t)) && afterReset(t));
+    .filter((t) => (t.kind === 'acca_corners' || t.kind === 'acca_super' || t.kind === 'acca_week' || t.kind === 'acca_sa' || mine(t)) && afterReset(t));
 
   // Robot
   const todayShort = all.filter((t) => isShort(t) && dayOf(t) === today).sort(byLiveThenP);
@@ -79,12 +79,12 @@ export default function TicketsPage() {
   // 7 zile
   const weekT = active.filter((t) => t.kind === 'acca_week').sort(byOdds);
   // Test: în joc din tablou; rezultatele direct din istoric (tabloul zilei nu păstrează biletele Test decontate din zilele trecute)
-  const testTix = active.filter((t) => t.test && t.variant !== 'r43' && (isLong(t) || isCorner(t)));
+  const testTix = active.filter((t) => t.test && t.variant !== 'r43' && (isLong(t) || isCorner(t) || t.kind === 'acca_sa'));
   const testDone = (history.data ?? []).filter((t) => t.test && finished(t) && afterReset(t)).sort(byNewest);
   // Ale mele
   const now = useNow();
   // R4-3 nu mai are rubrică (oprit pe 28.12): un bilet marcat „Îl joc” rămâne vizibil aici
-  const myLeft = active.filter((t) => (t.kind !== 'acca_super' || t.variant === 'r43') && t.kind !== 'acca_week' && !isCorner(t) && mine(t)).sort(byKick);
+  const myLeft = active.filter((t) => (t.kind !== 'acca_super' || t.variant === 'r43') && t.kind !== 'acca_week' && t.kind !== 'acca_sa' && !isCorner(t) && mine(t)).sort(byKick);
   const myActive = myLeft.filter((t) => !noResult(t, now));
   const myLost = myLeft.filter((t) => noResult(t, now));
   const myDone = all.filter((t) => mine(t) && finished(t)).sort(byNewest);

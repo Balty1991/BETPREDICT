@@ -255,8 +255,17 @@ def write_recent_scores(conn: sqlite3.Connection, out_root: Path, today: date, d
         (lo, hi),
     ).fetchall()
     matches = []
+    try:  # SuperAvantaj: cine a condus cu 2 goluri fără să câștige; „?” = încă nu știm, aplicația nu închide selecția pe pierdut
+        from betpredict.ingest.superavantaj import MAX_TRIES
+
+        led = {x[0]: "?" if x[1] is None else [x[1], x[2]] for x in conn.execute(
+            "SELECT match_id, home, away FROM sa_led WHERE home=1 OR away=1 OR (home IS NULL AND tries<?)", (MAX_TRIES,))}
+    except sqlite3.Error:
+        led = {}
     for r in rows:
         item: Dict[str, Any] = {"id": r["id"], "status": "finished", "ft": [r["ft_home"], r["ft_away"]]}
+        if r["id"] in led:
+            item["led"] = led[r["id"]]
         if r["ht_home"] is not None and r["ht_away"] is not None:
             item["ht"] = [r["ht_home"], r["ht_away"]]
         if r["corners_home"] is not None and r["corners_away"] is not None:

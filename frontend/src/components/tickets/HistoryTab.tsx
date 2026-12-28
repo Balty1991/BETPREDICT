@@ -55,7 +55,7 @@ const inRes = (t: Ticket, r: Res) => r === 'all' || (r === 'won' ? isWon(t) : is
 const profit = (t: Ticket) => (isWon(t) ? paid(t) - 1 : isVoid(t) ? 0 : -1);
 
 const rowTitle = (t: Ticket) => {
-  if (isWeek(t)) return sectionTitle(t);
+  if (isWeek(t) || t.kind === 'acca_sa') return sectionTitle(t);
   if (isMuse(t) || isClaude(t)) return `${isClaude(t) ? 'Claude' : 'Muse'} · cotă ${MUSE_TARGET[t.variant ?? ''] ?? tierLabel(t)}`;
   if (t.kind === 'acca_super') return `${t.test ? 'Test · ' : ''}Cotă ${tierLabel(t)}`;
   if (isCorner(t) && t.test) return `Test · Cornere ${tierLabel(t)}`;

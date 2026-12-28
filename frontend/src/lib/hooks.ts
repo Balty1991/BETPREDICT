@@ -75,7 +75,8 @@ export function useSettledTickets(tickets: Ticket[]): { tickets: Ticket[]; loadi
   useEffect(() => {
     const next = !days.data && !known.size && !scores.data?.length ? tickets : (() => {
       const res = resultsFromDays(days.data ?? []);
-      for (const m of scores.data ?? []) if (!res.has(m.id)) res.set(m.id, { status: m.status || 'finished', ft: m.ft ?? null, ht: m.ht ?? null, corners: m.corners ?? null });
+      for (const m of scores.data ?? []) if (m.led && res.has(m.id)) res.get(m.id)!.led = m.led;
+      for (const m of scores.data ?? []) if (!res.has(m.id)) res.set(m.id, { status: m.status || 'finished', ft: m.ft ?? null, ht: m.ht ?? null, corners: m.corners ?? null, led: m.led });
       const fill = (t: Ticket): Ticket => ({ ...t, legs: t.legs.map((l) => (l.result ? l : { ...l, ...known.get(legKey(l)) })) });
       return tickets.map((t) => (t.status === 'pending' || !t.status ? settleTicket(known.size ? fill(t) : t, res) : t));
     })();

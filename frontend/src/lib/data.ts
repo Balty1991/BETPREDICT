@@ -79,8 +79,8 @@ export async function loadTickets(date: string): Promise<TicketsFile | null> {
   return null;
 }
 
-export async function loadScores(): Promise<Array<{ id: number; status: string; ft?: [number, number] | null; ht?: [number, number] | null; corners?: [number, number] | null }>> {
-  const doc = await getJSON<{ matches?: Array<{ id: number; status: string; ft?: [number, number] | null; ht?: [number, number] | null; corners?: [number, number] | null }> }>('api/scores.json');
+export async function loadScores(): Promise<Array<{ id: number; status: string; ft?: [number, number] | null; ht?: [number, number] | null; corners?: [number, number] | null; led?: [number, number] | '?' }>> {
+  const doc = await getJSON<{ matches?: Array<{ id: number; status: string; ft?: [number, number] | null; ht?: [number, number] | null; corners?: [number, number] | null; led?: [number, number] | '?' }> }>('api/scores.json');
   return doc?.matches ?? [];
 }
 

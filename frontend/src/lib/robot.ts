@@ -387,7 +387,7 @@ export function pyramidSelect(pool: Candidate[], date: string, rules = { band: [
 
 /* ───────────────────────────── Decontare ───────────────────────────── */
 
-export interface MatchResult { status: string; ft?: [number, number] | null; ht?: [number, number] | null; corners?: [number, number] | null }
+export interface MatchResult { status: string; ft?: [number, number] | null; ht?: [number, number] | null; corners?: [number, number] | null; led?: [number, number] | '?' }
 
 /** Selecțiile Stil care depind doar de goluri (scor final + pauză), decontate ca pe server (supersocial.won). */
 const SS_GOALS: Record<string, (h: number, a: number, t1: number) => boolean> = {
@@ -548,7 +548,12 @@ export function settleLeg(leg: TicketLeg, res: MatchResult | undefined): { resul
     const flags = builderFlags(leg, res);
     return flags ? fromFlags(flags, score) : { result: null, score };
   }
-  return { result: settleSelection(leg.market, leg.line, leg.selection, res.ft[0], res.ft[1]), score };
+  const result = settleSelection(leg.market, leg.line, leg.selection, res.ft[0], res.ft[1]);
+  // SuperAvantaj Superbet: „1”/„2” câștigă și dacă echipa a condus oricând cu 2 goluri
+  if (result === 'lost' && res.led && leg.market === '1x2' && (leg.selection === 'HOME' || leg.selection === 'AWAY')) {
+    return { result: res.led === '?' ? null : res.led[leg.selection === 'HOME' ? 0 : 1] ? 'won' : 'lost', score };
+  }
+  return { result, score };
 }
 
 /** Bilet: pierdut la prima selecție pierdută; void → cota 1.00; jumătate pierdută → 0,5; câștigat doar când totul e decontat. */

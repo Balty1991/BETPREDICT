@@ -62,7 +62,7 @@ const VAR: Record<string, string> = {
   e10: '~10', e100: '~100', e500: '~500', e1000: '~1.000',
   w1: '3 zile', w2: '7 zile', w3: 'big win', week: '7 zile',
   c10: 'clasic ~10', c100: 'clasic ~100', c500: 'clasic ~500', c1000: 'clasic ~1.000',
-  p120: 'Piramida 1,45', psa: 'SuperAvantaj', p200v: 'Value 2.00', r43: 'R4-3', cote_marite: 'Cotă mărită',
+  p120: 'Piramida 1,45', psa: 'SuperAvantaj', sa10: 'SuperAvantaj ~10', p200v: 'Value 2.00', r43: 'R4-3', cote_marite: 'Cotă mărită',
 };
 /** Eticheta scurtă a tipului de bilet în rubrica lui: „~10”, „clasic ~100”, „SuperAvantaj”. */
 export function variantLabel(t: Pick<Ticket, 'variant' | 'kind' | 'variant_label' | 'target_odds'>): string {

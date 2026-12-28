@@ -12,7 +12,7 @@ from datetime import date
 from typing import Iterable, List, Optional, Sequence
 
 MATCH_CAP = 3
-KINDS = ("acca_super", "acca_corners", "claude", "acca_week")
+KINDS = ("acca_super", "acca_corners", "claude", "acca_week", "acca_sa")
 
 
 class MatchCap:

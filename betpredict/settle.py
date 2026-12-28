@@ -424,6 +424,9 @@ def recheck_settled(conn: sqlite3.Connection, now: Optional[datetime] = None, da
             conn.execute("UPDATE prediction SET result=?, profit_1u=? WHERE id=?", (new, profit_1u(new, r["odds_shown"]), r["id"]))
             out["predictions"] += 1
     touched = set()
+    from betpredict.ingest.superavantaj import led, side
+
+    saved = led(conn)  # SuperAvantaj: selecția e câștigată la Superbet, deși scorul final spune altceva
     try:
         legs_rows = conn.execute(
             f"""SELECT tl.rowid AS rid, tl.ticket_id, tl.market, tl.selection, tl.result, m.*
@@ -438,10 +441,18 @@ def recheck_settled(conn: sqlite3.Connection, now: Optional[datetime] = None, da
             new = leg_result_from_match(r["market"], r["selection"], r, now)
         except (IndexError, KeyError):
             continue  # coloane lipsă (cornere la pauză etc.) într-o schemă veche: rămâne cum era
+        if new == "lost" and (r["id"], side(r["market"], r["selection"])) in saved:
+            continue  # o rezolvă ``superavantaj.apply`` (pașii de piramidă deja jucați rămân cum au fost)
         if new and new != r["result"]:
             conn.execute("UPDATE ticket_leg SET result=? WHERE rowid=?", (new, r["rid"]))
             out["legs"] += 1
             touched.add(r["ticket_id"])
+    return {**out, **reclose(conn, touched)}
+
+
+def reclose(conn: sqlite3.Connection, touched) -> Dict[str, int]:
+    """Închide din nou biletele terminate cărora li s-a schimbat o selecție. Piramida doar se marchează (``result_mismatch``)."""
+    out = {"tickets": 0, "flagged": 0}
     stamp = repo.now_iso()
     for tid in sorted(touched):
         t = conn.execute("SELECT id, kind, stake, status, payout, notes FROM ticket WHERE id=?", (tid,)).fetchone()
