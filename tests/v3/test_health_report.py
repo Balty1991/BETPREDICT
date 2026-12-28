@@ -39,3 +39,10 @@ def test_corrections_only_downward_and_after_min_n():
                   (i, "won" if i <= 150 else "lost"))   # promis 60%, intrat 75% → nimic (nu umflăm)
     corr = H.corrections(c)
     assert "HOME" not in corr and H.CORR_FLOOR <= corr["H1U15"] < 0.9
+
+
+def test_half_results_count_in_calibration():
+    from betpredict.builder.health_report import leg_hit
+
+    assert leg_hit("won", 1.5) == 1.0 and leg_hit("lost", 1.5) == 0.0 and leg_hit("void", 1.5) is None
+    assert abs(leg_hit("half_lost", 1.6) - 0.5 / 1.6) < 1e-9 and abs(leg_hit("half_won", 1.6) - 1.3 / 1.6) < 1e-9

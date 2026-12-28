@@ -185,3 +185,33 @@ def test_half_lost_leg_pays_half_and_no_data_leg_is_voided_after_3_days():
     assert S.void_no_data_legs(c, NOW) == 1
     assert [r[0] for r in c.execute("SELECT result FROM ticket_leg WHERE ticket_id=7 ORDER BY match_id")] == ["void", None]
     assert json.loads(c.execute("SELECT notes FROM ticket WHERE id=7").fetchone()[0])["no_data"] == [1]
+
+
+COMBO = "Peste 0.5 goluri; Peste 7.5 cornere|Peste 0.5 goluri; Peste 7.5 cornere"
+
+
+def test_recheck_covers_combos_and_superbet_markets():
+    """Goluri + cornere și piețele „sb” rămâneau cum ieșeau prima dată, chiar dacă scorul se corecta (goluri doar în prelungiri)."""
+    c = _db()
+    _match(c, 1, "2026-11-14T17:30:00Z", "finished", 0, 0, 0, 0)   # 0-0 la 90', decontat pe golurile din prelungiri
+    _match(c, 2, "2026-11-14T17:30:00Z", "finished", 2, 2, 1, 0, home="A", away="B", hid=3, aid=4)
+    _match(c, 3, "2026-11-14T17:30:00Z", "finished", 1, 0, 0, 0, home="Porto", away="Braga", hid=5, aid=6)
+    _match(c, 4, "2026-11-14T17:30:00Z", "finished", 1, 0, 0, 0, home="Lyon", away="Nantes", hid=7, aid=8)
+    c.execute("UPDATE match SET corners_home=7, corners_away=5")
+    _ticket(c, 1, status="lost", payout=0.0)
+    _leg(c, 1, 1, "bb", COMBO, 1.4, "won")
+    _leg(c, 1, 2, "sb|0", "SB:Total goluri asiatice|Sub 3.75", 1.4, "lost")
+    _leg(c, 1, 3, "bb", COMBO, 1.4, "void")   # fără cornere la 72 h, venite mai târziu
+    _leg(c, 1, 4, "bb", COMBO, 1.4, "void")   # amânat peste 48 h, jucat mai târziu: rămâne anulată
+    c.execute("UPDATE ticket SET notes=? WHERE id=1", (json.dumps({"no_data": [3], "x": 1}),))
+    assert S.recheck_settled(c, NOW)["legs"] == 3
+    assert [r[0] for r in c.execute("SELECT result FROM ticket_leg WHERE ticket_id=1 ORDER BY match_id")] == ["lost", "half_lost", "won", "void"]
+    assert json.loads(c.execute("SELECT notes FROM ticket WHERE id=1").fetchone()[0]) == {"x": 1}
+    assert S.recheck_settled(c, NOW)["legs"] == 0
+
+
+def test_combo_waits_for_missing_corners():
+    c = _db()
+    _match(c, 1, "2026-11-14T17:30:00Z", "finished", 1, 0, 0, 0)
+    m = c.execute("SELECT * FROM match WHERE id=1").fetchone()
+    assert S.leg_result_from_match("bb", COMBO, m, NOW) is None

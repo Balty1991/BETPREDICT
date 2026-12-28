@@ -22,7 +22,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from betpredict.robot.params import load_params, logit, save_params, sigmoid
+from betpredict.robot.params import calibrate, load_params, logit, save_params, sigmoid
 from betpredict.store import repo
 
 STATE_KEY = "selflearn.daily"
@@ -95,22 +95,30 @@ def _bias(pairs: List[Tuple[float, float]], offs: Optional[List[float]] = None, 
     return b
 
 
-def _p0(r) -> Optional[float]:
+def _p0(r, params: Optional[Dict[str, Any]] = None) -> Optional[float]:
+    """Șansa DINAINTE de recalibrare. Până la 28.12.2026 ``p_cal0`` nu ajungea în reasons_json, iar corecția învăța din propriul
+    rezultat („Peste 0.5” coborât la 90,6% când intra 94,2%); rândurile vechi se refac din ``p_pre`` prin calibrarea de acum."""
+    from betpredict.robot.markets import market_key
+
     try:
         ex = json.loads(r["reasons_json"] or "{}")
     except (ValueError, TypeError):
         ex = {}
-    p = ex.get("p_cal0", r["p_calibrated"])
+    p = ex.get("p_cal0")
+    if p is None and ex.get("p_pre") is not None and 0 < float(ex["p_pre"]) < 1:
+        p = calibrate(params or {}, market_key(r["market"], r["line"] or 0.0), float(ex["p_pre"]))
+    if p is None:
+        p = r["p_calibrated"]
     return float(p) if p is not None else None
 
 
-def fit_recal(rows) -> Dict[str, Any]:
+def fit_recal(rows, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     from betpredict.robot.markets import market_key
     from betpredict.segments import group_key
 
     by_m: Dict[str, List] = defaultdict(list)
     for r in rows:
-        p = _p0(r)
+        p = _p0(r, params)
         if p is None or r["result"] not in ("won", "lost"):
             continue
         by_m[market_key(r["market"], r["line"] or 0.0)].append((r, min(0.995, max(0.005, p)), 1.0 if r["result"] == "won" else 0.0))
@@ -204,7 +212,7 @@ def daily_learn(conn: sqlite3.Connection, today: date, force: bool = False) -> D
         (MODEL_VERSION, since)).fetchall()
     changes: List[Dict[str, Any]] = []
     with conn:
-        new = fit_recal(rows)
+        new = fit_recal(rows, params)
         old = params.get("daily_recal") or {}
         for lvl in ("market", "group"):
             o, nw = old.get(lvl) or {}, new[lvl]

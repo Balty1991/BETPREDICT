@@ -90,3 +90,15 @@ def test_learned_section_in_weekly(tmp_path):
     assert len(ln["metrics_trend"]) == 6 and ln["metrics_trend"][-1]["n"] == 400
     rep = contract_report(d)
     assert rep is None or rep["learned"]["summary"]
+
+
+def test_recal_never_learns_from_its_own_output(tmp_path):
+    """Fără ``p_cal0`` în reasons_json, șansa dinainte se reface din ``p_pre``; cea deja corectată nu se folosește."""
+    r = {"market": "over_under", "line": 0.5, "p_calibrated": 0.60, "reasons_json": json.dumps({"p_pre": 0.08})}
+    assert SL._p0(r) == 0.08
+    assert SL._p0({**r, "reasons_json": json.dumps({"p_pre": 0.08, "p_cal0": 0.07})}) == 0.07
+    assert SL._p0({**r, "reasons_json": None}) == 0.60
+    import inspect
+
+    from betpredict.robot import engine
+    assert '"p_cal0": p.get("p_cal0")' in inspect.getsource(engine)  # ajunge în baza de date, nu doar în memorie

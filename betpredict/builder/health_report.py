@@ -29,11 +29,21 @@ def _fmt_day(dt: datetime) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def leg_hit(result: Optional[str], odds: Optional[float]) -> Optional[float]:
+    """Cât din câștig a dat selecția: 1 / 0, iar la jumătăți cât se întoarce din cotă (șansa promisă la liniile asiatice e tot
+    „întors ÷ cotă”). Fără ele „Peste 2.25” părea să intre 77,5% la 62% promis, fiindcă dispăreau doar jumătățile pierdute."""
+    if result in ("won", "lost"):
+        return 1.0 if result == "won" else 0.0
+    if result in ("half_won", "half_lost") and odds and odds > 1:
+        return ((1 + odds) / 2 if result == "half_won" else 0.5) / odds
+    return None
+
+
 def ticket_calibration(conn: sqlite3.Connection, since: str) -> Dict[str, Any]:
     """Selecțiile de pe biletele Robotului (acca_super) cu șansa salvată la construire (notes.leg_p) și rezultat."""
     from betpredict.builder.super_tickets import KIND, SEL_LABEL
 
-    per: Dict[str, List[Tuple[float, int]]] = defaultdict(list)
+    per: Dict[str, List[Tuple[float, float]]] = defaultdict(list)
     seen = set()
     for notes, tid in conn.execute("SELECT notes, id FROM ticket WHERE kind=? AND status!='replaced' AND created_at>=?", (KIND, since)):
         try:
@@ -42,13 +52,14 @@ def ticket_calibration(conn: sqlite3.Connection, since: str) -> Dict[str, Any]:
             continue
         if not lp:
             continue
-        for mid, sel, res in conn.execute("SELECT match_id, selection, result FROM ticket_leg WHERE ticket_id=?", (tid,)):
+        for mid, sel, res, odds in conn.execute("SELECT match_id, selection, result, odds FROM ticket_leg WHERE ticket_id=?", (tid,)):
             p = lp.get(f"{mid}|{sel}")
-            if p is None or res not in ("won", "lost") or (mid, sel) in seen:
+            y = leg_hit(res, odds)
+            if p is None or y is None or (mid, sel) in seen:
                 continue
             seen.add((mid, sel))
-            per[SEL_LABEL.get(sel, "Altele" if not str(sel).startswith("SB:") else "Piețe găsite de Robot")].append((float(p), 1 if res == "won" else 0))
-    def stats(rows: List[Tuple[float, int]]) -> Dict[str, Any]:
+            per[SEL_LABEL.get(sel, "Altele" if not str(sel).startswith("SB:") else "Piețe găsite de Robot")].append((float(p), y))
+    def stats(rows: List[Tuple[float, float]]) -> Dict[str, Any]:
         n = len(rows)
         pm = sum(p for p, _ in rows) / n
         hit = sum(y for _, y in rows) / n
@@ -266,13 +277,14 @@ def corrections(conn: sqlite3.Connection, since: Optional[str] = None) -> Dict[s
             lp = json.loads(notes or "{}").get("leg_p") or {}
         except ValueError:
             continue
-        for mid, sel, res in conn.execute("SELECT match_id, selection, result FROM ticket_leg WHERE ticket_id=?", (tid,)):
+        for mid, sel, res, odds in conn.execute("SELECT match_id, selection, result, odds FROM ticket_leg WHERE ticket_id=?", (tid,)):
             p = lp.get(f"{mid}|{sel}")
-            if p is None or res not in ("won", "lost") or (mid, sel) in seen:
+            y = leg_hit(res, odds)
+            if p is None or y is None or (mid, sel) in seen:
                 continue
             seen.add((mid, sel))
             a = agg[sel]
-            a[0] += 1; a[1] += 1 if res == "won" else 0; a[2] += float(p)  # noqa: E702
+            a[0] += 1; a[1] += y; a[2] += float(p)  # noqa: E702
     out = {}
     for sel, (n, won, exp) in agg.items():
         if n < CORR_MIN_N or exp <= 0:

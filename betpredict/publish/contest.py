@@ -9,7 +9,8 @@ Test 100+ părea aproape „clar mai bun” cu aceleași reguli: noroc curat). L
 
 O metodă e declarată mai bună sau mai slabă doar când diferența față de media celorlalte trece de ``Z`` erori standard: 3, nu 2,
 fiindcă se compară 7 metode și ne uităm în fiecare zi. ``need`` = câte meciuri trebuie ca o diferență de ``DIFF`` să se vadă așa clar;
-ținta nu depinde de diferența de azi, altfel ar sări de la o zi la alta."""
+ținta nu depinde de diferența de azi, altfel ar sări de la o zi la alta. Eroarea e a DIFERENȚEI, pe aceleași meciuri: ține cont și de
+celelalte metode, și de selecțiile comune (pe 28.12, 427 din cele 977 de la Cornere erau și la Robot)."""
 from __future__ import annotations
 
 import math
@@ -70,13 +71,25 @@ def _returns(legs: Iterable[Tuple[int, float]]) -> Tuple[int, int, float, float]
     return int(n), len(by), r, math.sqrt(sum((s - r * k) ** 2 for s, k in by.values())) / n
 
 
-def verdict(matches: int, ret: float, se: float, rest: float, rest_se: float, need: int, pace: float) -> Dict[str, Any]:
+def _diff_se(a: Iterable[Tuple[int, float]], b: Iterable[Tuple[int, float]]) -> float:
+    """Eroarea standard a diferenței dintre două medii, adunată pe meciuri (selecțiile comune se anulează singure)."""
+    d: Dict[int, float] = defaultdict(float)
+    for legs, sign in ((list(a), 1), (list(b), -1)):
+        if not legs:
+            return 0.0
+        mean = sum(f for _, f in legs) / len(legs)
+        for mid, f in legs:
+            d[mid] += sign * (f - mean) / len(legs)
+    return math.sqrt(sum(x * x for x in d.values()))
+
+
+def verdict(matches: int, ret: float, rest: float, se: float, need: int, pace: float) -> Dict[str, Any]:
     """better / worse = diferență clară; same = destule meciuri și nicio diferență mare; open = mai trebuie meciuri; few = sub 30."""
     more = max(0, need - matches)
     left = {"need": need, "more": more, "days": math.ceil(more / pace) if more and pace > 0 else None}
     if matches < MIN_MATCHES:
         return {"verdict": "few", **left}
-    if abs(ret - rest) >= Z * math.hypot(se, rest_se):
+    if abs(ret - rest) >= Z * se:
         return {"verdict": "better" if ret > rest else "worse", **left}
     return {"verdict": "open" if more else "same", **left}
 
@@ -102,6 +115,8 @@ def contest_doc(tickets: List[Dict[str, Any]], today: date) -> Dict[str, Any]:
             s["pending"] += 1
         for l in t.get("legs") or []:
             f = factor(l.get("result"), float(l.get("odds") or 0))
+            if l.get("result") == "void" and l.get("market") == "draw_no_bet" and l.get("score"):
+                f = 1.0  # egal la DNB: banii înapoi sunt un rezultat, nu un meci lipsă
             if f is None or l.get("match_id") is None:
                 continue
             legs[m].setdefault((l["match_id"], l.get("market"), l.get("line"), l.get("selection")), (l["match_id"], f))
@@ -112,13 +127,15 @@ def contest_doc(tickets: List[Dict[str, Any]], today: date) -> Dict[str, Any]:
     since = (today - timedelta(days=PACE_DAYS)).isoformat()
     for m in METHODS:
         n, matches, ret, se = _returns(legs[m].values())
-        _, _, rest, rest_se = _returns([x for k in METHODS if k != m for x in legs[k].values()])
+        others = [x for k in METHODS if k != m for x in legs[k].values()]
+        rest = _returns(others)[2]
+        dse = _diff_se(legs[m].values(), others) or se
         recent = [d for d in kick[m].values() if d >= since]
         span = min(PACE_DAYS, max(1, (today - date.fromisoformat(min(recent))).days)) if recent else PACE_DAYS
         s = tk[m]
         row = {"id": m, **s, "paid": round(s["paid"], 2), "even": round(s["even"], 2), "roi": round(s["paid"] / s["n"] - 1, 4) if s["n"] else None,
                "sel": n, "matches": matches, "ret": round(ret, 4) if n else None, "err": round(Z * se, 4) if n else None,
-               **verdict(matches, ret, se, rest, rest_se, math.ceil((se ** 2 * matches if matches >= MIN_MATCHES else pooled) * (Z / DIFF) ** 2), len(recent) / span)}
+               **verdict(matches, ret, rest, dse, math.ceil((dse ** 2 * matches if matches >= MIN_MATCHES else pooled) * (Z / DIFF) ** 2), len(recent) / span)}
         rows.append(row)
     rows.sort(key=lambda r: (r["verdict"] == "few", -(r["ret"] or 0) if r["verdict"] != "few" else -r["matches"]))
     return {"schema": "betpredict.contest.v1", "min_matches": MIN_MATCHES, "diff": DIFF,

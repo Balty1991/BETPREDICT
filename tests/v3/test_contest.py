@@ -52,10 +52,10 @@ def test_real_edge_is_found_and_luck_is_not():
 
 def test_matches_still_needed_is_a_fixed_target():
     rnd = random.Random(3)
-    small, big = (C.contest_doc(_sim(rnd, "acca_super", 0, n, 0.95) + _sim(rnd, "acca_corners", 10_000, 4000, 0.95), TODAY) for n in (200, 2500))
+    small, big = (C.contest_doc(_sim(rnd, "acca_super", 0, n, 0.95) + _sim(rnd, "acca_corners", 10_000, 4000, 0.95), TODAY) for n in (200, 4000))
     a, b = _row(small, "robot"), _row(big, "robot")
     assert a["verdict"] == "open" and a["more"] == a["need"] - 200 and a["days"] > 0
-    assert 1200 < a["need"] < 2400 and b["more"] == 0 and b["verdict"] == "same"
+    assert 1200 < a["need"] < 4000 and b["more"] == 0 and b["verdict"] == "same"
     assert C.contest_doc([], TODAY)["all"]["matches"] == 0
 
 
@@ -64,3 +64,21 @@ def test_only_one_big_robot_ticket():
 
     assert S.BIG_MAX == 1 and sum(n for v, n in S.LONG_COMP.items() if v in S.BIG) == 1
     assert not any(v in S.BIG for v in {**S.TEST_COMP, **S.EXTRA_COMP})
+
+
+def test_same_verdict_counts_the_error_of_the_others_and_common_picks():
+    """1.500 de meciuri ajungeau pentru „la fel de bun”, deși eroarea celorlalte metode făcea diferența de 5 bani invizibilă."""
+    rnd = random.Random(5)
+    r = _row(C.contest_doc(_sim(rnd, "acca_super", 0, 1600, 0.95) + _sim(rnd, "acca_corners", 10_000, 900, 0.95), TODAY), "robot")
+    assert r["verdict"] == "open" and r["more"] > 0
+    same = [(i, 1.5 if rnd.random() < 0.6 else 0.0) for i in range(400)]
+    assert C._diff_se(same, same) == 0.0  # aceleași selecții: diferența e zero, fără eroare
+    assert C._diff_se(same, [(i + 9999, f) for i, f in same]) > C._returns(same)[3]
+
+
+def test_draw_no_bet_refund_is_a_result():
+    t = {"kind": "muse", "status": "won", "created_at": "2026-12-01T00:00:00Z", "total_odds": 1.0, "legs": [
+        {"match_id": 1, "market": "draw_no_bet", "selection": "HOME", "odds": 1.5, "result": "void", "score": "1-1", "kickoff_utc": "2026-12-20T15:00:00Z"},
+        {"match_id": 2, "market": "draw_no_bet", "selection": "HOME", "odds": 1.5, "result": "void", "score": None, "kickoff_utc": "2026-12-20T15:00:00Z"}]}
+    r = _row(C.contest_doc([t], TODAY), "muse")
+    assert r["sel"] == 1 and r["ret"] == 1.0

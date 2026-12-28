@@ -563,6 +563,26 @@ def stats_doc(conn, now: Optional[datetime] = None) -> Dict[str, Any]:
             "test_near": __import__("betpredict.builder.super_tickets", fromlist=["near_miss"]).near_miss(conn, KIND, TICKETS_RESET_AT, test=True)}
 
 
+def combo_result(selection: Optional[str], r, h: int, a: int) -> Optional[str]:
+    """won / lost pentru o combinație goluri + cornere („piață|rezultat”), din scorul la 90' și cornerele din ``match``; None = nu se poate."""
+    import numpy as np
+    from betpredict.model import sim as SIM
+
+    market, _, outcome = (selection or "").partition("|")
+    outcome = outcome or market
+    if "cornere" in outcome.lower() and (r["corners_home"] is None or r["corners_away"] is None):
+        return None
+    if "repriz" in outcome.lower() and ("cornere" in outcome.lower() or r["ht_home"] is None):
+        return None  # cornerele pe reprize nu se citesc aici: mai bine nedecontat decât socotit cu 0
+    legs = SIM.parse_combo(market, outcome, r["home_name"] or "", r["away_name"] or "")
+    if not legs:
+        return None
+    h1, a1 = r["ht_home"] or 0, r["ht_away"] or 0
+    S = {k: np.array([v]) for k, v in (("h", h), ("a", a), ("h1", h1), ("a1", a1), ("h2", h - h1), ("a2", a - a1),
+                                       ("ch", r["corners_home"] or 0), ("ca", r["corners_away"] or 0), ("ch1", 0), ("ca1", 0))}
+    return "won" if bool(SIM.joint(S, legs) > 0.5) else "lost"
+
+
 def settle_legs(conn) -> int:
     try:  # corecțiile manuale de cornere se aplică la FIECARE decontare (și la rulările fără colectare de cornere,
         # ex. boost), înainte de anularea „fără date” de la 72 h — altfel un meci corectat manual ar fi anulat greșit
@@ -597,28 +617,13 @@ def settle_legs(conn) -> int:
            JOIN match m ON m.id=tl.match_id
            WHERE tl.result IS NULL AND tl.market='bb' AND m.status='finished' AND m.ft_home IS NOT NULL""",
         (KIND,)).fetchall()
-    import numpy as np
-    from betpredict.model import sim as SIM
-
     for r in rows2:
-        text = r["selection"] or ""
-        market, _, outcome = text.partition("|")
-        outcome = outcome or market
-        if "cornere" in outcome.lower() and r["corners_home"] is None:
+        res = combo_result(r["selection"], r, r["ft_home"], r["ft_away"])
+        if res is None:
             continue
-        legs = SIM.parse_combo(market, outcome, r["home_name"] or "", r["away_name"] or "")
-        if not legs:
-            continue
-        h1, a1 = r["ht_home"] or 0, r["ht_away"] or 0
-        S = {"h": np.array([r["ft_home"]]), "a": np.array([r["ft_away"]]),
-             "h1": np.array([h1]), "a1": np.array([a1]),
-             "h2": np.array([r["ft_home"] - h1]), "a2": np.array([r["ft_away"] - a1]),
-             "ch": np.array([r["corners_home"] or 0]), "ca": np.array([r["corners_away"] or 0]),
-             "ch1": np.array([0]), "ca1": np.array([0])}
-        won = bool(SIM.joint(S, legs) > 0.5)
         conn.execute(
             "UPDATE ticket_leg SET result=? WHERE ticket_id=? AND match_id=? AND market=? AND selection=?",
-            ("won" if won else "lost", r["ticket_id"], r["match_id"], r["market"], r["selection"]))
+            (res, r["ticket_id"], r["match_id"], r["market"], r["selection"]))
         n += 1
     return n
 

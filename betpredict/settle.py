@@ -37,6 +37,7 @@ FINAL_STATUSES = {"finished", "ft", "ended", *_AET}
 # scorul live întârziat s-au decontat greșit (14.11: 94 de predicții pe 33 de meciuri, corectate abia de rechecks).
 FALLBACK_FINISH_H = 6.0
 RECHECK_DAYS = 10     # rezultatele decontate se reverifică atâtea zile: scorurile corectate ulterior schimbă selecția
+FULL_DAYS, FULL_KEY = 60, "settle.recheck_full.v1"  # 28.12.2026: trecerea unică peste istoric
 TWIN_WINDOW_H = 36.0  # același meci dublat în fixture-uri (alt id, uneori altă oră): căutăm geamănul terminat în ±36 h
 _PENDING_STATUSES = {"", "notstarted", "upcoming", "scheduled", "not_started", "tbd"}
 
@@ -257,7 +258,16 @@ def leg_result_from_match(market: str, selection: str, match: sqlite3.Row, now: 
         if hs is None or aw is None:
             return None
         flag = hits(market_name, outcome, hs, aw)
-        return None if flag is None else ("won" if flag else "lost")
+        if flag is None:  # goluri + cornere: fără asta primul rezultat rămânea definitiv (0-0 la 90' cu goluri în prelungiri = „câștigat”)
+            from betpredict.builder.corner_tickets import combo_result
+
+            return combo_result(selection, match, hs, aw)
+        return "won" if flag else "lost"
+    if mk == "sb":
+        from betpredict.builder.market_settle import match_dict, result, split_key
+
+        hs, aw = regulation_score(match["ft_home"], match["ft_away"], status, match["raw_json"] if "raw_json" in match.keys() else None)
+        return result(*split_key(selection or ""), {**match_dict(match), "fh": hs, "fa": aw})
     if mk == "interval":
         from betpredict.builder.long26 import interval_hit
 
@@ -399,6 +409,26 @@ def ticket_outcome(legs: List, stake: float, notes: Optional[str]) -> Optional[t
     return classify_payout(stake, payout, all_void=False), payout
 
 
+def _no_data(notes: Optional[str]) -> List:
+    import json
+
+    try:
+        return (json.loads(notes or "{}") or {}).get("no_data") or []
+    except (TypeError, ValueError):
+        return []
+
+
+def _clear_no_data(conn: sqlite3.Connection, ticket_id: int, match_id: int) -> None:
+    import json
+
+    row = conn.execute("SELECT notes FROM ticket WHERE id=?", (ticket_id,)).fetchone()
+    notes = json.loads(row["notes"] or "{}")
+    notes["no_data"] = [m for m in notes.get("no_data") or [] if m != match_id]
+    if not notes["no_data"]:
+        del notes["no_data"]
+    conn.execute("UPDATE ticket SET notes=? WHERE id=?", (json.dumps(notes, ensure_ascii=False), ticket_id))
+
+
 def recheck_settled(conn: sqlite3.Connection, now: Optional[datetime] = None, days: int = RECHECK_DAYS) -> Dict[str, int]:
     """Scorurile se corectează după decontare (prelungiri, scor live întârziat, date reparate): refacem rezultatele
     predicțiilor și selecțiilor din ultimele ``days`` zile pe scorul final de acum și închidem din nou biletele atinse.
@@ -429,14 +459,16 @@ def recheck_settled(conn: sqlite3.Connection, now: Optional[datetime] = None, da
     saved = led(conn)  # SuperAvantaj: selecția e câștigată la Superbet, deși scorul final spune altceva
     try:
         legs_rows = conn.execute(
-            f"""SELECT tl.rowid AS rid, tl.ticket_id, tl.market, tl.selection, tl.result, m.*
+            f"""SELECT tl.rowid AS rid, tl.ticket_id, tl.market, tl.selection, tl.result, tk.notes AS tk_notes, m.*
                 FROM ticket_leg tl JOIN match m ON m.id = tl.match_id JOIN ticket tk ON tk.id = tl.ticket_id
-                WHERE tl.result IN ('won','lost','void') AND m.kickoff_utc >= ? AND lower(m.status) IN ({q})
+                WHERE tl.result IN ('won','lost','void','half_won','half_lost') AND m.kickoff_utc >= ? AND lower(m.status) IN ({q})
                   AND NOT (tk.kind = 'pyramid' AND tk.variant = 'psa' AND tl.market LIKE '1x2%')  -- SuperAvantaj: nu e la scorul final
                   AND m.ft_home IS NOT NULL AND m.ft_away IS NOT NULL""", (since, *FINAL_STATUSES)).fetchall()
     except sqlite3.Error:
         legs_rows = []
     for r in legs_rows:
+        if r["result"] == "void" and r["market"].split("|")[0] in ("bb", "sb") and r["id"] not in _no_data(r["tk_notes"]):
+            continue  # anulată fiindcă meciul s-a amânat: rămâne anulată și dacă s-a jucat mai târziu
         try:
             new = leg_result_from_match(r["market"], r["selection"], r, now)
         except (IndexError, KeyError):
@@ -447,6 +479,8 @@ def recheck_settled(conn: sqlite3.Connection, now: Optional[datetime] = None, da
             conn.execute("UPDATE ticket_leg SET result=? WHERE rowid=?", (new, r["rid"]))
             out["legs"] += 1
             touched.add(r["ticket_id"])
+            if r["result"] == "void" and r["id"] in _no_data(r["tk_notes"]):  # cornerele au venit după anularea de la 72 h
+                _clear_no_data(conn, r["ticket_id"], r["id"])
     return {**out, **reclose(conn, touched)}
 
 
@@ -548,8 +582,14 @@ def settle_tickets(conn: sqlite3.Connection, now: Optional[datetime] = None) -> 
             stats["bonus_fixed"] = fix_bonus(conn)
         except Exception:  # noqa: BLE001 — corecția bonusului nu oprește decontarea
             pass
-        for k, v in recheck_settled(conn, now).items():
+        try:
+            full = repo.get_state(conn, FULL_KEY) is None  # o singură dată: și selecțiile „sb”/„bb” mai vechi, care nu se reverificau deloc
+        except sqlite3.Error:
+            full = False  # schemă incompletă
+        for k, v in recheck_settled(conn, now, FULL_DAYS if full else RECHECK_DAYS).items():
             stats[f"recheck_{k}"] = v
+        if full:
+            repo.set_state(conn, FULL_KEY, stamp)
         for t in conn.execute("SELECT id, total_odds, stake, notes FROM ticket WHERE status='pending'").fetchall():
             legs = conn.execute("SELECT odds, result FROM ticket_leg WHERE ticket_id=?", (t["id"],)).fetchall()
             res = ticket_outcome(legs, t["stake"] or 1.0, t["notes"])
