@@ -180,7 +180,7 @@ def weekly_doc(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
 PROJECTS = (("stil", "Stil Supersocial", ("acca_stil",)), ("egaluri", "Proiectul Egaluri", ("acca_soft",)),
             ("piramida", "Piramida", ("pyramid",)),
             ("robot", "Biletele Robotului", ("acca_super", "acca_value", "acca_boost", "acca_double", "acca_pont")),
-            ("cornere", "Bilete cornere", ("acca_corners",)), ("zile", "Bilete pe zile", ("acca_week",)), ("sa", "Test SuperAvantaj", ("acca_sa",)))
+            ("cornere", "Bilete cornere", ("acca_corners",)), ("zile", "Bilete pe zile", ("acca_week",)), ("sa", "Bilete SuperAvantaj", ("acca_sa",)))
 
 
 def _projects(conn: sqlite3.Connection, tickets: List[Dict[str, Any]], start: date, end: date) -> List[Dict[str, Any]]:

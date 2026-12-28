@@ -14,12 +14,14 @@ function bonusOn(odds: number[]): number {
   return total > 1 ? (pct * (prod(ok) - 1)) / (total - 1) : 0;
 }
 
-/** Cât valorează 1 leu pus pe bilet, cu SuperBonus. null unde nu avem o măsurătoare (cote mărite, testul SuperAvantaj) sau biletul e gata. */
+/** Cât valorează 1 leu pus pe bilet, cu SuperBonus. null unde nu avem o măsurătoare (cote mărite) sau biletul e gata. */
 export function ticketValue(t: Ticket): number | null {
-  if ((t.status && t.status !== 'pending') || t.kind === 'acca_sa' || !t.legs.length) return null;
+  if ((t.status && t.status !== 'pending') || !t.legs.length) return null;
   if (t.legs.some((l) => l.result || l.market === 'boost' || !(Number(l.odds) > 1))) return null;
   const odds = t.legs.map((l) => Number(l.odds)), total = prod(odds);
   const bonus = t.superbonus ?? bonusOn(odds);
+  // SuperAvantaj: 1.069 de meciuri, cote 1,30–2,40: 1,00 pe selecție (0,96 la scorul final). Bonusul vine doar dacă niciuna nu e salvată de cele 2 goluri.
+  if (t.kind === 'acca_sa') return 1 + bonus * ((total - 1) / total) * 0.96 ** odds.length;
   return prod(odds.map(back)) * (1 + (bonus * (total - 1)) / total);
 }
 

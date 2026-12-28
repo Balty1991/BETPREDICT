@@ -49,6 +49,7 @@ export default function HomePage() {
   const week = addDays(today, -6);
   const won = (history.data ?? []).filter((t) => t.status === 'won' && (t.date ?? '') >= week).length;
   const cornere = full.filter((t) => t.kind === 'acca_corners' && !t.test && !t.extra && !finished(t)).length;
+  const sa = new Set([...full, ...(history.data ?? [])].filter((t) => t.kind === 'acca_sa' && !finished(t)).map((t) => String(t.id))).size;
   const step = (p: typeof pyr.data) => p?.action?.step ?? (p?.run?.step != null ? p.run.step + 1 : null);
   const stepTxt = (q: typeof pyr) => (q.loading ? '…' : !q.data ? 'fără date' : q.data.today?.status === 'pick' ? `pasul ${step(q.data) ?? 1}, cotă ${fo(q.data.today.main?.total_odds ?? null)}` : 'pauză azi');
   const count = (q: { data: Analyst | null; loading: boolean }) => (q.loading ? '…' : q.data?.today?.length ? `${q.data.today.length} bilete` : 'fără bilete');
@@ -110,6 +111,8 @@ export default function HomePage() {
       ) : (
         <div className="nv-hero"><span className="nv-hero-k">Biletul zilei</span><span className="nv-hero-s">Azi nu sunt destule meciuri potrivite pentru un bilet de ~10. Vezi celelalte rubrici mai jos.</span></div>
       )}
+
+      <div className="nv-list"><NavRow to="/bilete?fila=sa" mark={<SecMark id="sa" />} name="Bilete SuperAvantaj" hint={`Plătite și la 2 goluri avans${sa ? ` · ${sa} în joc` : ''}`} /></div>
 
       <nav className="nv-grid" aria-label="Rubrici">
         <Tile to="/bilete?fila=top" tone="sec-robot" mark={<SecMark id="robot" size="sm" />} name="Top azi" value="primele 3" />

@@ -4,7 +4,7 @@ import { settledOdds } from './robot';
 
 /** Rubricile de bilete ale aplicației, definite într-un singur loc: aceleași nume, culori și reguli în
  *  Acasă, Bilete, Încheiate, Statistici și Căutare. */
-export type SectionId = 'robot' | 'cornere' | 'zile' | 'claude' | 'muse' | 'piramida' | 'boost' | 'test' | 'extra' | 'mele';
+export type SectionId = 'robot' | 'cornere' | 'sa' | 'zile' | 'claude' | 'muse' | 'piramida' | 'boost' | 'test' | 'extra' | 'mele';
 
 export interface SectionDef {
   id: SectionId;
@@ -25,12 +25,13 @@ const own = (t: Ticket) => t.created_by === 'user' || !!t.followed;
 export const SECTIONS: SectionDef[] = [
   { id: 'robot', name: 'Robot', hint: 'Cotă ~10, ~50 și bilete mari', tone: 'sec-robot', live: '/bilete?fila=robot', match: (t) => t.kind === 'acca_super' && !t.test && !t.extra && fresh(t) },
   { id: 'cornere', name: 'Cornere', hint: 'Goluri și cornere, de la ~10 în sus', tone: 'sec-cornere', live: '/bilete?fila=cornere', match: (t) => t.kind === 'acca_corners' && !t.test && !t.extra && fresh(t) },
+  { id: 'sa', name: 'SuperAvantaj', hint: 'Plătește și la 2 goluri avans', tone: 'sec-sa', live: '/bilete?fila=sa', match: (t) => t.kind === 'acca_sa' },
   { id: 'zile', name: 'Pe zile', hint: 'Cele mai bune meciuri din fiecare zi', tone: 'sec-zile', live: '/bilete?fila=zile', match: (t) => t.kind === 'acca_week' },
   { id: 'claude', name: 'Claude', hint: 'Analiză meci cu meci', tone: 'sec-claude', live: '/bilete?fila=claude', match: (t) => t.kind === 'claude' },
   { id: 'muse', name: 'Muse', hint: 'Din statistici publice', tone: 'sec-muse', live: '/bilete?fila=muse', match: (t) => t.kind === 'muse' },
   { id: 'piramida', name: 'Piramidă', hint: 'Pași la cote mici', tone: 'sec-piramida', live: '/piramida', match: (t) => t.kind === 'pyramid' },
   { id: 'boost', name: 'Cote mărite', hint: 'Oferte Superbet cu cotă ridicată', tone: 'sec-boost', live: '/bilete', match: (t) => t.kind === 'acca_boost' && fresh(t) },
-  { id: 'test', name: 'Test', hint: 'Idei încercate înainte de a fi folosite', tone: 'sec-test', live: '/bilete?fila=test', match: (t) => !!t.test && fresh(t) },
+  { id: 'test', name: 'Test', hint: 'Idei încercate înainte de a fi folosite', tone: 'sec-test', live: '/bilete?fila=test', match: (t) => !!t.test && t.kind !== 'acca_sa' && fresh(t) },
   { id: 'extra', name: 'Variante în plus', hint: 'Al doilea set de bilete mari', tone: 'sec-extra', live: '/bilete?fila=extra', match: (t) => !!t.extra && !t.test && fresh(t) },
   { id: 'mele', name: 'Ale mele', hint: 'Marcate „Îl joc” sau din Generator', tone: 'sec-mele', live: '/bilete?fila=mele', match: own },
 ];
@@ -62,7 +63,7 @@ const VAR: Record<string, string> = {
   e10: '~10', e100: '~100', e500: '~500', e1000: '~1.000',
   w1: '3 zile', w2: '7 zile', w3: 'big win', week: '7 zile',
   c10: 'clasic ~10', c100: 'clasic ~100', c500: 'clasic ~500', c1000: 'clasic ~1.000',
-  p120: 'Piramida 1,45', psa: 'SuperAvantaj', sa10: 'SuperAvantaj ~10', p200v: 'Value 2.00', r43: 'R4-3', cote_marite: 'Cotă mărită',
+  p120: 'Piramida 1,45', psa: 'SuperAvantaj', sa10: '~10', sa50: '~50', sa100: '~100', p200v: 'Value 2.00', r43: 'R4-3', cote_marite: 'Cotă mărită',
 };
 /** Eticheta scurtă a tipului de bilet în rubrica lui: „~10”, „clasic ~100”, „SuperAvantaj”. */
 export function variantLabel(t: Pick<Ticket, 'variant' | 'kind' | 'variant_label' | 'target_odds'>): string {
@@ -76,11 +77,12 @@ export function variantLabel(t: Pick<Ticket, 'variant' | 'kind' | 'variant_label
 
 /** Titlul unui bilet în liste: rubrica și tipul. */
 export function sectionTitle(t: Ticket): string | undefined {
-  const s = t.test ? sectionOf('test') : SECTIONS.find((x) => x.id !== 'mele' && x.match(t));
+  const s = t.test && t.kind !== 'acca_sa' ? sectionOf('test') : SECTIONS.find((x) => x.id !== 'mele' && x.match(t));
   if (!s) return undefined;
   const v = variantLabel(t);
   if (s.id === 'zile') return t.variant === 'w3' ? 'Bilet big win' : `Bilet pe ${v}`;
   if (s.id === 'piramida' || s.id === 'boost') return v;
   if (s.id === 'test' && t.kind === 'acca_corners') return `Test · cornere ${v}`;
+  if (s.id === 'sa') return `SuperAvantaj ${v}`;
   return `${s.name} · ${v}`;
 }

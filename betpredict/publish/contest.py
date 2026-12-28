@@ -34,7 +34,7 @@ VAR_V = 0.003                     # cât variază prețul de la start pe un meci
 
 
 def method_of(t: Dict[str, Any]) -> Optional[str]:
-    """Metoda care a ales selecțiile; din Test, SuperAvantaj e separat, iar R4-3 (oprit) nu concurează."""
+    """Metoda care a ales selecțiile; R4-3 (oprit) nu concurează."""
     kind = t.get("kind")
     if kind in ("claude", "muse"):
         return kind
@@ -121,7 +121,7 @@ def contest_doc(tickets: List[Dict[str, Any]], today: date, values: Optional[Dic
         if m is None:
             continue
         out, s = _outcome(t), tk[m]
-        if (t.get("extra") or t.get("test")) and m != "sa":
+        if t.get("extra") or t.get("test"):
             pass  # doar selecțiile lor intră aici
         elif out is not None:
             s["n"] += 1

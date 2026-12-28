@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { CalendarRange, Ticket as TicketIcon, Rocket, Target, Flag, Dices, Trophy } from 'lucide-react';
+import { CalendarRange, Goal, Ticket as TicketIcon, Rocket, Target, Flag, Dices, Trophy } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadTicketsHistory, loadTicketsHistoryLite } from '@/lib/data';
 import { useNow, usePersistMySettlement, useSettledTickets, useTodayBoard } from '@/lib/hooks';
@@ -10,7 +10,7 @@ import { todayRo } from '@/lib/format';
 import { BudgetLine } from '@/components/BudgetBar';
 import { TicketRow } from '@/components/TicketCard';
 import { Head, More, NavRow, PageTop, SecMark, Switcher, acc } from '@/components/nova/ui';
-import { sectionOf, type SectionId } from '@/lib/sections';
+import { sectionOf, tally, type SectionId } from '@/lib/sections';
 import { Empty } from '@/components/kit';
 import { HistoryTab } from '@/components/tickets/HistoryTab';
 import { NearTab } from '@/components/tickets/NearTab';
@@ -25,12 +25,12 @@ import {
 } from '@/components/tickets/shared';
 import type { Ticket } from '@/lib/types';
 
-type Tab = 'top' | 'robot' | 'cornere' | 'zile' | 'test' | 'extra' | 'claude' | 'muse' | 'mele' | 'istoric' | 'limita';
-const TABS: Tab[] = ['top', 'robot', 'cornere', 'zile', 'test', 'extra', 'claude', 'muse', 'mele', 'istoric', 'limita'];
+type Tab = 'top' | 'robot' | 'cornere' | 'sa' | 'zile' | 'test' | 'extra' | 'claude' | 'muse' | 'mele' | 'istoric' | 'limita';
+const TABS: Tab[] = ['top', 'robot', 'cornere', 'sa', 'zile', 'test', 'extra', 'claude', 'muse', 'mele', 'istoric', 'limita'];
 
 const byLiveThenP = (a: Ticket, b: Ticket) => Number(finished(a)) - Number(finished(b)) || (b.p_ticket ?? 0) - (a.p_ticket ?? 0);
 
-/** Bilete: Rubrici (prima: Robot, Cornere, Pe zile, Claude, Muse, Ale mele), Top azi, Terminate și La limită. Test și Variante în plus se deschid din Statistici. Adresele vechi (`?fila=`, `?bilet=`) merg în continuare. */
+/** Bilete: Rubrici (prima: Robot, Cornere, SuperAvantaj, Pe zile, Claude, Muse, Ale mele), Top azi, Terminate și La limită. Test și Variante în plus se deschid din Statistici. Adresele vechi (`?fila=`, `?bilet=`) merg în continuare. */
 export default function TicketsPage() {
   const today = todayRo();
   const { full, map, loading } = useTodayBoard(today);
@@ -76,11 +76,14 @@ export default function TicketsPage() {
   const c10Other = cActive.filter((t) => t.variant === '10').sort(byKick);
   const c50 = cActive.filter((t) => t.variant === '50').sort(byKick);
   const cBig = cActive.filter((t) => !cornerDay(t)).sort(byOdds);
+  // SuperAvantaj
+  const saT = active.filter((t) => t.kind === 'acca_sa').sort(byOdds);
+  const saAgg = (v: string) => { const x = tally(all.filter((t) => t.kind === 'acca_sa' && t.variant === v)); return { ...x, lost: x.n - x.won }; };
   // 7 zile
   const weekT = active.filter((t) => t.kind === 'acca_week').sort(byOdds);
   // Test: în joc din tablou; rezultatele direct din istoric (tabloul zilei nu păstrează biletele Test decontate din zilele trecute)
-  const testTix = active.filter((t) => t.test && t.variant !== 'r43' && (isLong(t) || isCorner(t) || t.kind === 'acca_sa'));
-  const testDone = (history.data ?? []).filter((t) => t.test && finished(t) && afterReset(t)).sort(byNewest);
+  const testTix = active.filter((t) => t.test && t.variant !== 'r43' && (isLong(t) || isCorner(t)));
+  const testDone = (history.data ?? []).filter((t) => t.test && t.kind !== 'acca_sa' && finished(t) && afterReset(t)).sort(byNewest);
   // Ale mele
   const now = useNow();
   // R4-3 nu mai are rubrică (oprit pe 28.12): un bilet marcat „Îl joc” rămâne vizibil aici
@@ -90,15 +93,16 @@ export default function TicketsPage() {
   const myDone = all.filter((t) => mine(t) && finished(t)).sort(byNewest);
   const myWon = myDone.filter((t) => t.status === 'won').length;
   // Istoric: toate biletele încheiate (Variante în plus / Test doar dacă sunt pornite)
-  const done = all.filter((t) => finished(t) && !shownTop.has(String(t.id)) && (!t.extra || showExtra) && (!t.test || showTest)).sort(byNewest);
+  const done = all.filter((t) => finished(t) && !shownTop.has(String(t.id)) && (!t.extra || showExtra) && (!t.test || t.kind === 'acca_sa' || showTest)).sort(byNewest);
 
   const busy = loading || history.loading;
   const focusT = focus ? (all.find((t) => String(t.id) === focus) ?? testDone.find((t) => String(t.id) === focus)) : undefined;
   const autoTab: Tab = !focusT ? 'robot'
-    : focusT.test ? 'test'
+    : focusT.test && focusT.kind !== 'acca_sa' ? 'test'
     : finished(focusT) && !shownTop.has(focus) ? 'istoric'
     : focusT.extra ? 'extra'
     : isCorner(focusT) ? 'cornere'
+    : focusT.kind === 'acca_sa' ? 'sa'
     : focusT.kind === 'acca_week' ? 'zile'
     : mine(focusT) && focusT.kind !== 'acca_super' ? 'mele' : 'robot';
   const tab: Tab = tabParam && TABS.includes(tabParam) ? tabParam : autoTab;
@@ -116,8 +120,8 @@ export default function TicketsPage() {
   const cBigAgg = sumAgg((ctrack.data?.tiers ?? []).filter((x) => x.variant !== '10' && x.variant !== '50'));
   const robotLive = todayShort.filter((t) => !finished(t)).length + shortOther.length + mids.length + longs.length;
   const cornerLive = todayC10.filter((t) => !finished(t)).length + cActive.length;
-  const live = { robot: robotLive, cornere: cornerLive, zile: weekT.length, claude: ana.claude, muse: ana.muse, mele: myActive.length };
-  const pick: SectionId[] = ['robot', 'cornere', 'zile', 'claude', 'muse', 'mele'];
+  const live = { robot: robotLive, cornere: cornerLive, sa: saT.length, zile: weekT.length, claude: ana.claude, muse: ana.muse, mele: myActive.length };
+  const pick: SectionId[] = ['robot', 'cornere', 'sa', 'zile', 'claude', 'muse', 'mele'];
   const mode: Mode = tab === 'top' ? 'azi' : tab === 'istoric' ? 'gata' : tab === 'limita' ? 'limita' : 'rubrici';
   const total = busy ? '…' : Object.values(live).reduce<number>((a, x) => a + (x ?? 0), 0);
 
@@ -129,7 +133,7 @@ export default function TicketsPage() {
           <p><b>Top azi</b>: dacă vrei să joci puține bilete, primele trei de aici.</p>
           <p><b>Terminate</b>: tot ce s-a încheiat, câștigat sau pierdut, cu filtre și căutare după echipă.</p>
           <p><b>La limită</b>: biletele pierdute din cauza unui singur meci (din minimum 4) sau a două (din minimum 6), cu meciul care le-a stricat.</p>
-          <p>Pe bilet scrie dacă se mai poate pune întreg și cât plătește acum. Un meci stă pe cel mult 3 bilete ale aplicației (Muse nu intră la socoteală), ca să nu cadă toate odată.</p>
+          <p>Pe bilet scrie dacă se mai poate pune întreg și cât plătește acum. Un meci stă pe cel mult 3 bilete ale aplicației, plus unul SuperAvantaj (Muse nu intră la socoteală), ca să nu cadă toate odată.</p>
           <p>Atinge un bilet ca să-i vezi meciurile, să-l deschizi pe Superbet sau să-l marchezi „Îl joc”.</p>
         </>} />
       {tab !== 'test' && tab !== 'extra' && <div className="nv-sticky">
@@ -199,6 +203,28 @@ export default function TicketsPage() {
             <Rows list={cBig} busy={busy} empty="Niciun bilet mare de cornere în joc. Robotul ține 1 × 100+ și 1 × 500+." />
           </Group>
           <StatsLink id="cornere" />
+        </div>
+      )}
+
+      {tab === 'sa' && (
+        <div className="space-y-5">
+          <Group icon={<Goal className="h-5 w-5" />} tone="sec-sa" title="Cotă ~10" count={busy ? undefined : saT.filter((t) => t.variant === 'sa10').length} agg={saAgg('sa10')}
+            sub={<>
+              Doar „1” sau „2” la meciurile unde Superbet plătește pariul și dacă echipa conduce <b>oricând cu 2 goluri</b>, chiar dacă la final nu câștigă. Pariul trebuie pus înainte de meci, la „Final”, nu la Super Cota.
+              Pe 1.069 de meciuri, din 1 leu s-au întors 1,00 lei pe selecție, față de 0,96 după scorul final. Pe bilete întregi e prea devreme să știm. Dacă o selecție e salvată de cele 2 goluri, biletul se plătește fără SuperBonus.
+            </>}>
+            <Heroes list={saT.filter((t) => t.variant === 'sa10')} busy={busy} label="SuperAvantaj ~10"
+              empty={<p className="nv-none">Niciun bilet de ~10 în joc. Robotul face unul pe zi, când sunt destule meciuri în ofertă la un preț bun.</p>} />
+          </Group>
+          <Group icon={<Dices className="h-5 w-5" />} tone="sec-sa" title="Cotă ~50" count={busy ? undefined : saT.filter((t) => t.variant === 'sa50').length} agg={saAgg('sa50')}
+            sub="Mereu unul în joc, din meciurile următoarelor 2–3 zile. Iese cam 1 din 60.">
+            <Rows list={saT.filter((t) => t.variant === 'sa50')} busy={busy} title={rowTitle} empty="Niciun bilet de ~50 în joc. Apare când sunt destule meciuri în ofertă." />
+          </Group>
+          <Group icon={<Rocket className="h-5 w-5" />} tone="sec-sa" title="Cotă ~100" count={busy ? undefined : saT.filter((t) => t.variant === 'sa100').length} agg={saAgg('sa100')}
+            sub="Mereu unul în joc, din meciurile următoarelor 2–4 zile. Iese cam 1 din 130.">
+            <Rows list={saT.filter((t) => t.variant === 'sa100')} busy={busy} title={rowTitle} empty="Niciun bilet de ~100 în joc. Apare când sunt destule meciuri în ofertă." />
+          </Group>
+          <StatsLink id="sa" />
         </div>
       )}
 

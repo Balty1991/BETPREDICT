@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 import math
 import sqlite3
 from datetime import date, datetime, timezone
@@ -114,10 +115,30 @@ def test_daily_ticket_only_from_offer_matches(monkeypatch):
     c = _future(6)
     c.execute("UPDATE sb_flags SET sa=0 WHERE match_id=100")
     r = T.build(c, date(2026, 12, 28), NOW)
-    assert r["tickets"] == 1 and T.TOTAL[0] <= r["odds"] <= T.TOTAL[1], r
+    assert r["tickets"] == 1 and T.TIERS[0].total[0] <= r["made"][0]["odds"] <= T.TIERS[0].total[1] and r["skipped"] == ["sa50", "sa100"], r
     legs = c.execute("SELECT l.match_id, l.selection FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.kind='acca_sa'").fetchall()
     assert all(x[0] > 100 and x[1] == "HOME" for x in legs)
     n = json.loads(c.execute("SELECT notes FROM ticket WHERE kind='acca_sa'").fetchone()[0])
-    assert n["test"] and all(p > 0.5 for p in n["leg_p"].values())
-    assert T.build(c, date(2026, 12, 28), NOW) == {"tickets": 0, "have": True}
+    assert "test" not in n and all(p > 0.5 for p in n["leg_p"].values())
+    assert T.build(c, date(2026, 12, 28), NOW)["tickets"] == 0  # ~10 e făcut azi, pentru celelalte nu sunt meciuri
     assert T.build(_future(2), date(2026, 12, 28), NOW)["tickets"] == 0
+
+
+def test_three_tiers_no_shared_match_and_refill(monkeypatch):
+    from betpredict.builder import market_settle as MS
+
+    monkeypatch.setattr(MS, "teams", lambda raw, home=None: ("Gazde", "Oaspeti"))
+    c = _future(40)
+    # toate cotele din probă sunt 1,85, deci cel mai apropiat bilet de ~50 are 7 selecții și cota 74
+    monkeypatch.setattr(T, "TIERS", (T.TIERS[0], replace(T.TIERS[1], total=(45.0, 80.0)), T.TIERS[2]))
+    c.execute("INSERT INTO ticket (id, kind, variant, created_by, status, created_at, day, notes) VALUES (900,'acca_sa','sa10','robot','lost','2026-12-27T08:00:00Z','2026-12-27','{\"test\": true, \"sa\": true}')")
+    r = T.build(c, date(2026, 12, 28), NOW)
+    assert [m["variant"] for m in r["made"]] == ["sa10", "sa50", "sa100"], r
+    for m, t in zip(r["made"], T.TIERS):
+        assert t.total[0] <= m["odds"] <= t.total[1]
+    rows = [x[0] for x in c.execute("SELECT l.match_id FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.kind='acca_sa'")]
+    assert len(rows) == len(set(rows))
+    assert json.loads(c.execute("SELECT notes FROM ticket WHERE id=900").fetchone()[0]) == {"sa": True}  # proba veche intră în rubrică
+    assert T.build(c, date(2026, 12, 28), NOW) == {"tickets": 0, "have": True}
+    c.execute("UPDATE ticket_leg SET result='lost' WHERE rowid=(SELECT MIN(l.rowid) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.variant='sa50')")
+    assert [m["variant"] for m in T.build(c, date(2026, 12, 28), NOW)["made"]] == ["sa50"]  # ~50 pierdut → altul; ~10 rămâne unul pe zi

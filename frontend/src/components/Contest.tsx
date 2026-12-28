@@ -5,7 +5,7 @@ import { PageTop, SecMark, acc, roiTxt } from '@/components/nova/ui';
 import { cn } from '@/lib/utils';
 
 type Row = {
-  id: Exclude<SectionId, 'test'> | 'sa'; n: number; won: number; pending: number; roi: number | null; even: number;
+  id: SectionId; n: number; won: number; pending: number; roi: number | null; even: number;
   sel: number; matches: number; ret: number | null; err: number | null;
   /** Cât valora 1 leu pus pe selecții după cotele de la startul meciului (fără noroc). */
   val?: number | null; val_err?: number | null; val_matches?: number | null;
@@ -15,8 +15,7 @@ export type ContestDoc = { min_matches: number; diff: number; all: { matches: nu
 
 export const useContest = () => useAsync(() => getJSON<ContestDoc>('api/stats/contest.json').catch(() => null), []);
 
-const secId = (r: Row): SectionId => (r.id === 'sa' ? 'test' : r.id);
-const nameOf = (r: Row) => (r.id === 'sa' ? 'Test SuperAvantaj' : sectionOf(r.id)?.name ?? r.id);
+const nameOf = (r: Row) => sectionOf(r.id)?.name ?? r.id;
 const lei = (x: number) => x.toFixed(2).replace('.', ',');
 const num = (x: number) => x.toLocaleString('ro-RO');
 const names = (rs: Row[]) => rs.map(nameOf).join(', ').replace(/, ([^,]*)$/, ' și $1');
@@ -58,9 +57,9 @@ function Method({ r, min }: { r: Row; min: number }) {
   const v = byStart ? r.val! : r.ret, err = byStart ? r.val_err! : r.err, m = byStart ? r.val_matches ?? 0 : r.matches;
   const measured = v != null && err != null && m >= min;
   return (
-    <li className="ct-row" style={acc(sectionOf(secId(r))?.tone ?? 'primary')}>
+    <li className="ct-row" style={acc(sectionOf(r.id)?.tone ?? 'primary')}>
       <div className="flex items-center gap-3">
-        <SecMark id={secId(r)} />
+        <SecMark id={r.id} />
         <div className="min-w-0 flex-1">
           <b className="block text-[16px] leading-tight">{nameOf(r)}</b>
           <span className="text-[13px] text-muted-foreground">{r.matches ? `${num(r.matches)} ${r.matches === 1 ? 'meci terminat' : 'meciuri terminate'}` : 'niciun meci terminat încă'}</span>
@@ -87,7 +86,7 @@ const HELP = (
     <p><b>De ce așa</b>: rezultatele au mult noroc, iar un bilet la cota 10 iese rar. Prețul de la start arată cine alege bine după zeci de meciuri, nu după mii. L-am verificat pe peste 2.000 de selecții: a prezis aproape exact cât s-a întors.</p>
     <p><b>Banda colorată</b> arată unde poate fi valoarea adevărată. Cu cât se strâng meciuri, cu atât se îngustează.</p>
     <p><b>Când spunem „clar”</b>: doar când diferența e prea mare ca să fie noroc sau o eroare de măsurare.</p>
-    <p>Test SuperAvantaj se judecă doar după rezultate, fiindcă plata la 2 goluri avans nu intră în prețul de la start.</p>
+    <p>SuperAvantaj se judecă doar după rezultate, fiindcă plata la 2 goluri avans nu intră în prețul de la start.</p>
     <p>La Robot și Cornere intră și selecțiile din „Variante în plus” și „Test 100+”, fiindcă sunt alese după aceleași reguli.</p>
   </>
 );

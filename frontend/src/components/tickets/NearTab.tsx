@@ -13,7 +13,7 @@ import type { Ticket, TicketLeg } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 const PAGE = 15;
-const secOf = (t: Ticket): SectionId | undefined => (t.test ? 'test' : SECTIONS.find((s) => s.match(t))?.id);
+const secOf = (t: Ticket): SectionId | undefined => (t.test && t.kind !== 'acca_sa' ? 'test' : SECTIONS.find((s) => s.match(t))?.id);
 const pickTxt = (l: TicketLeg) => plainPick(l.market, l.line, l.selection, l.label);
 const goals = (n: number) => (n === 1 ? 'un gol' : `${n} goluri`);
 

@@ -22,7 +22,7 @@ def test_methods_and_ticket_money():
           _t("acca_super", [(3, "HOME", 2.0, "void"), (4, "HOME", 3.0, "half_lost")], test=True, variant="s100"),  # selecția da, biletul nu
           _t("acca_super", [(5, "HOME", 2.0, "won")], test=True, variant="r43"),
           _t("acca_super", [(6, "HOME", 2.0, "won")], created_at="2026-11-01T08:00:00Z"),
-          _t("acca_sa", [(7, "HOME", 2.0, "won")], "pending", test=True),
+          _t("acca_sa", [(7, "HOME", 2.0, "won")], "pending"),
           _t("muse", [(8, "HOME", 2.0, "lost"), (9, "HOME", 2.0, None)], "pending"),                   # pierdut deja, deși mai are un meci
           _t("acca_boost", [(10, "HOME", 2.0, "won")], "won")]
     d = C.contest_doc(ts, TODAY)

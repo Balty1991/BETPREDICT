@@ -2,7 +2,7 @@
 Cornerele, Claude și „Pe zile”. Înainte, Wrexham - Blackburn și Gil Vicente - Arouca erau fiecare pe 13 din 36 de bilete: un singur
 rezultat le strica pe toate. Șansa fiecărui bilet nu crește; doar nu mai cad împreună.
 
-Biletele Muse vin din afară: nu se limitează și nu ocupă locuri. Un bilet cu o selecție pierdută nu mai ocupă loc.
+Biletele Muse vin din afară: nu se limitează și nu ocupă locuri. Rubrica SuperAvantaj are limita ei: un meci pe un singur bilet de-al ei. Un bilet cu o selecție pierdută nu mai ocupă loc.
 Biletele Claude scrise pentru azi și încă nepublicate își țin locul (altfel Robotul le-ar putea lua meciurile între timp)."""
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from datetime import date
 from typing import Iterable, List, Optional, Sequence
 
 MATCH_CAP = 3
-KINDS = ("acca_super", "acca_corners", "claude", "acca_week", "acca_sa")
+KINDS = ("acca_super", "acca_corners", "claude", "acca_week")
 
 
 class MatchCap:
