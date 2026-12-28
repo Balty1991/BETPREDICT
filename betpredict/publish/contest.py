@@ -15,7 +15,7 @@ celelalte metode, și de selecțiile comune (pe 28.12, 427 din cele 977 de la Co
 Prețul de la start (``close_value``): cota de pe bilet × șansa corectă după ultima cotă Pinnacle. Arată același lucru ca rezultatele
 (28.12, pe 2.164 de selecții: 0,952 la start, 0,951 după rezultate), dar fără noroc, deci verdictul vine de zeci de ori mai repede.
 Poate greși cu 1–2 bani de la o piață la alta, așa că o diferență se declară doar peste ``SYS``. Un avantaj pe care nici Pinnacle nu-l
-vede apare numai în rezultate: de aceea verdictul din rezultate rămâne și el, iar SuperAvantaj (plata la 2 goluri) se judecă doar așa."""
+vede apare numai în rezultate: de aceea verdictul din rezultate rămâne și el. Plata la 2 goluri avans (SuperAvantaj) e inclusă în preț."""
 from __future__ import annotations
 
 import math
@@ -138,7 +138,7 @@ def contest_doc(tickets: List[Dict[str, Any]], today: date, values: Optional[Dic
             if f is None or l.get("match_id") is None:
                 continue
             legs[m].setdefault((l["match_id"], l.get("market"), l.get("line"), l.get("selection")), (l["match_id"], f))
-            fair = (values or {}).get(key_of(l)) if m != "sa" else None
+            fair = (values or {}).get(key_of(l))
             if fair:
                 vals[m].setdefault(key_of(l), (l["match_id"], fair[0] * float(l.get("odds") or 0) + fair[1]))
             kick[m][l["match_id"]] = str(l.get("kickoff_utc") or "")[:10]
@@ -159,7 +159,7 @@ def contest_doc(tickets: List[Dict[str, Any]], today: date, values: Optional[Dic
         row = {"id": m, **s, "paid": round(s["paid"], 2), "even": round(s["even"], 2), "roi": round(s["paid"] / s["n"] - 1, 4) if s["n"] else None,
                "sel": n, "matches": matches, "ret": round(ret, 4) if n else None, "err": round(Z * se, 4) if n else None,
                **verdict(matches, ret, rest, dse, math.ceil((dse ** 2 * matches if matches >= MIN_MATCHES else pooled) * (Z / DIFF) ** 2), len(recent) / span)}
-        if values and m != "sa":
+        if values:
             _, vm, val, vse = _returns(vals[m].values())
             v_others = [x for k in METHODS if k != m for x in vals[k].values()]
             vd = _diff_se(vals[m].values(), v_others) or vse

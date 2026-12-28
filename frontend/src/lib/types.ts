@@ -143,6 +143,8 @@ export interface TicketLeg {
   score?: string | null;
   /** Câștigată la Superbet prin SuperAvantaj: echipa a condus cu 2 goluri, deși nu a câștigat meciul. */
   sa_saved?: boolean;
+  /** „1”/„2” în oferta SuperAvantaj: câștigă și la 2 goluri avans. */
+  sa?: boolean;
   reasons?: string[];
   odds_source?: string | null;
   bookmaker?: string | null;

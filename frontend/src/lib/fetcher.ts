@@ -47,6 +47,8 @@ export function getJSON<T>(path: string, opts: { fresh?: boolean } = {}): Promis
 export function clearCache() { cache.clear(); stamps.clear(); }
 
 const watchers = new Set<() => void>();
+/** Anunță când Robotul a publicat date noi (pentru date ținute în afara componentelor). */
+export const onFreshData = (f: () => void) => { watchers.add(f); };
 // Rețea lentă: service worker-ul a dat întâi ultima copie; când sosesc cifrele noi, paginile deschise le iau pe loc.
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   let t: ReturnType<typeof setTimeout> | undefined;

@@ -56,7 +56,7 @@ def main(db: str, src: str) -> None:
             if rest.startswith("SB:"):
                 mk, ln, sel = "sb", 0, rest
                 b = price_pick(conn, int(mid), rest, canon_utc((now - timedelta(hours=8)).isoformat()), canon_utc(now.isoformat()))
-                lim = (1.50, 2.60, 0.94, 1.01)
+                lim = (1.50, 2.60, 0.94, 1.03 if b and b.get("sa") else 1.01)
             else:
                 mk, ln, sel = rest.split("|")
                 b = next((b for b in fair_board(conn, int(mid), now) if (b["market"], b["line"], b["selection"]) == (mk, float(ln), sel)), None)
@@ -64,7 +64,7 @@ def main(db: str, src: str) -> None:
             assert m and b, f"{key}: fără meci, ofertă sau preț corect"
             assert lim[0] <= b["odds"] <= lim[1] and lim[2] <= b["q"] < lim[3], f"{key}: în afara regulilor {b}"
             legs.append({"match_id": int(mid), "home": m[0], "away": m[1], "date": m[2][:10], "market": mk, "line": float(ln),
-                         "selection": sel, "odds": b["odds"], "p": b["p"], **({"refund": b["refund"]} if b.get("refund", 0) > 0.0005 else {}), "reason": spec["reasons"][key]})
+                         "selection": sel, "odds": b["odds"], "p": b["p"], **({"refund": b["refund"]} if b.get("refund", 0) > 0.0005 else {}), **({"sa": b["sa"]} if b.get("sa") else {}), "reason": spec["reasons"][key]})
         assert len({x["match_id"] for x in legs}) == len(legs), "două selecții din același meci"
         legs.sort(key=lambda x: x["date"])
         total, p = math.prod(x["odds"] for x in legs), math.prod(x["p"] + x.get("refund", 0) for x in legs)

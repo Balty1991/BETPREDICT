@@ -19,10 +19,9 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-import numpy as np
-
 from betpredict.builder import claude_markets as CM, week_tickets as W
 from betpredict.builder.calea100 import bonus_on
+from betpredict.builder.claude_markets import sa_extra as extra
 from betpredict.timeutil import canon_utc, ro_date_of
 
 KIND = "acca_sa"
@@ -30,6 +29,7 @@ ODDS = (1.42, 2.40)
 QMIN, QMAX = 0.95, 1.00      # cota Superbet față de prețul corect, fără SuperAvantaj; peste 1,00 sunt de obicei prețuri vechi
 QSA = 0.98                   # valoarea minimă a unei selecții, cu SuperAvantaj
 STAKE_U = 0.02
+LIST_LO = 1.30               # în lista din Predicții intră și cotele mici; pe bilete nu, că nu prind SuperBonusul
 
 
 @dataclass(frozen=True)
@@ -49,20 +49,7 @@ TIERS = (Tier("sa10", 10.0, (8.5, 13.0), (3, 6), (0, 1), 14, 2, True),
          Tier("sa100", 100.0, (90.0, 140.0), (6, 11), (1, 2, 3), 16, 3, False))
 
 
-def _touch(h: int, a: int) -> float:
-    """Din toate ordinele golurilor unui scor h–a pe care gazdele NU îl câștigă, partea în care au condus cu 2."""
-    return math.comb(h + a, a + 2) / math.comb(h + a, h) if h <= a and a + 2 <= h + a else 0.0
-
-
-TOUCH = (np.array([_touch(int(h), int(a)) for h, a in zip(CM.FH, CM.FA)]), np.array([_touch(int(a), int(h)) for h, a in zip(CM.FH, CM.FA)]))
-
-
-def extra(g: np.ndarray) -> Tuple[float, float]:
-    """(gazde, oaspeți): șansa să conducă oricând cu 2 goluri și să nu câștige."""
-    return float(g @ TOUCH[0]), float(g @ TOUCH[1])
-
-
-def pool(conn: sqlite3.Connection, now: datetime) -> List[Dict[str, Any]]:
+def pool(conn: sqlite3.Connection, now: datetime, lo: float = ODDS[0]) -> List[Dict[str, Any]]:
     """La fiecare meci din ofertă, echipa cu valoarea cea mai mare."""
     sa = {r[0] for r in conn.execute("SELECT match_id FROM sb_flags WHERE sa=1")}
     since, until = canon_utc((now - timedelta(hours=W.PIN_MAX_H)).isoformat()), canon_utc(now.isoformat())
@@ -76,7 +63,7 @@ def pool(conn: sqlite3.Connection, now: datetime) -> List[Dict[str, Any]]:
         offer, ex, best = CM.current_offer(conn, m.match_id), extra(g), None
         for k, (oc, sel) in enumerate((("1", "HOME"), ("2", "AWAY"))):
             price, p = offer.get(("Final", oc)), float(g[CM.RES == 2 * k].sum())
-            if not price or not ODDS[0] <= price <= ODDS[1] or not QMIN <= p * price <= QMAX:
+            if not price or not lo <= price <= ODDS[1] or not QMIN <= p * price <= QMAX:
                 continue
             x = {"m": m, "selection": sel, "odds": price, "p0": p, "extra": ex[k], "p": p + ex[k], "q": (p + ex[k]) * price,
                  "team": m.home if k == 0 else m.away}
@@ -85,6 +72,16 @@ def pool(conn: sqlite3.Connection, now: datetime) -> List[Dict[str, Any]]:
         if best:
             out.append(best)
     return out
+
+
+def list_doc(conn: sqlite3.Connection, now: datetime) -> Dict[str, Any]:
+    """api/superavantaj.json: selecțiile la preț bun (de la 1,30, unde s-a măsurat) și toate meciurile viitoare din ofertă, pentru semnul din aplicație."""
+    iso = canon_utc(now.isoformat())
+    ids = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT m.id, m.home_id, m.away_id FROM match m JOIN sb_flags f ON f.match_id=m.id WHERE f.sa=1 AND m.kickoff_utc>?", (iso,))}
+    rows = [{"match_id": x["m"].match_id, "kickoff_utc": x["m"].kickoff_utc, "day": x["m"].day, "home": x["m"].home, "away": x["m"].away, "league": x["m"].league,
+             "home_id": ids.get(x["m"].match_id, (None, None))[0], "away_id": ids.get(x["m"].match_id, (None, None))[1],
+             "sel": x["selection"], "odds": x["odds"], "p": round(x["p"], 4), "extra": round(x["extra"], 4), "q": round(x["q"], 4)} for x in pool(conn, now, LIST_LO)]
+    return {"schema": "betpredict.superavantaj.v1", "generated_at": iso, "rows": rows, "matches": sorted(ids)}
 
 
 def value(legs: Sequence[Dict[str, Any]]) -> float:

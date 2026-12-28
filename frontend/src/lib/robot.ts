@@ -8,6 +8,7 @@ import type { Day, Match, Prediction, Ticket, TicketLeg, LegResult, TicketStatus
 import { roTime } from './format';
 import { marketKey, settleSelection, isFinished, VOID_STATUSES, qWon } from './markets';
 import { correlatedChance } from './correlate';
+import { bonusOn } from './value';
 
 export interface Candidate { m: Match; p: Prediction; odds: number; pAdj: number; lo: number; lp: number; estimated: boolean }
 export const evAdj = (c: Candidate) => c.pAdj * c.odds - 1;
@@ -574,6 +575,14 @@ export function settledOdds(t: Pick<Ticket, 'legs' | 'settled_odds'>): number | 
   return Math.round(m * 100) / 100;
 }
 
+/** Câștigată fără ca echipa să bată: a condus cu 2 goluri (SuperAvantaj). */
+function saSaved(l: TicketLeg): boolean {
+  if (l.sa_saved) return true;
+  const s = /^(\d+)[-–:](\d+)$/.exec(l.score ?? '');
+  if (l.result !== 'won' || l.market !== '1x2' || !s) return false;
+  return l.selection === 'HOME' ? +s[1] <= +s[2] : l.selection === 'AWAY' ? +s[2] <= +s[1] : false;
+}
+
 export function settleTicket(t: Ticket, results: Map<number, MatchResult>): Ticket {
   let lost = false, pending = false, settled = 0, eff = 1, allVoid = true;
   const legs = t.legs.map((l) => {
@@ -586,10 +595,14 @@ export function settleTicket(t: Ticket, results: Map<number, MatchResult>): Tick
     // linie asiatică pe jumătate pierdută: jumătate din miză merge mai departe la cota 1 (ca la Superbet: selecția valorează 0,5)
     else if (result === 'half_lost') { eff *= 0.5; allVoid = false; }
     else if (result !== 'void') allVoid = false;
-    return { ...l, result, score };
+    const done = { ...l, result, score };
+    return saSaved(done) ? { ...done, sa_saved: true } : done;
   });
   const status: TicketStatus = lost ? 'lost' : pending ? 'pending' : allVoid ? 'void' : eff > 1.0001 ? 'won' : eff > 0.9999 ? 'void' : 'partial';
-  return { ...t, legs, status, settled_legs: settled, legs_count: legs.length, effective_odds: lost ? 0 : Math.round(eff * 100) / 100 };
+  // SuperBonus la plată: deloc dacă o selecție a fost salvată de SuperAvantaj; pe biletul făcut de mine se numără doar selecțiile câștigate
+  const bonus = status === 'won' && t.superbonus
+    ? legs.some(saSaved) ? 0 : t.kind === 'manual' ? bonusOn(legs.filter((l) => l.result === 'won').map((l) => l.odds)) : t.superbonus : t.superbonus;
+  return { ...t, ...(bonus === t.superbonus ? {} : { superbonus: bonus }), legs, status, settled_legs: settled, legs_count: legs.length, effective_odds: lost ? 0 : Math.round(eff * 100) / 100 };
 }
 
 export function resultsFromDays(days: Array<Day | null>): Map<number, MatchResult> {

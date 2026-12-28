@@ -4,7 +4,7 @@ import math
 import sqlite3
 from datetime import date, datetime, timezone
 
-from betpredict.builder import sa_tickets as T
+from betpredict.builder import claude_markets as CM, sa_tickets as T
 from betpredict.ingest import superavantaj as SA
 from betpredict.ingest.superavantaj import led_by_two
 from betpredict.settle import recheck_settled, won_multiplier
@@ -92,7 +92,7 @@ def test_touch_probability_matches_all_goal_orders():
     for h, a in ((2, 2), (3, 3), (2, 3), (1, 1), (3, 4)):
         orders = set(permutations([1] * h + [-1] * a))
         hit = sum(1 for o in orders if max(sum(o[:k + 1]) for k in range(len(o))) >= 2)
-        assert abs(T._touch(h, a) - hit / len(orders)) < 1e-12
+        assert abs(CM._touch(h, a) - hit / len(orders)) < 1e-12
 
 
 def _future(n):
@@ -142,3 +142,27 @@ def test_three_tiers_no_shared_match_and_refill(monkeypatch):
     assert T.build(c, date(2026, 12, 28), NOW) == {"tickets": 0, "have": True}
     c.execute("UPDATE ticket_leg SET result='lost' WHERE rowid=(SELECT MIN(l.rowid) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.variant='sa50')")
     assert [m["variant"] for m in T.build(c, date(2026, 12, 28), NOW)["made"]] == ["sa50"]  # ~50 pierdut → altul; ~10 rămâne unul pe zi
+
+
+def test_list_claude_and_start_price_count_the_two_goal_lead(monkeypatch):
+    from betpredict.builder import market_settle as MS
+    from betpredict.publish import close_value as V
+
+    monkeypatch.setattr(MS, "teams", lambda raw, home=None: ("Gazde", "Oaspeti"))
+    c = _future(3)
+    c.execute("UPDATE sb_flags SET sa=0 WHERE match_id=100")
+    d = T.list_doc(c, NOW)
+    assert d["matches"] == [101, 102] and {r["match_id"] for r in d["rows"]} == {101, 102}
+    assert all(r["sel"] == "HOME" and r["extra"] > 0 and r["q"] >= T.QSA for r in d["rows"])
+    w = ("2026-12-28T00:00:00Z", "2026-12-28T12:00:00Z")
+    plain, sa = (CM.price_pick(c, m, "SB:Final|1", *w) for m in (100, 101))
+    assert "sa" not in plain and abs(sa["p"] - plain["p"] - sa["sa"]) < 2e-4 and sa["q"] > plain["q"]
+    draw = [CM.price_pick(c, m, "SB:Final|X", *w) for m in (100, 101)]
+    assert draw[0] == draw[1]  # egalul nu are SuperAvantaj
+    leg = lambda m, sel: {"match_id": m, "market": "1x2", "line": 0, "selection": sel, "result": "won", "kickoff_utc": "2026-12-28T17:00:00Z"}  # noqa: E731
+    V.ensure(c)
+    k0 = V.key_of(leg(101, "HOME"))
+    c.execute("INSERT INTO leg_close VALUES (?,?,?,?,?,0)", (*k0, round(plain["p"], 5)))  # socotită înainte de corecție
+    v = V.update(c, [{"legs": [leg(100, "HOME"), leg(101, "HOME")]}])
+    assert abs(v[V.key_of(leg(100, "HOME"))][0] - plain["p"]) < 1e-3 and abs(v[k0][0] - sa["p"]) < 1e-3
+    assert abs(V.update(c, [{"legs": [leg(101, "HOME")]}])[k0][0] - v[k0][0]) < 1e-4  # nu se adaugă de două ori

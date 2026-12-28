@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from betpredict.builder import market_settle as MS  # noqa: E402
-from betpredict.builder.claude_markets import payoff, pinnacle_dist  # noqa: E402
+from betpredict.builder.claude_markets import _sa_add, payoff, pinnacle_dist  # noqa: E402
 from betpredict.builder.claude_tickets import _load_picks, fair_board  # noqa: E402
 from betpredict.timeutil import canon_utc  # noqa: E402
 
@@ -41,7 +41,7 @@ def main(db: str) -> None:
                 if x["market"] == "sb":
                     g = pinnacle_dist(conn, x["match_id"], canon_utc((ko - timedelta(hours=6)).isoformat()), canon_utc(ko.isoformat()))
                     v = payoff(*MS.split_key(x["selection"]))
-                    q1 = float(g @ v[0]) * x["odds"] + float(g @ v[1]) if g is not None and v else None
+                    q1 = (float(g @ v[0]) + _sa_add(conn, x["match_id"], g, *MS.split_key(x["selection"]))) * x["odds"] + float(g @ v[1]) if g is not None and v else None
                 else:
                     b = next((b for b in fair_board(conn, x["match_id"], ko, 6) if (b["market"], b["line"], b["selection"]) == key[2:]), None)
                     q1 = b["p"] * x["odds"] if b else None

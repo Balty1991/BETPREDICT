@@ -8,6 +8,8 @@ Ce s-a verificat (27.12.2026), ca să nu se aleagă după impresii:
     prețul corect, cele sub așteptări 1,021; la fel în 6 din 7 sezoane. Întâlnirile directe și odihna: niciun efect.
   * „Sub” a mers mai bine decât „Peste” din 13.11, dar pe 49.663 de meciuri diferența e zero: noroc, nu regulă;
   * cota Superbet crescută cu peste 1,5% în 24 h e capcană („⚠”): valoarea la închidere 0,947 față de 0,959;
+  * „Final” 1/2 în oferta SuperAvantaj (rândurile „SA”) câștigă și la 2 goluri avans: 1.069 de meciuri, cote 1,30–2,40, 0,998 din 1 leu
+    față de 0,959 la scorul final. Șansa asta e deja în p și q;
   * la aceeași cotă de bilet, mai puține selecții la 1,9–2,5 dau șansă cu ~10–20% mai mare decât multe la 1,6.
 
     python scripts/claude_dossier.py --db data.db --hours 48
@@ -124,7 +126,8 @@ def main() -> None:
                   + ", ".join(f"{r['home'][:10]} {r['score']} {r['away'][:10]}" for r in (h.get("recent") or [])[:4]))
         print("  →", " ; ".join(f"{b['market']}|{b['line']:g} {b['selection']} @{b['odds']:.2f} p{b['p']:.0%} q{b['q']:.3f}" for b in opts))
         for b in best:
-            print(f"  * {b['key'][3:]} @{b['odds']:.2f} p{b['p']:.0%}" + (f" ramb{b['refund']:.0%}" if b["refund"] > .005 else "") + f" q{b['q']:.3f}")
+            print(f"  * {b['key'][3:]} @{b['odds']:.2f} p{b['p']:.0%}" + (f" ramb{b['refund']:.0%}" if b["refund"] > .005 else "") + f" q{b['q']:.3f}"
+                  + (f"  SA (+{b['sa']:.1%} din 2 goluri avans, inclus în q)" if b.get("sa") else ""))
         for n, i, pr, ev in conn.execute("SELECT name, info, price, ev FROM sb_boost WHERE match_id=? AND last_seen>=? AND ev>0", (m["id"], canon_utc((now - timedelta(hours=3)).isoformat()))):
             print(f"  + cotă mărită: {n} {i or ''} @{pr:.2f} ev{ev:+.1%}")
     print(f"\nSărite, deja pe {match_cap.MATCH_CAP} bilete în joc: {len(full)}")

@@ -107,6 +107,7 @@ def _insert(conn: sqlite3.Connection, t: Dict[str, Any], target: float, legs: Li
     back = math.prod((x["p"] * x["odds"] + x.get("refund", 0)) for x in legs)
     bonus = bonus_on([x["odds"] for x in legs], [str(x["market"]).startswith("boost") for x in legs])
     payout = total + (total - 1) * bonus
+    clean = math.prod(1 - x.get("sa", 0) / x["p"] for x in legs)  # un bilet salvat de SuperAvantaj nu mai primește SuperBonus
     notes = {"claude": True, "superbonus": bonus, "payout_bonus": round(payout, 2),
              "leg_p": {f"{x['match_id']}|{x['selection']}": round(x["p"], 4) for x in legs},
              "leg_reasons": [{"m": x["match_id"], "s": x["selection"], "r": [x["reason"]]} for x in legs if x.get("reason")],
@@ -115,7 +116,7 @@ def _insert(conn: sqlite3.Connection, t: Dict[str, Any], target: float, legs: Li
         tid = conn.execute(
             """INSERT INTO ticket (kind, variant, created_by, target_odds, total_odds, p_ticket, ev, stake, status, created_at, notes, day)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (KIND, t["variant"], "claude", target, round(total, 2), round(p, 8), round(back * payout / total - 1, 4), 1.0, "pending", created,
+            (KIND, t["variant"], "claude", target, round(total, 2), round(p, 8), round(back * (1 + clean * (payout / total - 1)) - 1, 4), 1.0, "pending", created,
              json.dumps(notes, ensure_ascii=False), day)).lastrowid
         for x in legs:
             conn.execute("INSERT INTO ticket_leg (ticket_id, prediction_id, match_id, market, selection, odds, odds_source) VALUES (?,?,?,?,?,?,?)",

@@ -86,6 +86,30 @@ def score_dist(p1x2: Sequence[float], overs: Dict[float, float]) -> np.ndarray:
     return g / g.sum()
 
 
+def _touch(h: int, a: int) -> float:
+    """Din toate ordinele golurilor unui scor h–a pe care gazdele NU îl câștigă, partea în care au condus cu 2."""
+    return math.comb(h + a, a + 2) / math.comb(h + a, h) if h <= a and a + 2 <= h + a else 0.0
+
+
+TOUCH = (np.array([_touch(int(h), int(a)) for h, a in zip(FH, FA)]), np.array([_touch(int(a), int(h)) for h, a in zip(FH, FA)]))
+SA_SIDE = {("Final", "1"): 0, ("Final", "2"): 1}
+
+
+def sa_extra(g: np.ndarray) -> Tuple[float, float]:
+    """(gazde, oaspeți): șansa să conducă oricând cu 2 goluri și să nu câștige; se plătește la „Final” 1/2 în oferta SuperAvantaj."""
+    return float(g @ TOUCH[0]), float(g @ TOUCH[1])
+
+
+def in_sa(conn: sqlite3.Connection, match_id: int) -> bool:
+    r = conn.execute("SELECT sa FROM sb_flags WHERE match_id=?", (match_id,)).fetchone()
+    return bool(r and r[0])
+
+
+def _sa_add(conn: sqlite3.Connection, match_id: int, g: np.ndarray, mn: str, oc: str) -> float:
+    k = SA_SIDE.get((mn, oc))
+    return sa_extra(g)[k] if k is not None and in_sa(conn, match_id) else 0.0
+
+
 def current_offer(conn: sqlite3.Connection, match_id: int) -> Dict[Tuple[str, str], float]:
     """Oferta Superbet de acum, cu echipele ca {H}/{A} (cheile din ``market_settle``)."""
     # rândurile necitite la ultima citire a meciului sunt piețe scoase, cu preț vechi (păreau „peste prețul corect”)
@@ -116,8 +140,9 @@ def price_pick(conn: sqlite3.Connection, match_id: int, key: str, since: str, un
     price, g, v = current_offer(conn, match_id).get((mn, oc)), pinnacle_dist(conn, match_id, since, until), payoff(mn, oc)
     if not price or g is None or v is None or AVOID.search(mn):
         return None
-    p, back = float(g @ v[0]), float(g @ v[1])
-    return {"odds": price, "p": round(p, 4), "refund": round(back, 4), "q": round(p * price + back, 4)}
+    x = _sa_add(conn, match_id, g, mn, oc)
+    p, back = float(g @ v[0]) + x, float(g @ v[1])
+    return {"odds": price, "p": round(p, 4), "refund": round(back, 4), "q": round(p * price + back, 4), **({"sa": round(x, 4)} if x else {})}
 
 
 def best_markets(conn: sqlite3.Connection, match_id: int, since: str, until: str, lo: float = 1.5, hi: float = 2.6,
@@ -134,8 +159,9 @@ def best_markets(conn: sqlite3.Connection, match_id: int, since: str, until: str
         if v is None:
             continue
         f = family(mn)
-        p, back = float(g @ v[0]), float(g @ v[1])
+        x = _sa_add(conn, match_id, g, mn, oc)
+        p, back = float(g @ v[0]) + x, float(g @ v[1])
         q = p * price + back
         if f not in best or q > best[f]["q"]:
-            best[f] = {"market": mn, "selection": oc, "key": MS.key_of(mn, oc), "odds": price, "p": round(p, 4), "refund": round(back, 4), "q": round(q, 4)}
+            best[f] = {"market": mn, "selection": oc, "key": MS.key_of(mn, oc), "odds": price, "p": round(p, 4), "refund": round(back, 4), "q": round(q, 4), **({"sa": round(x, 4)} if x else {})}
     return sorted(best.values(), key=lambda x: -x["q"])[:top]

@@ -3,7 +3,8 @@ Pinnacle dinaintea meciului. Înmulțită cu cota de pe bilet arată cât valora
 deosebesc de peste 10 ori mai repede decât după meciuri câștigate și pierdute.
 
 Golurile (și reprizele) vin din distribuția de scoruri care redă 1X2 și „peste” de la Pinnacle. Pinnacle nu dă cornere: acolo folosim
-ultima cotă Superbet fără marjă, iar golurile și cornerele se socotesc independente. Se calculează o dată, după meci, în ``leg_close``."""
+ultima cotă Superbet fără marjă, iar golurile și cornerele se socotesc independente. La „Final” 1/2 din oferta SuperAvantaj se
+adaugă șansa ca echipa să conducă cu 2 goluri și să nu câștige (calculat 1,005 din 1 leu, ieșit 0,998 pe 1.069 de meciuri). Se calculează o dată, după meci, în ``leg_close``."""
 from __future__ import annotations
 
 import re
@@ -97,13 +98,17 @@ def fair(conn: sqlite3.Connection, g: Optional[np.ndarray], k: Key) -> Tuple[Opt
 def ensure(conn: sqlite3.Connection) -> None:
     conn.execute("""CREATE TABLE IF NOT EXISTS leg_close (match_id INTEGER NOT NULL, market TEXT NOT NULL, line TEXT NOT NULL,
                     selection TEXT NOT NULL, p REAL, back REAL, PRIMARY KEY (match_id, market, line, selection)) WITHOUT ROWID""")
+    conn.execute("CREATE TABLE IF NOT EXISTS sa_close (match_id INTEGER PRIMARY KEY, home REAL, away REAL)")
 
 
 def update(conn: sqlite3.Connection, tickets: Iterable[Dict[str, Any]], per_run: int = PER_RUN) -> Dict[Key, Tuple[float, float]]:
     """Completează ``leg_close`` pentru selecțiile terminate și întoarce tot ce se știe."""
-    from betpredict.builder.claude_markets import pinnacle_dist
+    from betpredict.builder.claude_markets import SA_SIDE, pinnacle_dist, sa_extra
 
     ensure(conn)
+    sa = {r[0] for r in conn.execute("SELECT match_id FROM sb_flags WHERE sa=1")}
+    ex = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT match_id, home, away FROM sa_close")}
+    side = lambda k: SA_SIDE.get(_name(k[1], k[2], k[3]) or ("", "")) if k[0] in sa else None  # noqa: E731
     known = {(r[0], r[1], r[2], r[3]): (r[4], r[5]) for r in conn.execute("SELECT match_id, market, line, selection, p, back FROM leg_close")}
     todo: Dict[int, List[Key]] = {}
     kick: Dict[int, str] = {}
@@ -112,13 +117,16 @@ def update(conn: sqlite3.Connection, tickets: Iterable[Dict[str, Any]], per_run:
             if leg.get("match_id") is None or not leg.get("result") or leg["result"] == "pending" or not leg.get("kickoff_utc"):
                 continue
             k = key_of(leg)
-            if k not in known and k not in todo.get(k[0], []):
+            if (k not in known or (k[0] not in ex and side(k) is not None)) and k not in todo.get(k[0], []):
                 todo.setdefault(k[0], []).append(k)
                 kick[k[0]] = leg["kickoff_utc"]
-    rows = []
+    rows, new_ex = [], []
     for mid in sorted(todo, key=lambda m: kick[m], reverse=True)[:per_run]:
         ko = datetime.fromisoformat(kick[mid].replace("Z", "+00:00"))
         g = pinnacle_dist(conn, mid, canon_utc((ko - timedelta(hours=AGE_H)).isoformat()), canon_utc(ko.isoformat()))
+        if mid in sa and mid not in ex:
+            ex[mid] = sa_extra(g) if g is not None else (0.0, 0.0)
+            new_ex.append((mid, *(round(x, 5) for x in ex[mid])))
         for k in todo[mid]:
             p, back = fair(conn, g, k)
             known[k] = (p, back)
@@ -126,4 +134,10 @@ def update(conn: sqlite3.Connection, tickets: Iterable[Dict[str, Any]], per_run:
     if rows:
         with conn:
             conn.executemany("INSERT OR REPLACE INTO leg_close VALUES (?,?,?,?,?,?)", rows)
-    return {k: v for k, v in known.items() if v[0] is not None}
+            conn.executemany("INSERT OR REPLACE INTO sa_close VALUES (?,?,?)", new_ex)
+    out = {}
+    for k, (p, back) in known.items():
+        if p is not None:
+            s = side(k)
+            out[k] = (p + ex.get(k[0], (0.0, 0.0))[s] if s is not None else p, back)
+    return out

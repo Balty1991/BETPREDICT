@@ -290,6 +290,7 @@ export default function PredictionsPage() {
       <PageTop title={MODE_TITLE[marketMode]} sub={MODE_SUB[marketMode]} back={main ? undefined : { to: '/predictii', label: 'Predicții' }} help={<>
         <p><b>Recomandate</b>: predicțiile din care Robotul face biletele. Atinge una ca să vezi de ce e aleasă.</p>
         <p><b>Toate meciurile</b>: cea mai bună predicție la fiecare meci. Din filtre poți cere o piață, o șansă minimă sau toate predicțiile.</p>
+        <p><b>SuperAvantaj</b> (în Recomandate): victorii care se plătesc și dacă echipa conduce la un moment dat cu 2 goluri, la un preț bun acum.</p>
         <p><b>Șansa</b> e estimarea aplicației. <b>Cota</b> din dreapta se pune pe biletul tău când o atingi.</p>
         <p>Nicio predicție nu bate sigur casa: din 1 leu se întorc în medie cam 0,95. Toate orele sunt în ora României.</p>
       </>} />

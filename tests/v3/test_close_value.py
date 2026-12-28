@@ -65,4 +65,4 @@ def test_contest_decides_faster_on_start_price():
     assert {r["id"]: r["verdict"] for r in C.contest_doc(a + b + c, date(2026, 12, 28))["methods"]}["muse"] == "open"
     d = {r["id"]: r for r in C.contest_doc(a + b + c, date(2026, 12, 28), {**va, **vb, **vc})["methods"]}
     assert d["muse"]["verdict"] == "better" and d["claude"]["verdict"] == "same" and d["cornere"]["verdict"] == "few"
-    assert d["muse"]["val"] == pytest.approx(1.02, abs=0.02) and "val" not in d["sa"]
+    assert d["muse"]["val"] == pytest.approx(1.02, abs=0.02) and d["sa"]["val"] is None

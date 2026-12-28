@@ -311,6 +311,13 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         mname, _, outcome = x["selection"].partition("|")
         x["label"] = short_bb_label(mname, outcome)
         x["sb_pick"] = _sb_pick(conn, x["match_id"], mname, outcome)
+    if pending:  # „1”/„2” plătite și la 2 goluri avans
+        from betpredict.builder.claude_markets import in_sa
+        from betpredict.ingest import superavantaj as SA
+
+        for x in out_legs:
+            if not x["result"] and SA.side(x["market"], x["selection"]) is not None and in_sa(conn, x["match_id"]):
+                x["sa"] = True
     play = None
     if pending and t["kind"] in PLAY_KINDS:
         try:
@@ -683,6 +690,12 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
         write_json(out_root / "api" / "recommended.json", recommended_doc(conn))
     except Exception as exc:  # noqa: BLE001 — lista recomandată nu oprește publicarea biletelor
         _soft("recomandate", exc)
+    try:
+        from betpredict.builder.sa_tickets import list_doc
+
+        write_json(out_root / "api" / "superavantaj.json", list_doc(conn, datetime.now(timezone.utc)))
+    except Exception as exc:  # noqa: BLE001
+        _soft("lista SuperAvantaj", exc)
     try:  # analiza pe meci: api/match/<id>.json (ofertă Superbet, următoarele 3 zile)
         from betpredict.publish.match_analysis import publish_match_analysis
 

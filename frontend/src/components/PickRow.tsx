@@ -6,6 +6,7 @@ import { isFinished, isStarted, plainPick } from '@/lib/markets';
 import { MarketsSheet, toLeg } from '@/components/MatchCard';
 import { ResultBadge } from '@/components/kit';
 import { acc } from '@/components/nova/ui';
+import { isSa, useSuperAvantaj } from '@/lib/superavantaj';
 import { actions, useStore } from '@/lib/store';
 import type { Match, Prediction, TicketLeg } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -34,15 +35,17 @@ function Ring({ p }: { p?: number | null }) {
 }
 
 /** Cardul de predicție, la fel în „Recomandate” și în „Toate meciurile”: șansa în inel, pariul, echipele și cota care se pune pe bilet. */
-export function PickRow({ id, day, kickoff, home, away, homeLogo, awayLogo, league, pick, p, odds, leg, started, score, badge, more }: {
+export function PickRow({ id, day, kickoff, home, away, homeLogo, awayLogo, league, pick, p, odds, leg, started, score, badge, more, tone }: {
   id: number; day?: string | null; kickoff: string; home: string; away: string; homeLogo?: string | null; awayLogo?: string | null; league?: string | null; pick: string; p?: number | null; odds?: number | null;
-  /** selecția pentru bilet; fără ea cota se vede, dar nu se poate pune */ leg?: TicketLeg | null; started?: boolean; score?: string | null; badge?: ReactNode; /** detaliile de la atingere */ more?: ReactNode;
+  /** selecția pentru bilet; fără ea cota se vede, dar nu se poate pune */ leg?: TicketLeg | null; started?: boolean; score?: string | null; badge?: ReactNode; /** detaliile de la atingere */ more?: ReactNode; tone?: string;
 }) {
   const [open, setOpen] = useState(false);
   const on = useStore((s) => !!leg && s.slip.some((l) => l.match_id === leg.match_id && l.market === leg.market && l.line === leg.line && l.selection === leg.selection));
+  useSuperAvantaj(leg?.market === '1x2');
+  const sa = !!leg && !started && isSa(leg);
   const can = !!leg && !started && odds != null;
   return (
-    <article className={cn('pk-card', on && 'is-on')} style={acc(pickTone(pick))}>
+    <article className={cn('pk-card', on && 'is-on')} style={acc(tone ?? pickTone(pick))}>
       <div className="flex items-center gap-3">
         <button type="button" className="pk-main" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Ring p={p} />
@@ -50,7 +53,7 @@ export function PickRow({ id, day, kickoff, home, away, homeLogo, awayLogo, leag
             <b className="pk-pick">{pick}</b>
             <span className="pk-team"><Crest src={homeLogo} name={home} /><span>{home}</span></span>
             <span className="pk-team"><Crest src={awayLogo} name={away} /><span>{away}</span></span>
-            <span className="pk-sub"><b className="num">{score ?? roTime(kickoff)}</b> {badge}{league && <> · {league}</>}</span>
+            <span className="pk-sub"><b className="num">{score ?? roTime(kickoff)}</b> {sa && <b className="pk-sa">· SuperAvantaj </b>}{badge}{league && <> · {league}</>}</span>
           </span>
         </button>
         <button type="button" disabled={!can} aria-pressed={on} className={cn('pk-odd', on && 'is-on')}
@@ -63,6 +66,7 @@ export function PickRow({ id, day, kickoff, home, away, homeLogo, awayLogo, leag
       {open && (
         <div className="pk-more">
           {more}
+          {sa && <p>SuperAvantaj: pariul câștigă și dacă echipa conduce la un moment dat cu 2 goluri.</p>}
           <Link to={`/meci/${id}${day ? `?zi=${day}` : ''}`} className="pk-link">Analiza meciului<ChevronRight className="h-4 w-4" /></Link>
         </div>
       )}

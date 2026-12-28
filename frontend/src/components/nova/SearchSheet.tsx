@@ -14,6 +14,7 @@ const PLACES: Item[] = [
   { to: '/bilete?fila=limita', name: 'Pierdute la limită', hint: 'Au lipsit unul sau două meciuri', words: 'aproape ratate pierdute', icon: Archive },
   { to: '/bilete?fila=istoric', name: 'Bilete terminate', hint: 'Câștigate și pierdute, pe zile', words: 'istoric pierdute', icon: Archive },
   { to: '/predictii', name: 'Predicții recomandate', hint: 'Selecțiile din care se fac biletele', words: 'ponturi selectii top', icon: Star },
+  { to: '/predictii?sa=1&zi=toate', name: 'Victorii SuperAvantaj', hint: 'Câștigă și la 2 goluri avans', words: 'superavantaj 1x2 favorit victorie', icon: Star },
   { to: '/predictii?mod=ss', name: 'Piețe speciale', hint: 'Cornere, reprize, cartonașe', words: 'cornere masurat stil supersocial', icon: Flag },
   { to: '/predictii?mod=all', name: 'Toate meciurile', hint: 'Predicția fiecărui meci, cu filtre', words: 'meciuri filtre liga cote', icon: LibraryBig },
   { to: '/predictii?mod=exp', name: 'Experimente', hint: 'Se testează, nu intră pe bilete', words: 'experimental hartie', icon: FileText },
