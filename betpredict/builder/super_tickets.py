@@ -19,6 +19,7 @@ import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from betpredict.builder import match_cap
 from betpredict.store import repo
 from betpredict.timeutil import canon_utc
 
@@ -876,6 +877,7 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
     free = len({c.match_id for c in cands_by["long"]} - set(u_l))
     plan: List[Tuple[str, str]] = [("s10", "")] * need_short + [("s50", "")] * need_mid + plan_long
     spec = {v: (t, rng) for v, t, _, rng in TIERS}
+    cap = match_cap.load(conn, today)
     # întâi biletele de azi, apoi setul principal, apoi variantele în plus; în fiecare, cele mai grele întâi
     # (biletul de 10.000 are nevoie de selecțiile cu cotă mai mare, cel de 100 se face din orice)
     plan.sort(key=lambda x: (x[0] not in SHORT, x[0] not in MID, {"": 0, "extra": 1, "test": 2}[x[1]], -spec[x[0]][0] if x[0] not in DAILY else 0))
@@ -887,9 +889,11 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
             fam = "short" if variant in SHORT else "mid" if variant in MID else "long"
             used, made_sets = used_by[bucket or fam], sets_by[bucket or fam]
             legs = None
+            # limita pe meci (match_cap): cele de test nu iau ultimul loc liber
+            free_c = cap.keep(cands_by[fam], reserve=1 if bucket == "test" else 0)
             # biletul de ~10: întâi doar din piețele de nivel A, apoi din toate
             # biletele lungi: întâi cât mai aproape de țintă (LONG_SPANS), apoi cu fereastra mai largă
-            tries = [(cs, sp, lcap, scap) for cs in ([tier_a(cands_by[fam]), cands_by[fam]] if fam == "short" else [cands_by[fam]])
+            tries = [(cs, sp, lcap, scap) for cs in ([tier_a(free_c), free_c] if fam == "short" else [free_c])
                      for sp in ((SPAN,) if fam == "short" else MID_SPANS if fam == "mid" else LONG_SPANS)
                      for lcap, scap in (DIVERSITY_SHORT if fam == "short" else DIVERSITY_LONG) if cs]
             # întâi cât mai variat (ligi diferite, ore diferite), apoi, în zilele cu puține meciuri, cu limite mai largi;
@@ -917,6 +921,7 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
             for c in legs:
                 used[c.match_id] = used.get(c.match_id, 0) + 1
             made_sets.append({c.match_id for c in legs})
+            cap.add(c.match_id for c in legs)
             made.append({"variant": variant, "extra": bucket == "extra", "test": bucket == "test",
                          **_insert(conn, variant, target, legs, today, created, bucket == "extra", bucket == "test")})
     if need_r43:

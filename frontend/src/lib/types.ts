@@ -151,7 +151,7 @@ export interface TicketLeg {
   absences?: { home: number; away: number } | null;
   /** Selecția nu mai e în oferta Superbet (blocată sau scoasă). */
   unavailable?: boolean;
-  /** Cota Superbet de acum, când s-a mișcat cu 10%+ față de bilet. */
+  /** Cota Superbet de acum, când s-a mișcat cu 5%+ față de bilet sau a coborât sub 1,35 (iese de la SuperBonus). */
   odds_now?: number | null;
   /** Piața și selecția exact cum apar pe Superbet (selecțiile Stil), pentru biletul precompletat. */
   sb_pick?: { market: string; outcome: string; ref?: string } | null;
@@ -195,6 +195,8 @@ export interface Ticket {
   paper?: boolean;
   experimental?: boolean;
   playable?: boolean;
+  /** Se mai poate pune acum pe Superbet și cât plătește, la 1 leu, cu SuperBonus (doar înainte de primul meci). */
+  play?: { odds: number; pays: number; pays_was: number; bonus: number; bonus_was: number; missing: number; unread: number; read_at: string | null } | null;
   payout?: number | null;
   /** câte alte bilete active au cel puțin o selecție comună */
   overlap?: number;

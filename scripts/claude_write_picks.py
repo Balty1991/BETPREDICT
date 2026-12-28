@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from betpredict.builder import match_cap  # noqa: E402
 from betpredict.builder.claude_markets import price_pick  # noqa: E402
 from betpredict.builder.claude_tickets import OFFER_MAX_H, PICKS_PATH, TARGETS, _load_picks, fair_board, offer_age_h  # noqa: E402
 from betpredict.timeutil import canon_utc  # noqa: E402
@@ -40,7 +41,11 @@ def main(db: str, src: str) -> None:
     kept = [t for t in (doc["days"].get(spec["day"]) or {}).get("tickets") or [] if t["variant"] not in new]
     check_overlap([(t["variant"], [int(k.split("|", 1)[0]) for k in t["legs"]]) for t in spec["tickets"]]
                   + [(t["variant"], [x["match_id"] for x in t["legs"]]) for t in kept])
-    now, out = datetime.now(timezone.utc), []
+    now, out, cap = datetime.now(timezone.utc), [], match_cap.load(conn)
+    for t in spec["tickets"]:
+        ids = {int(k.split("|", 1)[0]) for k in t["legs"]}
+        assert all(cap.free(m) for m in ids), f"{t['variant']}: deja pe {match_cap.MATCH_CAP} bilete în joc: {[m for m in ids if not cap.free(m)]}"
+        cap.add(ids)
     for t in spec["tickets"]:
         legs = []
         for key in t["legs"]:

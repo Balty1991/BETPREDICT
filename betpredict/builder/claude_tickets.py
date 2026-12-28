@@ -20,6 +20,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
+from betpredict.builder import match_cap
 from betpredict.timeutil import canon_utc
 
 KIND = "claude"
@@ -127,6 +128,7 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     now = now or datetime.now(timezone.utc)
     targets = dict(TARGETS)
     made, skipped = 0, []
+    cap = match_cap.load(conn)
     for t in ((_load_picks().get("days") or {}).get(today.isoformat()) or {}).get("tickets") or []:
         v = t.get("variant")
         if v not in targets or not t.get("legs"):
@@ -144,6 +146,8 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
                 bad = f"{name}: a început"
             elif age is None or age > OFFER_MAX_H:  # se încearcă din nou la rularea următoare, după ce oferta e recitită
                 bad = f"{name}: oferta Superbet e veche ({'necitită' if age is None else f'{age:.0f} h'})"
+            elif not cap.free(leg["match_id"]):
+                bad = f"{name}: meciul e deja pe {match_cap.MATCH_CAP} bilete în joc"
             elif not price or price < float(leg["odds"]) * (1 - MAX_DRIFT):
                 bad = f"{name}: cota {leg['odds']} → {price}"
             if bad:
@@ -153,6 +157,7 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
             skipped.append(f"{v}: {bad}")
             continue
         _insert(conn, t, targets[v], legs, today.isoformat(), now.isoformat(timespec="seconds").replace("+00:00", "Z"))
+        cap.add(x["match_id"] for x in legs)
         made += 1
     return {"tickets": made, **({"skipped": skipped} if skipped else {})}
 

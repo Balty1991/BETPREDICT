@@ -418,8 +418,10 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     plan.sort(key=lambda x: ({"": 0, "extra": 1, "test": 2}[x[1]], -TIER_TARGET[x[0]]))
     inserted = []
     created = repo.now_iso()
+    from betpredict.builder import match_cap
     from betpredict.timeutil import ro_day_bounds_utc
 
+    cap = match_cap.load(conn, today)
     day_end = ro_day_bounds_utc(today)[1][:19]
     # biletele zilei: meciurile lor (pot fi și pe biletele lungi), cel mult DAY_SHARE comune între ele
     d_uses: Dict[int, int] = {}
@@ -432,7 +434,7 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     with conn:
         for i, shape in enumerate(plan_day):
             until_d = (now + timedelta(hours=DAY_HOURS[shape])).strftime("%Y-%m-%dT%H:%M:%S") if shape in DAY_HOURS else day_end
-            dpool = [c for c in pool if c["kickoff"][:19] <= until_d]
+            dpool = [c for c in cap.keep(pool) if c["kickoff"][:19] <= until_d]
             legs, best_p = None, -1.0
             for seed in range(12):
                 cand = _build_to(dpool, TIER_TARGET[shape], TIER_LEGS[shape], d_uses, d_made, random.Random(seed * 17 + i),
@@ -449,13 +451,15 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
             for c in legs:
                 d_uses[c["match_id"]] = d_uses.get(c["match_id"], 0) + 1
             d_made.append(_ids(legs))
+            cap.add(_ids(legs))
             inserted.append({**_insert(conn, shape, legs, today, created), "extra": False})
         for i, (shape, bk) in enumerate(plan):
             uses, made = uses_by[bk], made_by[bk]
             legs = None
             best_p = -1.0
+            free_c = cap.keep(pool)
             for seed in range(12):
-                cand = _build_to(pool, TIER_TARGET[shape], TIER_LEGS[shape], uses, made, random.Random(seed * 31 + i))
+                cand = _build_to(free_c, TIER_TARGET[shape], TIER_LEGS[shape], uses, made, random.Random(seed * 31 + i))
                 if not cand:
                     continue
                 p = 1.0
@@ -468,6 +472,7 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
             for c in legs:
                 uses[c["match_id"]] = uses.get(c["match_id"], 0) + 1
             made.append(_ids(legs))
+            cap.add(_ids(legs))
             inserted.append({**_insert(conn, shape, legs, today, created, bk == "extra", bk == "test"), "extra": bk == "extra", "test": bk == "test"})
     return {"pool": len(pool), "free": free, "active_before": len(active), "inserted": len(inserted), "made": inserted}
 

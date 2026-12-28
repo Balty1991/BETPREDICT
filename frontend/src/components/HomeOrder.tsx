@@ -3,10 +3,10 @@ import { ArrowUp, ArrowDown, SlidersHorizontal, RotateCcw } from 'lucide-react';
 import { Sheet } from './kit';
 
 /** Secțiunile de pe Acasă (brief-ul zilei). */
-export type HomeSection = 'brief' | 's10' | 'pyramid' | 'long' | 'bank';
-const DEFAULT: HomeSection[] = ['s10', 'pyramid', 'brief', 'long', 'bank'];
+export type HomeSection = 'zile' | 'brief' | 's10' | 'pyramid' | 'long' | 'bank';
+const DEFAULT: HomeSection[] = ['zile', 's10', 'pyramid', 'brief', 'long', 'bank'];
 const LABEL: Record<HomeSection, string> = {
-  brief: 'Rezumatul analistului', s10: 'Celelalte bilete de ~10', pyramid: 'Piramide', long: 'Bilete mari în joc', bank: 'Banca',
+  zile: 'Bilete pe zile', brief: 'Rezumatul analistului', s10: 'Celelalte bilete de ~10', pyramid: 'Piramide', long: 'Bilete mari în joc', bank: 'Banca',
 };
 const KEY = 'bp.home.order.v4'; // v4: biletele înaintea analizei
 
@@ -15,7 +15,8 @@ function read(): HomeSection[] {
     const v = JSON.parse(localStorage.getItem(KEY) || 'null') as HomeSection[] | null;
     if (!Array.isArray(v)) return DEFAULT;
     const ok = v.filter((x) => DEFAULT.includes(x));
-    return [...ok, ...DEFAULT.filter((x) => !ok.includes(x))];
+    const nou = DEFAULT.filter((x) => !ok.includes(x)); // o secțiune nouă apare sus, ca să fie văzută
+    return [...nou, ...ok];
   } catch { return DEFAULT; }
 }
 

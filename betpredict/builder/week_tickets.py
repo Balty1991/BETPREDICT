@@ -26,6 +26,7 @@ from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
+from betpredict.builder import match_cap
 from betpredict.timeutil import canon_utc, ro_date_of
 
 KIND = "acca_week"
@@ -171,11 +172,12 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     rep: Dict[str, Any] = {"tickets": 0, "active": len(SLOTS) - len(todo)}
     if not todo:
         return rep
+    cap = match_cap.load(conn, today)
     matches = upcoming(conn, now)
     rep["matches"] = len(matches)
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
     for s in todo:
-        legs, others = market_legs(conn, matches, now, *s[3]), _live_matches(conn)
+        legs, others = market_legs(conn, cap.keep(matches), now, *s[3]), _live_matches(conn)
         near = set(sorted({x["m"].day for x in legs})[:s[9]])
         pick = assemble([x for x in legs if x["m"].day in near], s[4], others, s[8])
         if len(pick) < s[4] and s[9] < DAYS:  # zile sărace: se întinde pe toată săptămâna
@@ -184,5 +186,6 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
             rep[s[1]] = {"skipped": f"doar {len(pick)} meciuri potrivite din {s[5]}"}
             continue
         rep[s[1]] = _insert(conn, s, pick, today, created)
+        cap.add(x["m"].match_id for x in pick)
         rep["tickets"] += 1
     return rep

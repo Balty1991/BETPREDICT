@@ -13,6 +13,7 @@ import { useHomeOrder, HomeOrderButton, type HomeSection } from '@/components/Ho
 import { Head, More, NavRow, SecMark, acc } from '@/components/nova/ui';
 import { TicketHero } from '@/components/nova/Hero';
 import { openSearch } from '@/components/nova/SearchSheet';
+import { isWeek } from '@/lib/board';
 import type { Ticket } from '@/lib/types';
 
 type Brief = { headline?: string; warnings?: string[] };
@@ -44,7 +45,7 @@ export default function HomePage() {
     .filter((t) => t.kind === 'acca_super' && t.variant !== 's10' && !t.extra && !t.test && afterReset(t) && !finished(t))
     .filter((t) => { const id = String(t.id); if (seen.has(id)) return false; seen.add(id); return true; })
     .sort(byOdds);
-  const week7 = [...new Map([...(history.data ?? []), ...full].filter((t) => t.kind === 'acca_week' && !finished(t)).map((t) => [String(t.id), t])).values()].sort(byOdds);
+  const week7 = [...new Map([...(history.data ?? []), ...full, ...(claude.data?.today ?? [])].filter((t) => isWeek(t) && !finished(t)).map((t) => [String(t.id), t])).values()].sort(byOdds);
   const week = addDays(today, -6);
   const won = (history.data ?? []).filter((t) => t.status === 'won' && (t.date ?? '') >= week).length;
   const cornere = full.filter((t) => t.kind === 'acca_corners' && !t.test && !t.extra && !finished(t)).length;
@@ -55,6 +56,12 @@ export default function HomePage() {
   const kick = main ? firstKick(main) : Infinity;
 
   const blocks: Record<HomeSection, ReactNode> = {
+    zile: week7.length > 0 && (
+      <section key="zile">
+        <Head title="Bilete pe zile" to="/bilete?fila=zile" link="Rubrica" />
+        <div className="space-y-2">{week7.map((t) => <TicketRow key={t.id} t={t} title={rowTitle(t)} />)}</div>
+      </section>
+    ),
     s10: s10.length > 1 && (
       <section key="s10">
         <Head title="Cotă ~10 azi" to="/bilete?fila=robot" link="Toate" />
@@ -80,7 +87,6 @@ export default function HomePage() {
     long: (long.length > 0 || history.loading) && (
       <section key="long">
         <div className="nv-list">
-          {week7.length > 0 && <NavRow to="/bilete?fila=zile" mark={<SecMark id="zile" />} name="Bilete pe mai multe zile" hint={`${week7.length} în joc, cote ${week7.map((t) => fo(t.total_odds)).join(' și ')}`} />}
           <More title="Bilete mari în joc" hint={history.loading ? 'Se încarcă…' : `${long.length} bilete, cote ${fo(long[0]?.total_odds)} – ${Math.round(long[long.length - 1]?.total_odds ?? 0).toLocaleString('ro-RO')}`}>
             <div className="space-y-2">{long.map((t) => <TicketRow key={t.id} t={t} title={rowTitle(t)} />)}</div>
           </More>

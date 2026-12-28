@@ -5,6 +5,7 @@ from __future__ import annotations
 from betpredict.softwarn import soft as _soft
 
 import json
+import math
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -99,6 +100,55 @@ def _robot_pick(conn: sqlite3.Connection, match_id: int, market: str, line: Opti
         return {"market": pick[0], "outcome": pick[1], **({"ref": pick[2]} if pick[2] else {})} if pick else None
     r = next((r for r in rows if r[1].strip() == want), None) if want else None
     return {"market": r[0], "outcome": r[1], **({"ref": r[2]} if r[2] else {})} if r else None
+
+
+PLAY_KINDS = ("acca_super", "acca_corners", "acca_week", "claude", "muse")
+PLAY_STALE_MIN = 20    # selecția necitită la ultima citire a meciului = scoasă din ofertă (ca la ``claude_markets``)
+PLAY_MAX_H = 12        # ofertă mai veche de atât: nu știm cât plătește acum
+
+
+def play_now(conn: sqlite3.Connection, legs: List[Dict[str, Any]], now: datetime) -> Optional[Dict[str, Any]]:
+    """Se mai poate pune biletul întreg pe Superbet și cât plătește acum, cu SuperBonus (None după startul primului meci).
+
+    Nu spune „cota a scăzut, sari”: pe 14.273 de selecții (1X2 și goluri, 13.11–27.12.2026) cele scăzute cu 2–10% au întors 0,95 la
+    noua cotă, față de 0,94 la cele neschimbate. Contează doar ce chiar strică biletul: o selecție scoasă sau SuperBonusul pierdut."""
+    from betpredict.builder.calea100 import superbonus
+    from betpredict.timeutil import canon_utc
+
+    if not legs or any(x["result"] or not x["kickoff_utc"] or not x["odds"] for x in legs) \
+            or min(canon_utc(x["kickoff_utc"]) for x in legs) <= canon_utc(now.isoformat()):
+        return None
+    ts = lambda s: datetime.fromisoformat(canon_utc(s).replace("Z", "+00:00"))  # noqa: E731
+    was, cur, missing, unread, read = [], [], 0, 0, []
+    for x in legs:
+        was.append(x["odds"])
+        price = None
+        last = conn.execute("SELECT MAX(observed_at) FROM sb_offer WHERE match_id=?", (x["match_id"],)).fetchone()[0]
+        pk = x.get("sb_pick")
+        if last and now - ts(last) <= timedelta(hours=PLAY_MAX_H):
+            r = conn.execute("SELECT price, observed_at FROM sb_offer WHERE match_id=? AND market_name=? AND outcome=?",
+                             (x["match_id"], pk["market"], pk["outcome"])).fetchone() if pk else None
+            if x.get("unavailable") or (r and ts(last) - ts(r[1]) > timedelta(minutes=PLAY_STALE_MIN)):
+                missing += 1
+                x["unavailable"] = True
+            elif r:
+                price = float(r[0])
+                read.append(last)
+                if abs(price / x["odds"] - 1) >= 0.05 or price < 1.35 <= x["odds"]:  # sub 1,35 nu mai intră la SuperBonus
+                    x["odds_now"] = price
+                else:
+                    x.pop("odds_now", None)
+        if price is None and not x.get("unavailable"):
+            unread += 1
+        cur.append(price or x["odds"])
+
+    def pays(odds: List[float]) -> Tuple[float, float, float]:
+        total, b = math.prod(odds), superbonus(sum(1 for o in odds if o >= 1.35))
+        return round(total, 2), b, round(total + (total - 1) * b, 2)
+
+    (_, b0, p0), (t1, b1, p1) = pays(was), pays(cur)
+    return {"odds": t1, "pays": p1, "pays_was": p0, "bonus": b1, "bonus_was": b0, "missing": missing, "unread": unread,
+            "read_at": canon_utc(min(read)) if read else None}
 
 
 def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = True) -> Dict[str, Any]:
@@ -258,6 +308,12 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         mname, _, outcome = x["selection"].partition("|")
         x["label"] = short_bb_label(mname, outcome)
         x["sb_pick"] = _sb_pick(conn, x["match_id"], mname, outcome)
+    play = None
+    if pending and t["kind"] in PLAY_KINDS:
+        try:
+            play = play_now(conn, out_legs, datetime.now(timezone.utc))
+        except Exception as exc:  # noqa: BLE001 — verdictul nu oprește publicarea
+            _soft("verdictul de pus biletul", exc)
     board = (t["variant"] or "") in ("t100", "t1000", "t10000", "i20", "i30")
     lottery = False if board else bool(notes.get("lottery"))
     sys_k = int((notes.get("backtest") or {}).get("system") or notes.get("system") or 0)
@@ -308,6 +364,8 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         "system_pick": notes.get("system_pick"),
         "systems": [],  # utilizatorul joacă bilete simple; nu publicăm nici calcule de sistem vechi/stale
     }
+    if play:
+        d["play"] = play
     if notes.get("label") and (lottery or notes.get("tier") or notes.get("superbonus_tier")):
         d["variant_label"] = notes["label"]
     elif lottery:

@@ -30,7 +30,7 @@ const TABS: Tab[] = ['top', 'robot', 'cornere', 'zile', 'test', 'claude', 'muse'
 
 const byLiveThenP = (a: Ticket, b: Ticket) => Number(finished(a)) - Number(finished(b)) || (b.p_ticket ?? 0) - (a.p_ticket ?? 0);
 
-/** Bilete: Top azi, Pe rubrici (Robot, Cornere, Claude, Muse, Test, Ale mele) și Terminate. Adresele vechi (`?fila=`, `?bilet=`) merg în continuare. */
+/** Bilete: Rubrici (prima: Robot, Cornere, Pe zile, Claude, Muse, Test, Ale mele), Top azi, Terminate și La limită. Adresele vechi (`?fila=`, `?bilet=`) merg în continuare. */
 export default function TicketsPage() {
   const today = todayRo();
   const { full, map, loading } = useTodayBoard(today);
@@ -94,7 +94,7 @@ export default function TicketsPage() {
 
   const busy = loading || history.loading;
   const focusT = focus ? (all.find((t) => String(t.id) === focus) ?? testDone.find((t) => String(t.id) === focus)) : undefined;
-  const autoTab: Tab = !focusT ? 'top'
+  const autoTab: Tab = !focusT ? 'robot'
     : focusT.test ? 'test'
     : finished(focusT) && !shownTop.has(focus) ? 'istoric'
     : isCorner(focusT) ? 'cornere'
@@ -124,16 +124,17 @@ export default function TicketsPage() {
     <div className="nv-page">
       <PageTop title="Bilete" sub={<><b className="num text-foreground">{total}</b> în joc</>}
         help={<>
-          <p><b>Top azi</b>: dacă vrei să joci puține bilete, primele trei de aici.</p>
           <p><b>Rubrici</b>: toate biletele în joc, după cine le face.</p>
+          <p><b>Top azi</b>: dacă vrei să joci puține bilete, primele trei de aici.</p>
           <p><b>Terminate</b>: tot ce s-a încheiat, câștigat sau pierdut, cu filtre și căutare după echipă.</p>
           <p><b>La limită</b>: biletele pierdute din cauza unui singur meci (din minimum 4) sau a două (din minimum 6), cu meciul care le-a stricat.</p>
+          <p>Pe bilet scrie dacă se mai poate pune întreg și cât plătește acum. Un meci stă pe cel mult 3 bilete ale aplicației (Muse nu intră la socoteală), ca să nu cadă toate odată.</p>
           <p>Atinge un bilet ca să-i vezi meciurile, să-l deschizi pe Superbet sau să-l marchezi „Îl joc”.</p>
         </>} />
       {mode !== 'gata' && mode !== 'limita' && <BudgetLine />}
       <div className="nv-sticky">
         <Switcher<Mode> label="Ce bilete vezi" value={mode} onChange={(m) => setTab(m === 'azi' ? 'top' : m === 'gata' ? 'istoric' : m === 'limita' ? 'limita' : 'robot')}
-          options={[{ value: 'azi', label: 'Top azi' }, { value: 'rubrici', label: 'Rubrici' }, { value: 'gata', label: 'Terminate' }, { value: 'limita', label: 'La limită' }]} />
+          options={[{ value: 'rubrici', label: 'Rubrici' }, { value: 'azi', label: 'Top azi' }, { value: 'gata', label: 'Terminate' }, { value: 'limita', label: 'La limită' }]} />
       </div>
       {mode === 'rubrici' && (
         <div className="nv-pick" role="group" aria-label="Rubrica">
