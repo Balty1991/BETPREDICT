@@ -474,7 +474,9 @@ def test_test_track_separate_comp_and_stats(monkeypatch):
 def test_r43_variant_builds_separately(monkeypatch):
     """14.12: varianta R4-3 din Test — 3 selecții (1X / DNB gazdă / Sub 3,5/4,5), cote 1,25–1,80, alese după
     probabilitatea calibrată, cel mult 6 pe zi, meciuri disjuncte între biletele zilei; statistici separate
-    de Test-ul 100+ (stats_doc.test_r43), fără să amestece cifrele principale."""
+    de Test-ul 100+ (stats_doc.test_r43), fără să amestece cifrele principale. Oprită pe 28.12: implicit nu face nimic."""
+    assert S.R43_ON is False
+    monkeypatch.setattr(S, "R43_ON", True)
     monkeypatch.setattr(S, "SHORT_PER_DAY", 0)
     monkeypatch.setattr(S, "MID_PER_DAY", 0)
     monkeypatch.setattr(S, "LONG_COMP", {})

@@ -77,11 +77,12 @@ export default function TicketsPage() {
   const c50 = cActive.filter((t) => t.variant === '50').sort(byKick);
   const cBig = cActive.filter((t) => !cornerDay(t)).sort(byOdds);
   // Test: în joc din tablou; rezultatele direct din istoric (tabloul zilei nu păstrează biletele Test decontate din zilele trecute)
-  const testTix = active.filter((t) => t.test && (isLong(t) || isCorner(t)));
+  const testTix = active.filter((t) => t.test && t.variant !== 'r43' && (isLong(t) || isCorner(t)));
   const testDone = (history.data ?? []).filter((t) => t.test && finished(t) && afterReset(t)).sort(byNewest);
   // Ale mele
   const now = useNow();
-  const myLeft = active.filter((t) => t.kind !== 'acca_super' && !isCorner(t) && mine(t)).sort(byKick);
+  // R4-3 nu mai are rubrică (oprit pe 28.12): un bilet marcat „Îl joc” rămâne vizibil aici
+  const myLeft = active.filter((t) => (t.kind !== 'acca_super' || t.variant === 'r43') && !isCorner(t) && mine(t)).sort(byKick);
   const myActive = myLeft.filter((t) => !noResult(t, now));
   const myLost = myLeft.filter((t) => noResult(t, now));
   const myDone = all.filter((t) => mine(t) && finished(t)).sort(byNewest);

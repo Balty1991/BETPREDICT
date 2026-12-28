@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { FlaskConical, Flag, Shuffle, History } from 'lucide-react';
+import { FlaskConical, Flag, History } from 'lucide-react';
 import { TicketRow, tierLabel } from '@/components/TicketCard';
 import { Skeleton } from '@/components/kit';
 import { actions, useStore } from '@/lib/store';
@@ -7,7 +7,7 @@ import type { Ticket } from '@/lib/types';
 import { Fold, Group, Ladder, Switch } from './parts';
 import { bigLbl, byOdds, type Agg, type CornerDoc, type Tone, type TrackDoc } from './shared';
 
-/** Fila „Test”: bilete de probă, urmărite separat de cifrele principale. Trei rubrici — Test 100+ Robot, Test R4-3,
+/** Fila „Test”: bilete de probă, urmărite separat de cifrele principale. Două rubrici — Test 100+ Robot și
  *  Test Cornere — fiecare cu ce testăm, biletele în joc, un rând de monitorizare și rezultatele recente (pliate). */
 
 /** Rezultatele decontate ale unei rubrici Test, pliate; se deschid singure dacă linkul arată spre unul dintre ele. */
@@ -39,7 +39,6 @@ function TestBlock({ icon, title, tone, sub, live, done, agg, ladder, titleFn, f
 
 export function TestTab({ tickets, done, track, ctrack, busy, focusId }: { tickets: Ticket[]; done: Ticket[]; track?: TrackDoc | null; ctrack?: CornerDoc | null; busy: boolean; focusId?: string }) {
   const showTest = useStore((s) => !!s.settings.showTest);
-  const r43 = (t: Ticket) => t.kind === 'acca_super' && t.variant === 'r43';
   const long = (t: Ticket) => t.kind === 'acca_super' && t.variant !== 'r43';
   const corn = (t: Ticket) => t.kind === 'acca_corners';
   const live = [...tickets].sort(byOdds);
@@ -50,9 +49,6 @@ export function TestTab({ tickets, done, track, ctrack, busy, focusId }: { ticke
         sub="Testăm dacă biletele foarte mari (cote de la 100 la 10.000) ies măcar din când în când. Ține câte ~15 în joc."
         live={live.filter(long)} done={done.filter(long)} agg={track?.test}
         ladder={{ slots: [['s100', 5], ['s500', 4], ['s1000', 3], ['s5000', 2], ['s10000', 1]] }} titleFn={(t) => `Cotă ${tierLabel(t)}`} />
-      <TestBlock icon={<Shuffle className="h-5 w-5" />} title="Test R4-3" tone="sec-test" busy={busy} focusId={focusId}
-        sub="Testăm o structură de bilet care a mers în simulare. Simularea s-a făcut pe aceleași date din care a fost aleasă, deci e optimistă; pe termen lung ne așteptăm la o pierdere de ~8%. Verdictul se dă după 100 de bilete terminate."
-        live={live.filter(r43)} done={done.filter(r43)} agg={track?.test_r43} titleFn={() => 'Test R4-3'} />
       <TestBlock icon={<Flag className="h-5 w-5" />} title="Test Cornere" tone="sec-test" busy={busy} focusId={focusId}
         sub="Același test ca la Robot, dar cu bilete mari de cornere (100+). Ține câte ~15 în joc."
         live={live.filter(corn)} done={done.filter(corn)} agg={ctrack?.test}

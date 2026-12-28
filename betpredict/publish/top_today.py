@@ -50,7 +50,9 @@ def rank_day(conn: sqlite3.Connection, day: str, n: int = TOP_N) -> Tuple[List[D
     cur = conn.cursor()
     cur.row_factory = sqlite3.Row  # doar pe cursorul ăsta: conexiunea pipeline-ului rămâne neatinsă
     # 16.12 (cerut): fără piramide și fără biletele Muse — topul e doar din biletele Robotului și Cornerelor
-    cand = cur.execute("SELECT * FROM ticket WHERE day = ? AND status != 'replaced' AND kind NOT IN ('pyramid','muse','claude')",
+    # 28.12: varianta de test R4-3 e oprită, nu mai intră nici în top
+    cand = cur.execute("SELECT * FROM ticket WHERE day = ? AND status != 'replaced' AND kind NOT IN ('pyramid','muse','claude') "
+                       "AND COALESCE(variant,'') != 'r43'",
                        (day,)).fetchall()
     f = type_factors(conn, day)
     rows = []

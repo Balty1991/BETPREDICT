@@ -21,31 +21,32 @@ def _t(c, kind, variant, p, odds, day, status="pending", settled=None):
 
 def test_top_one_per_type_and_type_factor_uses_only_past():
     c = _db()
-    # istoric: tipul s10 a ieșit peste promisiune (2 din ~0,2) → factor plafonat 1,5; r43 sub promisiune (0 din ~2)
+    # istoric: tipul s10 a ieșit peste promisiune (2 din ~0,2) → factor plafonat 1,5; s100 sub promisiune (0 din ~2)
     for _ in range(2):
         _t(c, "acca_super", "s10", 0.1, 10, "2026-12-01", "won", "2026-12-01T22:00:00")
     for _ in range(4):
-        _t(c, "acca_super", "r43", 0.5, 2, "2026-12-01", "lost", "2026-12-01T22:00:00")
+        _t(c, "acca_super", "s100", 0.5, 2, "2026-12-01", "lost", "2026-12-01T22:00:00")
     # o decontare de AZI nu are voie să conteze
     _t(c, "acca_super", "s50", 0.02, 50, "2026-12-10", "won", "2026-12-10T21:00:00")
-    a = _t(c, "acca_super", "r43", 0.45, 2.2, "2026-12-10")
-    b = _t(c, "acca_super", "r43", 0.44, 2.3, "2026-12-10")
+    a = _t(c, "acca_super", "s100", 0.45, 2.2, "2026-12-10")
+    b = _t(c, "acca_super", "s100", 0.44, 2.3, "2026-12-10")
     s = _t(c, "acca_super", "s10", 0.12, 10, "2026-12-10")
     top, rest = T.rank_day(c, "2026-12-10")
     ids = [r["row"]["id"] for r in top]
-    assert a in ids and s in ids and b not in ids          # un singur r43 în top
+    assert a in ids and s in ids and b not in ids          # un singur s100 în top
     assert b in [r["row"]["id"] for r in rest]
     f = T.type_factors(c, "2026-12-10")
-    assert f["acca_super:s10"][0] == 1.5 and f["acca_super:r43"][0] < 1
+    assert f["acca_super:s10"][0] == 1.5 and f["acca_super:s100"][0] < 1
     assert "acca_super:s50" not in f                       # decontat azi → nu intră în corecție
     assert c.row_factory is sqlite3.Row
 
 
 def test_top_excludes_pyramids_and_muse():
     c = _db()
+    x43 = _t(c, "acca_super", "r43", 0.45, 2.2, "2026-12-10")  # varianta oprită pe 28.12
     p = _t(c, "pyramid", "psa", 0.8, 1.3, "2026-12-10")
     m = _t(c, "muse", "m10", 0.3, 8, "2026-12-10")
     r = _t(c, "acca_super", "s10", 0.1, 10, "2026-12-10")
     top, rest = T.rank_day(c, "2026-12-10")
     ids = {x["row"]["id"] for x in top + rest}
-    assert r in ids and p not in ids and m not in ids
+    assert r in ids and p not in ids and m not in ids and x43 not in ids

@@ -729,6 +729,9 @@ TEST_COMP = {"s100": 5, "s500": 4, "s1000": 3, "s5000": 2, "s10000": 1}
 # zilei. Stă în subcategoria Test (notes.test + notes.variant="r4-3"), cu statistici separate de Test-ul 100+.
 # Replay 24.11–11.12: 49,0% intrate, ROI +7,2% — IN-SAMPLE; citirea se face după 100 de bilete decontate,
 # promovare doar cu ROI ≥ 0 și limita de jos a intervalului peste −10%. Nicio schimbare de regulă în fereastră.
+# 28.12 (cerut de Alin): oprită, fără progres — 17 câștigate din 68 față de ~21 așteptate, −45% la miză egală.
+# Nu se mai construiesc bilete; cele vechi rămân în bază și în statistici.
+R43_ON = False
 R43_VARIANT = "r43"
 R43_NOTE = "r4-3"
 R43_PER_DAY = 6
@@ -824,7 +827,7 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
     need_long = len(plan_long)
     r43_today = conn.execute("SELECT COUNT(*) FROM ticket WHERE kind=? AND variant=? AND day=? AND status!='replaced'",
                              (KIND, R43_VARIANT, today.isoformat())).fetchone()[0]
-    need_r43 = max(0, R43_PER_DAY - r43_today)
+    need_r43 = max(0, R43_PER_DAY - r43_today) if R43_ON else 0
     if not need_short and not need_mid and not need_long and not need_r43:
         return {"skipped_existing": len(short_today) + len(mid_today) + len(long_active) + len(extra_active)}
     if pool is None and REC_ONLY:
