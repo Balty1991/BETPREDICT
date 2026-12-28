@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { CalendarRange, Goal, Ticket as TicketIcon, Rocket, Target, Flag, Dices, Trophy } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadTicketsHistory, loadTicketsHistoryLite } from '@/lib/data';
-import { useNow, usePersistMySettlement, useSettledTickets, useTodayBoard } from '@/lib/hooks';
+import { useNow, usePersistMySettlement, useSettledTickets, useStuck, useTodayBoard } from '@/lib/hooks';
 import { useStore } from '@/lib/store';
 import { pickBoard } from '@/lib/board';
 import { todayRo } from '@/lib/format';
@@ -38,6 +38,7 @@ export default function TicketsPage() {
   const { full, map, loading } = useTodayBoard(today);
   const [params, setParams] = useSearchParams();
   const [doneN, setDoneN] = useState(10);
+  const [bar, stuck] = useStuck();
   const tabParam = params.get('fila') as Tab | null;
   const focus = params.get('bilet') ?? '';
   // Istoricul ușor vine primul (paginile nu mai plătesc parsarea celor ~6 MB); cel complet, cu selecțiile biletelor
@@ -138,7 +139,7 @@ export default function TicketsPage() {
           <p>Pe bilet scrie dacă se mai poate pune întreg și cât plătește acum. Un meci stă pe cel mult 3 bilete ale aplicației, plus unul SuperAvantaj și unul Robot 2 (Muse nu intră la socoteală), ca să nu cadă toate odată.</p>
           <p>Atinge un bilet ca să-i vezi meciurile, să-l deschizi pe Superbet sau să-l marchezi „Îl joc”.</p>
         </>} />
-      {tab !== 'test' && tab !== 'extra' && <div className="nv-sticky">
+      {tab !== 'test' && tab !== 'extra' && <div ref={bar} className={stuck ? 'nv-sticky is-stuck' : 'nv-sticky'}>
         <Switcher<Mode> label="Ce bilete vezi" value={mode} onChange={(m) => setTab(m === 'azi' ? 'top' : m === 'gata' ? 'istoric' : m === 'limita' ? 'limita' : 'robot')}
           options={[{ value: 'rubrici', label: 'Rubrici' }, { value: 'azi', label: 'Ce joc azi' }, { value: 'gata', label: 'Terminate' }, { value: 'limita', label: 'La limită' }]} />
       </div>}

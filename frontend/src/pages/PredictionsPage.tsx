@@ -4,7 +4,7 @@ import { NavRow, PageTop, Switcher } from '@/components/nova/ui';
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { SlidersHorizontal, Search, CalendarDays, Flag, FlaskConical } from 'lucide-react';
-import { useDay, useDays } from '@/lib/hooks';
+import { useDay, useDays, useStuck } from '@/lib/hooks';
 import { useAsync, getJSON } from '@/lib/fetcher';
 import { loadDayIndex } from '@/lib/data';
 import { useStore } from '@/lib/store';
@@ -120,6 +120,7 @@ export default function PredictionsPage() {
   const specialMode = ssMode || expMode || topMode;
   const main = topMode || catalog;
   const dayBox = useRef<HTMLDivElement>(null);
+  const [bar, stuck] = useStuck();
   useEffect(() => { // ziua aleasă se vede mereu, și când e la capătul rândului
     const box = dayBox.current, el = box?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (box && el) box.scrollTo({ left: el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2 });
@@ -297,7 +298,7 @@ export default function PredictionsPage() {
       {main && <Switcher<Mode> label="Ce predicții vezi" value={marketMode} onChange={setMarketMode}
         options={[{ value: 'top', label: 'Recomandate' }, { value: 'all', label: 'Toate meciurile' }]} />}
 
-      <div className="filter-bar sticky top-0 z-20 -mx-4 px-4 py-2">
+      <div ref={bar} className={cn('filter-bar sticky top-0 z-20 -mx-4 px-4 py-2', stuck && 'is-stuck')}>
         <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 scrollbar-none" role="group" aria-label="Alege ziua" ref={dayBox}>
           {strip.map((d) => { const on = !isAll && d === date; const [top, bottom] = dayPill(d, today); return (
             <button key={d} type="button" aria-pressed={on} onClick={() => setDate(d)} className={cn('pk-dayb', on && 'pill-on', !available.has(d) && !on && 'opacity-50')}>

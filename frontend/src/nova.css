@@ -220,11 +220,12 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 :root:root .num, :root:root .big-num { font-feature-settings: "tnum" 1, "zero" 0; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
 :root.dark { --nv-surface: 234 30% 10.5%; --nv-line: 230 50% 88% / 0.09; --nv-top: 0 0% 100% / 0.07; }
 :root:not(.dark) { --nv-top: 0 0% 100% / 0; }
-:root:root .app-shell { background-image:
-  radial-gradient(75% 30% at 8% 0%, hsl(262 90% 58% / 0.30), transparent 72%),
+/* Lumina paginii; barele lipite sus o repetă, aliniată la ecran, ca să nu se vadă o margine sub antet. */
+:root.dark { --page-glow: radial-gradient(75% 30% at 8% 0%, hsl(262 90% 58% / 0.30), transparent 72%),
   radial-gradient(70% 28% at 100% 6%, hsl(205 95% 52% / 0.20), transparent 72%),
-  radial-gradient(90% 30% at 60% 104%, hsl(300 80% 50% / 0.12), transparent 70%) !important; }
-:root:not(.dark) .app-shell { background-image: radial-gradient(75% 30% at 8% 0%, hsl(262 90% 70% / 0.26), transparent 72%), radial-gradient(70% 28% at 100% 6%, hsl(200 95% 62% / 0.22), transparent 72%) !important; }
+  radial-gradient(90% 30% at 60% 104%, hsl(300 80% 50% / 0.12), transparent 70%); }
+:root:not(.dark) { --page-glow: radial-gradient(75% 30% at 8% 0%, hsl(262 90% 70% / 0.26), transparent 72%), radial-gradient(70% 28% at 100% 6%, hsl(200 95% 62% / 0.22), transparent 72%); }
+:root:root .app-shell { background-image: var(--page-glow) !important; }
 :root:root .nv-top h1 { font-size: clamp(34px, 9.4vw, 42px) !important; font-weight: 720 !important; }
 :root:root .casa-top { border-bottom: 0; }
 
@@ -316,8 +317,12 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 :root:root .casa-top { background: transparent !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .nv-sticky { background: none; pointer-events: none; } .nv-sticky > * { pointer-events: auto; }
 .nv-sticky .nv-switch { background: hsl(var(--elevated)); box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.7); }
-:root:root .filter-bar { background: linear-gradient(hsl(var(--background) / 0.9) 70%, transparent); }
+/* Barele lipite sus: fără fundal cât stau la locul lor; când trece conținutul pe sub ele îl acoperă de tot și se pierd în jos. */
 :root:root .filter-bar { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.filter-bar::before, .nv-sticky::before { content: ''; position: absolute; inset: 0 0 -14px; z-index: -1; pointer-events: none; opacity: 0; transition: opacity var(--dur-2) ease;
+  background-color: hsl(var(--background)); background-image: var(--page-glow); background-size: 100vw 100dvh; background-position: 0 calc(-56px - var(--safe-top, 0px)); background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 14px), transparent); mask-image: linear-gradient(#000 calc(100% - 14px), transparent); }
+.is-stuck::before { opacity: 1; }
 :root:root .filter-bar button:not([aria-pressed='true']), :root:root .filter-bar label { background: hsl(var(--elevated)); }
 .nv-pyr { --acc: var(--sec-piramida); background: radial-gradient(110% 90% at 0% 0%, hsl(var(--acc) / 0.26), transparent 65%), hsl(var(--nv-surface)); border-color: hsl(var(--acc) / 0.25); border-radius: 24px; }
 .nv-pyr-odd { font-size: 34px; font-weight: 720; }

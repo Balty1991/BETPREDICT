@@ -119,3 +119,18 @@ export function useTodayBoard(today: string, settle = true) {
   const board = useMemo(() => full.filter((t) => !isLostTicket(map.get(t.id) ?? t)), [full, map]);
   return { board, full, map, loading: api.loading };
 }
+
+/** Bară lipită sus: `true` cât conținutul derulează pe sub ea (atunci primește fundal). */
+export function useStuck(): [(el: HTMLElement | null) => void, boolean] {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const box = document.getElementById('bp-scroll');
+    if (!el || !box) return;
+    const check = () => setStuck(box.scrollTop > 0 && el.getBoundingClientRect().top - box.getBoundingClientRect().top < 1);
+    check();
+    box.addEventListener('scroll', check, { passive: true });
+    return () => box.removeEventListener('scroll', check);
+  }, [el]);
+  return [setEl, stuck];
+}
