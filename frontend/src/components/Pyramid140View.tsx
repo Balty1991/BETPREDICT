@@ -97,6 +97,12 @@ function personalAction(a: PyrAction | null | undefined, base: { step: number } 
     text: `Seria ta: ${done} ${done === 1 ? 'pas câștigat' : 'pași câștigați'}, acum treapta ${step}. Poți încasa ${leiRo(mine)} sau continui. Robotul e la pasul ${robotStep} și nu se amestecă cu seria ta.` };
 }
 
+/** La jumătate de bancă, Robotul reia cu restul lui, dar seria mea nouă pornește cu banca mea de start: textul o spune cu sumele mele. */
+function restartAction(a: PyrAction | null | undefined, frac: number, bank: number): PyrAction | null | undefined {
+  if (!a || a.kind !== 'restart' || frac >= 1) return a;
+  return { ...a, text: `Seria s-a pierdut. Seria nouă pornește de la treapta 1 cu banca ta de start, ${leiRo(bank)}; la primul bilet pui ${leiRo(bank * frac)}.` };
+}
+
 function WithdrawField({ max, onWithdraw }: { max: number; onWithdraw: (v: number) => void }) {
   const [t, setT] = useState('');
   const n = Number(t.replace(',', '.'));
@@ -365,7 +371,9 @@ export default function Pyramid140View({ track = '1.40' }: { track?: Track }) {
   // seria mea: dacă am pornit de la treapta 1 într-o zi (și seria Robotului nu s-a rupt de atunci), număr de acolo
   const base = myBase && !restart && run?.id === myBase.run && robotStep >= myBase.step ? myBase : null;
   const step = base ? robotStep - base.step + 1 : robotStep;
-  const ref = base ? base.bank : (run?.start_bank || startBank);
+  // serie nouă: banca Robotului pornește de la capăt, deci și a mea. Împărțirea la startul seriei pierdute (ex. 3,21 lei)
+  // umfla banca mea de zeci de ori (10 lei apăreau ca 311,53).
+  const ref = base ? base.bank : restart ? startBank : (run!.start_bank || startBank);
   // miza mea de azi: miza mea de start × cât a crescut seria de când am pornit (aceleași bilete, aceeași reinvestire)
   // „Sunt la treapta N cu X lei”: suma mea de atunci crește la fel cu seria Robotului
   const gross = base?.amount ? base.amount * (bank / base.bank) : myStart * (bank / ref);
@@ -428,8 +436,8 @@ export default function Pyramid140View({ track = '1.40' }: { track?: Track }) {
         </div>
         <Figures items={[
           { k: 'Pasul', v: <>{shownStep}<small>/{nSteps}</small></>, sub: pendingPast.length ? 'pasul trecut nedecontat' : restart ? 'serie nouă' : `${wins} ${wins === 1 ? 'câștigat' : 'câștigați'}` },
-          { k: paper ? 'Miză pe hârtie' : 'Pui azi', v: main ? leiRo(mine * stakeFrac) : '—', sub: `din ${leiRo(mine)}` },
-          { k: 'Dacă intră', v: main ? leiRo(mine * (1 + stakeFrac * (main.total_odds - 1))) : '—', tone: main ? 'win' : '', sub: `start ${leiRo(personalInitial)}` },
+          { k: paper ? 'Miză pe hârtie' : 'Pui azi', v: main ? leiRo(mine * stakeFrac) : '—', sub: `din banca de ${leiRo(mine)}` },
+          { k: 'Dacă intră', v: main ? leiRo(mine * (1 + stakeFrac * (main.total_odds - 1))) : '—', tone: main ? 'win' : '', sub: stakeFrac < 1 && !base ? `miza de start ${leiRo(myStartRaw)}` : `start ${leiRo(personalInitial)}` },
         ]} />
         <StepBars current={shownStep} n={nSteps} money={mine > 0 ? money : undefined} p={stepChance} />
         {pendingPast.length > 0 && <p className="mt-1 text-center text-[11px] text-warn">Biletul din {pendingPast[pendingPast.length - 1].date} încă nu e decontat. Nu e un pas câștigat.</p>}
@@ -444,7 +452,7 @@ export default function Pyramid140View({ track = '1.40' }: { track?: Track }) {
       <section className="space-y-2.5" aria-label="Biletul de azi">
         {todayTicket}
       </section>
-      <ActionCard a={personalAction(d.action, base, step, completedMySteps, mine, robotStep)} scale={bank > 0 ? mine / bank : myStart / ref} stepShift={base ? base.step - 1 : 0} onCashOut={saveAndRestartMyRun} onUndoCashOut={undoMyRestart} />
+      <ActionCard a={personalAction(restartAction(d.action, stakeFrac, myStart), base, step, completedMySteps, mine, robotStep)} scale={bank > 0 ? mine / bank : myStart / ref} stepShift={base ? base.step - 1 : 0} onCashOut={saveAndRestartMyRun} onUndoCashOut={undoMyRestart} />
       <div className="nv-list">
       <More title="Seriile Robotului" hint="Recordul și fiecare serie, zi cu zi"><SeriesTimeline d={d} track={track} /></More>
       <More title="Banca mea" hint="Miza de start, retrageri, seria ta. E o simulare, nu soldul contului.">
