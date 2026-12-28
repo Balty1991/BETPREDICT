@@ -259,6 +259,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
+      # rularea ține 6–10 minute: dacă între timp a apărut o interfață nouă pe main, cea de la pornire ar pune-o înapoi pe cea veche (28.12)
+      - name: Ultima interfață de pe main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          if git fetch -q --depth 1 origin main; then
+            git restore --source=FETCH_HEAD --staged --worktree -- frontend sw.js || echo "::warning::Rămâne interfața de la pornirea rulării."
+            git diff --cached --stat | tail -1
+          fi
+
       - uses: actions/setup-node@v5
         if: github.ref == 'refs/heads/main' && (steps.mode.outputs.mode != 'closing' || steps.run.outputs.publish == '1')
         with:
