@@ -375,18 +375,20 @@ def load_stil(conn: sqlite3.Connection, now: datetime) -> List:
 # 27.11 (audit): la 0,98 regula scotea 84% din favoriții 1.2–1.8 (nivel A, SuperAvantaj); cei scoși au ieșit +0,1% ± 10,5% (175)
 # la închiderea Superbet, cei păstrați −9% (33) — regula nu avea sprijin. Rămâne doar ca plasă pentru prețuri clar proaste.
 PIN_MIN_RATIO = 0.92   # cota Superbet / prețul corect Pinnacle: sub atât selecția 1X2 nu intră
-PIN_MAX_AGE_H = 3      # cota Pinnacle mai veche de atât nu se mai folosește (înainte putea fi de acum câteva zile)
+PIN_MAX_AGE_H = 3      # „preț corect sau peste” (intră și în afara ferestrelor) se spune doar pe o cotă Pinnacle proaspătă
+PIN_FLOOR_AGE_H = 72   # plasa pentru prețuri proaste: Pinnacle se scrie doar când se schimbă, deci o cotă mai veche e încă valabilă
+                       # (28.12: cu 3 h, 176 din 414 selecții 1X2 cu cotă Pinnacle treceau neverificate, 18 dintre ele sub 0,92)
 PIN_VALUE_RATIO = 1.00 # la preț corect sau peste, un favorit 1.35–1.80 intră și în afara ferestrelor istorice
 PIN_WINDOW = (1.35, 1.80)
 OUT_1X2 = {"1": "HOME", "X": "DRAW", "2": "AWAY"}
 
 
-def pin_fair(conn: sqlite3.Connection, match_ids: Sequence[int], now: datetime) -> Dict[Tuple[int, str], float]:
+def pin_fair(conn: sqlite3.Connection, match_ids: Sequence[int], now: datetime, max_age_h: float = PIN_MAX_AGE_H) -> Dict[Tuple[int, str], float]:
     """Șansa corectă (fără marjă) după ultima cotă Pinnacle 1X2 dinainte de acum, pe meci și ieșire (HOME/DRAW/AWAY)."""
     out: Dict[Tuple[int, str], float] = {}
     ids = list(set(match_ids))
     at = canon_utc(now.isoformat())
-    old = canon_utc((now - timedelta(hours=PIN_MAX_AGE_H)).isoformat())
+    old = canon_utc((now - timedelta(hours=max_age_h)).isoformat())
     for i in range(0, len(ids), 500):
         chunk = ids[i:i + 500]
         last: Dict[int, Dict[str, Tuple[str, float]]] = {}
@@ -577,13 +579,14 @@ def load_recommended(conn: sqlite3.Connection, now: datetime) -> List:
     import re
 
     from betpredict.builder.pool import Cand
+    from betpredict.ingest.superbet import SB_LIVE
 
     lo = canon_utc((now + timedelta(minutes=10)).isoformat())
     hi = canon_utc((now + timedelta(hours=LONG_HORIZON_H)).isoformat())
     rows = conn.execute(
         """SELECT o.match_id, o.market_name, o.outcome, MAX(o.price) AS price, m.kickoff_utc, m.home_name, m.away_name,
                   m.league_id, l.name AS league, m.home_id, m.away_id
-           FROM sb_offer o JOIN match m ON m.id=o.match_id LEFT JOIN league l ON l.id=m.league_id
+           FROM sb_offer o """ + SB_LIVE + """ JOIN match m ON m.id=o.match_id LEFT JOIN league l ON l.id=m.league_id
            WHERE m.kickoff_utc>? AND m.kickoff_utc<=? GROUP BY o.match_id, o.market_name, o.outcome""", (lo, hi)).fetchall()
     out = []
     from betpredict.builder import discovery
@@ -612,7 +615,8 @@ def load_recommended(conn: sqlite3.Connection, now: datetime) -> List:
     from betpredict.ingest.corners import blind_leagues
 
     no_corners = blind_leagues(conn, now)  # ligi fără cornere în BSD: combinația cu cornere nu s-ar mai deconta
-    fair = pin_fair(conn, [r["match_id"] for r in rows if r["market_name"] == "Final"], now)
+    fids = [r["match_id"] for r in rows if r["market_name"] == "Final"]
+    fair, floor = pin_fair(conn, fids, now), pin_fair(conn, fids, now, PIN_FLOOR_AGE_H)
     cal = leg_calibration(conn, now)
     prices: Dict[int, Dict[Tuple[str, str], float]] = {}
     for r in rows:
@@ -651,7 +655,8 @@ def load_recommended(conn: sqlite3.Connection, now: datetime) -> List:
         seg = segment(r["league"], r["kickoff_utc"])
         g = cal["g"].get(seg, 1.0)
         pf = fair.get((r["match_id"], OUT_1X2.get(oc, ""))) if mn == "Final" else None
-        if pf is not None and price * pf < PIN_MIN_RATIO:
+        old = floor.get((r["match_id"], OUT_1X2.get(oc, ""))) if mn == "Final" else None
+        if old is not None and price * old < PIN_MIN_RATIO:
             continue  # Superbet plătește vizibil sub prețul corect Pinnacle: marja ar mânca bonusul
         if pf is not None and price * pf >= PIN_VALUE_RATIO and OUT_1X2.get(oc) != "DRAW" and PIN_WINDOW[0] <= price <= PIN_WINDOW[1] \
                 and (r["league_id"], oc) not in LEAGUE_REC:
@@ -677,7 +682,7 @@ def load_recommended(conn: sqlite3.Connection, now: datetime) -> List:
         else:
             sbk = None
             if disc_sb:  # piață generală găsită de Robot (cheie canonică, echipele → {H}/{A})
-                t = sb_teams.setdefault(r["match_id"], MS.teams(prices.get(r["match_id"], {})))
+                t = sb_teams.setdefault(r["match_id"], MS.teams(prices.get(r["match_id"], {}), r["home_name"]))
                 k = MS.key_of(MS.canon(mn, t), MS.canon(oc, t))
                 sbk = k if k in disc_sb else None
             if sbk:

@@ -961,12 +961,14 @@ def offer_now(conn: sqlite3.Connection, match_id: int, home: str, away: str, nam
         lim = canon_utc((datetime.fromisoformat(last.replace("Z", "+00:00")) - timedelta(minutes=OFFER_STALE_MIN)).isoformat())
     except ValueError:
         lim = ""
-    out: Dict[str, float] = {}
+    out: Dict[str, Any] = {}
+    best: Dict[str, float] = {}
     for mname, outcome, price, seen in rows:
         if (seen or "") < lim:
             continue
         key = MARKETS.get((mname, outcome)) or team_market(mname, outcome, home, away)
-        if key:
+        if key and price > best.get(key, 0):  # aceeași selecție sub două nume: cota mai mare (31% din meciuri la R1/R2)
+            best[key] = price
             out[key] = (mname, outcome) if names else price
     return out
 

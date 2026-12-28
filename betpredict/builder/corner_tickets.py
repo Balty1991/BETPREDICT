@@ -56,11 +56,13 @@ def offer_combo_rows(conn, lo: str, hi: str, price_lo: float = 1.25, price_hi: f
 
     Sugestiile Bet Builder (bb_suggestion) o au doar la câteva meciuri (17.11: 5), oferta citită la mult mai multe (26).
     Aceleași câmpuri ca rândurile din bb_suggestion. Șansa e cea din preț (1 / cotă, cu ~4% marjă): fără avantaj inventat."""
+    from betpredict.ingest.superbet import SB_LIVE
+
     try:
         rows = conn.execute(
             """SELECT o.match_id, o.market_name, o.outcome, MAX(o.price) AS price,
                       m.kickoff_utc, m.home_name, m.away_name, m.league_id, l.name AS league
-               FROM sb_offer o JOIN match m ON m.id = o.match_id LEFT JOIN league l ON l.id = m.league_id
+               FROM sb_offer o """ + SB_LIVE + """ JOIN match m ON m.id = o.match_id LEFT JOIN league l ON l.id = m.league_id
                WHERE m.kickoff_utc>? AND m.kickoff_utc<? AND o.price>=? AND o.price<=?
                  AND lower(o.market_name) LIKE '%gol%' AND lower(o.market_name) LIKE '%cornere%'
                GROUP BY o.match_id, o.market_name, o.outcome""",

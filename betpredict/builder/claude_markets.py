@@ -92,7 +92,7 @@ def current_offer(conn: sqlite3.Connection, match_id: int) -> Dict[Tuple[str, st
     rows = conn.execute("""SELECT market_name, outcome, price FROM sb_offer WHERE match_id=? AND julianday(observed_at)>=
                            (SELECT julianday(MAX(observed_at)) FROM sb_offer WHERE match_id=?) - ?""", (match_id, match_id, OFFER_STALE_MIN / 1440)).fetchall()
     raw = {(r[0], r[1]): float(r[2]) for r in rows if r[2]}
-    t = MS.teams(raw)
+    t = MS.teams(raw, MS.home_of(conn, match_id))
     return {(MS.norm(MS.canon(a, t)), MS.norm(MS.canon(b, t))): p for (a, b), p in raw.items()} if t else {}
 
 

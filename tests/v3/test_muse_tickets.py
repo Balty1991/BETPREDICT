@@ -90,3 +90,21 @@ def test_muse_multiday_ticket_matches_future_leg(monkeypatch, tmp_path):
 def test_real_tier_uses_actual_odds():
     """20.12: „~500” cu cota 36,68 a câștigat și umfla treapta ~500."""
     assert [M.real_tier(x) for x in (2.85, 8.97, 25.99, 34.97, 36.68, 96.39, 242.9, 536)] == ["m5", "m10", "m50", "m50", "m50", "m100", "m500", "m500"]
+
+
+def test_started_match_is_not_put_on_a_ticket(tmp_path, monkeypatch):
+    import sqlite3
+    from datetime import date, datetime, timezone
+
+    from betpredict.builder import muse_tickets as M
+    from betpredict.store import db as DB
+
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    DB.init_db(c)
+    for mid, home, ko in ((1, "Sydney", "2026-12-24T08:40:00Z"), (2, "Porto", "2026-12-24T20:00:00Z")):
+        c.execute("INSERT INTO match (id, kickoff_utc, home_id, away_id, home_name, away_name, status) VALUES (?,?,1,2,?,'X','notstarted')", (mid, ko, home))
+    leg = lambda h: {"home": h, "away": "X", "market": "1x2", "selection": "HOME", "odds": 1.5}  # noqa: E731
+    monkeypatch.setattr(M, "_load_picks", lambda: {"days": {"2026-12-24": {"tickets": [
+        {"variant": "m10", "legs": [leg("Sydney"), leg("Porto")]}, {"variant": "m50", "legs": [leg("Porto")]}]}}})
+    assert M.build(c, date(2026, 12, 24), datetime(2026, 12, 24, 14, 37, tzinfo=timezone.utc))["tickets"] == 1

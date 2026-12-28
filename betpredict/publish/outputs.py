@@ -67,7 +67,7 @@ def _sb_general_pick(conn: sqlite3.Connection, match_id: int, key: str) -> Optio
         rows = conn.execute("SELECT market_name, outcome, price, ref FROM sb_offer WHERE match_id=?", (match_id,)).fetchall()
     except sqlite3.OperationalError:
         return None
-    t = MS.teams({(r[0] or "", r[1] or ""): float(r[2] or 0) for r in rows if r[2]})
+    t = MS.teams({(r[0] or "", r[1] or ""): float(r[2] or 0) for r in rows if r[2]}, MS.home_of(conn, match_id))
     for mn, oc, _p, ref in rows:
         if MS.key_of(MS.canon(mn or "", t), MS.canon(oc or "", t)) == key:
             return {"market": mn, "outcome": oc, **({"ref": ref} if ref else {})}

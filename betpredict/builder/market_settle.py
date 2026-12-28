@@ -6,6 +6,8 @@ la altul. Echipele se află din piața „Egal - Pariul se rambursează (DNB)”
 
 from __future__ import annotations
 
+import difflib
+import math
 import re
 import sqlite3
 from typing import Any, Dict, Iterable, Optional, Tuple
@@ -220,16 +222,29 @@ def settle(mn,oc,m):
 
 
 DNB = "Egal - Pariul se rambursează (DNB)"
+EVEN = 0.05   # cote „Final” la sub ~5% una de alta
 
 
-def teams(prices: Dict[Tuple[str, str], float]) -> Optional[Tuple[str, str]]:
-    """(gazde, oaspeți) cum le scrie Superbet, din DNB + Final: favoritul la DNB e favoritul la Final."""
+def teams(prices: Dict[Tuple[str, str], float], home: Optional[str] = None) -> Optional[Tuple[str, str]]:
+    """(gazde, oaspeți) cum le scrie Superbet, din DNB + Final: favoritul la DNB e favoritul la Final. La cote aproape egale ordinea
+    poate minți (Sassuolo–Genoa: Final 2,72/2,70, DNB 1,87/1,88): acolo decide numele gazdelor, iar fără el nu ghicim."""
     fin = {o: p for (mn, o), p in prices.items() if mn == "Final"}
     dnb = {o: p for (mn, o), p in prices.items() if mn == DNB}
     if len(dnb) != 2 or "1" not in fin or "2" not in fin or fin["1"] == fin["2"]:
         return None
     (t1, _), (t2, _) = sorted(dnb.items(), key=lambda x: x[1])
+    if abs(math.log(fin["1"] / fin["2"])) < EVEN:
+        s1, s2 = (difflib.SequenceMatcher(None, (home or "").lower(), t.lower()).ratio() for t in (t1, t2))
+        return None if not home or abs(s1 - s2) < 0.15 else (t1, t2) if s1 > s2 else (t2, t1)
     return (t1, t2) if fin["1"] < fin["2"] else (t2, t1)
+
+
+def home_of(conn: sqlite3.Connection, match_id: int) -> Optional[str]:
+    try:
+        r = conn.execute("SELECT home_name FROM match WHERE id=?", (match_id,)).fetchone()
+    except sqlite3.Error:
+        return None
+    return r[0] if r else None
 
 
 def canon(s: str, t: Optional[Tuple[str, str]]) -> str:

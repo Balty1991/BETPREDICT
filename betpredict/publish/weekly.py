@@ -16,6 +16,8 @@ from betpredict.store import repo
 
 KEY_PREFIX = "weekly.report."
 HISTORY = 12
+REFRESH_WEEKS = 3
+LIVE_KEYS = ("blocks", "tickets", "projects", "systems", "best_markets", "worst_markets", "superbet_share", "vs_previous")
 
 
 def week_id(d: date) -> str:
@@ -48,16 +50,7 @@ def build_weekly(conn: sqlite3.Connection, run_day: date) -> Dict[str, Any]:
     by_market = [g for g in _group(picks + [r for r in rec if not r["is_pick"]], lambda r: market_key(r["market"], r["line"] or 0.0))
                  if (g["won"] + g["lost"]) >= 5]
     by_market.sort(key=lambda g: -(g["roi_pct"] or -999))
-    tickets = []
-    for r in conn.execute(
-        """SELECT kind, COUNT(*) n, SUM(status='won') won, SUM(status='lost') lost, SUM(status='pending') pending,
-                  SUM(CASE WHEN status IN ('won','lost','partial') AND stake > 0 THEN COALESCE(payout,0) - stake ELSE 0 END) profit,
-                  SUM(CASE WHEN status IN ('won','lost','partial') AND stake > 0 THEN stake ELSE 0 END) staked, AVG(clv) clv, COUNT(clv) clv_n
-           FROM ticket WHERE created_by='robot' AND status != 'replaced' AND day >= ? AND day <= ? GROUP BY kind ORDER BY kind""",
-        (start.isoformat(), end.isoformat())):
-        tickets.append({"kind": r["kind"], "n": r["n"], "won": r["won"] or 0, "lost": r["lost"] or 0, "pending": r["pending"] or 0,
-                        "profit": round(r["profit"] or 0, 2), "staked": round(r["staked"] or 0, 2), "roi_pct": round(100 * (r["profit"] or 0) / r["staked"], 1) if r["staked"] else None,
-                        "clv_avg": round(r["clv"], 4) if r["clv"] is not None else None, "clv_n": r["clv_n"]})
+    tickets = _tickets_week(conn, start, end)
     projects = _projects(conn, tickets, start, end)
     systems = _systems_week(conn, start, end)
     sb = sum(1 for r in picks if (r["odds_taken_source"] or r["odds_source"]) == "superbet")
@@ -106,6 +99,32 @@ def build_weekly(conn: sqlite3.Connection, run_day: date) -> Dict[str, Any]:
     return doc
 
 
+def _tickets_week(conn: sqlite3.Connection, start: date, end: date) -> List[Dict[str, Any]]:
+    """Biletele Robotului din săptămână, pe fel, cu miză egală (1u pe bilet) și SuperBonus, ca în Statistici. Miza scrisă pe bilet e 0,02u
+    la Robot și lipsește la Cornere: profitul ieșea din unele bilete, iar „câștigate” din toate."""
+    from betpredict.settle import won_multiplier
+
+    acc: Dict[str, Dict[str, Any]] = {}
+    for r in conn.execute(
+            """SELECT id, kind, status, total_odds, stake, payout, notes, clv FROM ticket
+               WHERE created_by='robot' AND status != 'replaced' AND day >= ? AND day <= ? ORDER BY kind, id""", (start.isoformat(), end.isoformat())):
+        a = acc.setdefault(r["kind"], {"kind": r["kind"], "n": 0, "won": 0, "lost": 0, "pending": 0, "profit": 0.0, "staked": 0.0, "clv": []})
+        st = r["status"]
+        a["n"] += 1
+        if st in ("won", "lost", "pending"):
+            a[st] += 1
+        if st in ("won", "lost", "partial"):
+            back = won_multiplier(conn, r["id"], r["total_odds"], r["notes"]) if st == "won" else \
+                (r["payout"] or 0) / r["stake"] if st == "partial" and r["stake"] else 0.0
+            a["staked"] += 1
+            a["profit"] += back - 1
+        if r["clv"] is not None:
+            a["clv"].append(r["clv"])
+    return [{**{k: v for k, v in a.items() if k != "clv"}, "profit": round(a["profit"], 2), "staked": round(a["staked"], 2),
+             "roi_pct": round(100 * a["profit"] / a["staked"], 1) if a["staked"] else None,
+             "clv_avg": round(sum(a["clv"]) / len(a["clv"]), 4) if a["clv"] else None, "clv_n": len(a["clv"])} for a in acc.values()]
+
+
 def _counts(changes: List[Dict[str, Any]]) -> Dict[str, int]:
     out: Dict[str, int] = {}
     for c in changes:
@@ -125,6 +144,27 @@ def save_weekly(conn: sqlite3.Connection, run_day: date) -> Dict[str, Any]:
     return doc
 
 
+def refresh(conn: sqlite3.Connection, today: date) -> int:
+    """Raportul se scrie luni, cu bilete încă în joc: cifrele ultimelor ``REFRESH_WEEKS`` săptămâni se refac la fiecare publicare.
+    Ce s-a schimbat la Robot și notificarea (id-ul) rămân cele de luni."""
+    n = 0
+    for (key, raw) in conn.execute("SELECT key, value FROM ingest_state WHERE key LIKE ? ORDER BY key DESC LIMIT ?",
+                                   (KEY_PREFIX + "%", REFRESH_WEEKS)).fetchall()[::-1]:  # de la cea mai veche: comparația cu săptămâna dinainte
+        old = json.loads(raw)
+        start, end = date.fromisoformat(old["from"]), date.fromisoformat(old["to"])
+        if (end - start).days != 6 or (today - end).days > 7 * REFRESH_WEEKS + 7:
+            continue
+        new = build_weekly(conn, end + timedelta(days=1))
+        doc = {**old, **{k: new[k] for k in LIVE_KEYS}}
+        head = [x for x in new["notify"]["body"].split(" · ") if "ajustări" not in x]
+        doc["notify"] = {**old["notify"], "body": " · ".join(head + [x for x in old["notify"]["body"].split(" · ") if "ajustări" in x])}
+        if json.dumps(doc, ensure_ascii=False, default=str) != raw:
+            with conn:
+                repo.set_state(conn, key, json.dumps(doc, ensure_ascii=False, default=str))
+            n += 1
+    return n
+
+
 def weekly_doc(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
     keys = [r[0] for r in conn.execute("SELECT key FROM ingest_state WHERE key LIKE ? ORDER BY key DESC", (KEY_PREFIX + "%",))]
     if not keys:  # primul raport: săptămâna încheiată cel mai recent
@@ -139,7 +179,8 @@ def weekly_doc(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
 
 PROJECTS = (("stil", "Stil Supersocial", ("acca_stil",)), ("egaluri", "Proiectul Egaluri", ("acca_soft",)),
             ("piramida", "Piramida", ("pyramid",)),
-            ("robot", "Biletele Robotului", ("acca_value", "acca_boost", "acca_double", "acca_pont")))
+            ("robot", "Biletele Robotului", ("acca_super", "acca_value", "acca_boost", "acca_double", "acca_pont")),
+            ("cornere", "Bilete cornere", ("acca_corners",)), ("zile", "Bilete pe zile", ("acca_week",)), ("sa", "Test SuperAvantaj", ("acca_sa",)))
 
 
 def _projects(conn: sqlite3.Connection, tickets: List[Dict[str, Any]], start: date, end: date) -> List[Dict[str, Any]]:
@@ -277,6 +318,10 @@ def contract_report(d: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 def publish_weekly(conn: sqlite3.Connection, out_root: Path, today: date) -> None:
     from betpredict.publish.day import write_json
 
+    try:
+        refresh(conn, today)
+    except Exception as exc:  # noqa: BLE001 — rămân cifrele de luni
+        print(f"[raport săptămânal] {type(exc).__name__}: {exc}", flush=True)
     doc = weekly_doc(conn, today)
     write_json(out_root / "api" / "stats" / "weekly.json", doc)
     rep = contract_report(doc["latest"]) if doc.get("latest") else None

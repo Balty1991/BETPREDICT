@@ -122,6 +122,17 @@ def _insert(conn: sqlite3.Connection, t: Dict[str, Any], target: float, legs: Li
                          (tid, None, x["match_id"], f"{x['market']}|{float(x.get('line') or 0):g}", x["selection"], x["odds"], "superbet"))
 
 
+def _best(conn: sqlite3.Connection, leg: Dict[str, Any]) -> Dict[str, Any]:
+    """Același pariu, la numele cel mai bine plătit de Superbet; o eroare aici lasă selecția cum e."""
+    from betpredict.builder.same_bet import upgrade
+
+    try:
+        mk, sel, odds = upgrade(conn, leg["match_id"], leg["market"], leg["selection"], leg["odds"])
+    except (sqlite3.Error, ValueError, KeyError):
+        return leg
+    return leg if odds == leg["odds"] else {**leg, "market": mk, "line": 0, "selection": sel, "odds": odds}
+
+
 def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     """Inserează biletele zilei (o singură dată pe zi și variantă). Un bilet cu un meci lipsă, nepotrivit, început sau cu cota
     căzută se sare întreg, cu motivul în raport: mai bine lipsește decât să apară altceva decât am analizat."""
@@ -152,7 +163,7 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
                 bad = f"{name}: cota {leg['odds']} → {price}"
             if bad:
                 break
-            legs.append({**leg, "odds": price, "p": float(leg["p"])})
+            legs.append(_best(conn, {**leg, "odds": price, "p": float(leg["p"])}))
         if bad:
             skipped.append(f"{v}: {bad}")
             continue

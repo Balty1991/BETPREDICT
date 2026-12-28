@@ -418,6 +418,9 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
             pass
         finally:
             client.save_quota()
+            report["quota"] = client.quota.summary()
+            report["client_stats"] = dict(client.stats)
+            tick("bsd")
     if mode in ("daily", "refresh"):
         from betpredict.ingest.apifootball import collect as collect_af
 
@@ -425,9 +428,6 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
             _step(report, "apifootball", collect_af, conn)
         except Exception as exc:  # noqa: BLE001
             report["warnings"].append({"step": "apifootball", "error": type(exc).__name__, "detail": str(exc)})
-            report["quota"] = client.quota.summary()
-            report["client_stats"] = dict(client.stats)
-            tick("bsd")
 
     if mode in ("daily", "refresh"):
         # cotele Superbet pe tot orizontul meciurilor (09.12: era 3/2 zile, iar generatorul manual rămânea gol de la ziua 4; acum azi + 6 la ambele);

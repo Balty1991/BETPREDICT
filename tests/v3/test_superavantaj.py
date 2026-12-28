@@ -110,7 +110,7 @@ def _future(n):
 def test_daily_ticket_only_from_offer_matches(monkeypatch):
     from betpredict.builder import market_settle as MS
 
-    monkeypatch.setattr(MS, "teams", lambda raw: ("Gazde", "Oaspeti"))
+    monkeypatch.setattr(MS, "teams", lambda raw, home=None: ("Gazde", "Oaspeti"))
     c = _future(6)
     c.execute("UPDATE sb_flags SET sa=0 WHERE match_id=100")
     r = T.build(c, date(2026, 12, 28), NOW)

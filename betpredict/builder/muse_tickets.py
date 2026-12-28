@@ -16,6 +16,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from betpredict.timeutil import canon_utc
+
 KIND = "muse"
 PICKS_PATH = Path(__file__).resolve().parent.parent / "muse_picks.json"
 TARGETS = (("m10", 10), ("m50", 50), ("m100", 100), ("m500", 500))
@@ -77,6 +79,8 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     Un bilet cu orice selecție nepotrivită în bază e sărit întreg — mai bine lipsește
     decât să apară cu meciuri greșite. Nu aruncă niciodată: rubrica nu oprește Robotul.
     """
+    from betpredict.builder.claude_tickets import _best
+
     now = now or datetime.now(timezone.utc)
     day_doc = (_load_picks().get("days") or {}).get(today.isoformat())
     if not day_doc:
@@ -95,10 +99,10 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
         for leg in t.get("legs") or []:
             m = _match_for(conn, leg.get("home") or "", leg.get("away") or "", today,
                            leg.get("date"))
-            if m is None:
-                ok = False
+            if m is None or canon_utc(m["kickoff_utc"]) <= canon_utc(created):
+                ok = False  # nepotrivit sau început deja (24.12: 4 bilete făcute la 6 h după startul unui meci)
                 break
-            legs.append((m, leg))
+            legs.append((m, _best(conn, {**leg, "match_id": m["id"], "odds": float(leg["odds"])})))
         if not ok or not legs:
             continue
         total = 1.0

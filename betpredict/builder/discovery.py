@@ -127,7 +127,7 @@ def settled_rows(conn: sqlite3.Connection, now: datetime, days: int = WINDOW_DAY
         r = matches[mid]
         if not _day_club(r["league_name"], r["kickoff_utc"]):
             continue
-        t = MS.teams(pr)
+        t = MS.teams(pr, r["home_name"])
         md = MS.match_dict(r)
         for (mn, oc), price in pr.items():
             key = SS.MARKETS.get((mn, oc))

@@ -40,7 +40,7 @@ def _legs(c, tid):
 def _patch_teams(monkeypatch):
     from betpredict.builder import market_settle as MS
 
-    monkeypatch.setattr(MS, "teams", lambda raw: ("Gazde", "Oaspeti"))
+    monkeypatch.setattr(MS, "teams", lambda raw, home=None: ("Gazde", "Oaspeti"))
 
 
 def test_always_four_live_and_refill(monkeypatch):

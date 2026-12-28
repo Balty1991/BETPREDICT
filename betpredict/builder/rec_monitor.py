@@ -7,6 +7,7 @@ from __future__ import annotations
 import math
 import re
 import sqlite3
+from functools import lru_cache
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -24,6 +25,11 @@ REENABLE_ROI = 0.0
 NIGHT_HOURS_RO = (0, 10)  # meciuri de noapte (ora României): 00–10
 Z95 = 1.959964
 PRIOR_N = 60              # selecții „virtuale” la break-even (ROI 0) în estimarea Bayes: micșorare pe eșantioane mici
+
+
+@lru_cache(maxsize=1 << 17)  # aceleași nume de piețe de milioane de ori într-o rulare
+def _is_combo(mn: Optional[str]) -> bool:
+    return re.sub(r"\s+", " ", (mn or "").lower().replace(",", ".")).startswith("peste 0.5 goluri; peste 7.5 cornere")
 
 
 def _ou(text: str, total: int) -> Optional[bool]:
@@ -51,7 +57,7 @@ def settle(mn: str, oc: str, fh: int, fa: int, hh: Optional[int], ha: Optional[i
         m = re.fullmatch(r"(\d+)-(\d+)", oc.strip())
         h2 = fh + fa - hh - ha
         return int(m.group(1)) <= h2 <= int(m.group(2)) if m else None
-    if re.sub(r"\s+", " ", mn.lower().replace(",", ".")).startswith("peste 0.5 goluri; peste 7.5 cornere"):
+    if _is_combo(mn):
         if ch is None or ca is None:
             return None
         return fh + fa > 0 and ch + ca > 7.5
@@ -139,7 +145,7 @@ def _key(mn: str, oc: str, rec: Dict[Tuple[str, str], tuple], combo_window: Tupl
     spec = rec.get((mn, oc))
     if spec:
         return (mn, oc), spec[2], spec[3]
-    if re.sub(r"\s+", " ", (mn or "").lower().replace(",", ".")).startswith("peste 0.5 goluri; peste 7.5 cornere"):
+    if _is_combo(mn):
         return COMBO, combo_window[0], combo_window[1]
     return None, 0.0, 0.0
 

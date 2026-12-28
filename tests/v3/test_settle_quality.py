@@ -215,3 +215,14 @@ def test_combo_waits_for_missing_corners():
     _match(c, 1, "2026-11-14T17:30:00Z", "finished", 1, 0, 0, 0)
     m = c.execute("SELECT * FROM match WHERE id=1").fetchone()
     assert S.leg_result_from_match("bb", COMBO, m, NOW) is None
+
+
+def test_withdrawn_superbet_lines_are_ignored():
+    from betpredict.ingest.superbet import SB_LIVE
+
+    c = _db()
+    SB.ensure_ref(c) if hasattr(SB, "ensure_ref") else None
+    for mid, oc, at in ((1, "Sub 3.5", "2026-11-14T12:00:00Z"), (1, "Sub 3.75", "2026-11-10T12:00:00Z"), (2, "Sub 3.75", "2026-11-10T12:00:00Z")):
+        c.execute("INSERT INTO sb_offer (match_id, market_name, outcome, price, observed_at) VALUES (?,?,?,?,?)", (mid, "Total goluri", oc, 1.3, at))
+    got = [tuple(r) for r in c.execute(f"SELECT o.match_id, o.outcome FROM sb_offer o {SB_LIVE} ORDER BY 1")]
+    assert got == [(1, "Sub 3.5"), (2, "Sub 3.75")]

@@ -636,6 +636,12 @@ def _track_new_markets(conn: sqlite3.Connection, stamp: str) -> int:
     return n
 
 
+# Rândurile nevăzute la ultima citire a meciului sunt linii retrase de Superbet, cu preț vechi (biletul 1038: Sub 3.75 la 1,25, de acum
+# 96 h). Se lipește după ``FROM sb_offer o``; 20 de minute acoperă o citire întinsă pe mai multe cereri.
+SB_LIVE = ("JOIN (SELECT match_id AS live_id, MAX(julianday(observed_at)) AS live_at FROM sb_offer GROUP BY match_id) lv "
+           "ON lv.live_id=o.match_id AND julianday(o.observed_at) >= lv.live_at - 20/1440.0")
+
+
 def store_offer(conn: sqlite3.Connection, mid: int, ev: Dict[str, Any], stamp: str) -> int:
     from betpredict.ingest.sb_catalog import record as catalog
 
