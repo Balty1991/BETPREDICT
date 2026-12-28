@@ -8,6 +8,7 @@ iar o diferență mare față de preț apare ca notă, nu ca plus inventat (veri
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from collections import defaultdict
@@ -393,6 +394,57 @@ def _verdict(markets: List[Dict[str, Any]], flags: Sequence[Dict[str, str]]) -> 
     return "Niciun pariu recomandat pe acest meci: prețurile sunt sub fereastra unde piețele au ieșit la zero sau pe plus."
 
 
+MOVE_MIN, MOVE_BACK_H, MOVE_NEW_H = 0.04, 20, 6  # mișcare care contează; față de prețul de acum ~o zi; ofertă prea nouă pentru comparație
+MOVE_LABELS = {("1x2", "HOME"): "1", ("1x2", "DRAW"): "X", ("1x2", "AWAY"): "2", ("over_under", "OVER"): "Peste 2.5", ("over_under", "UNDER"): "Sub 2.5",
+               ("btts", "YES"): "GG", ("btts", "NO"): "NG"}
+
+
+def match_news(conn: sqlite3.Connection, ids: Sequence[int], now: datetime) -> Dict[int, Dict[str, Any]]:
+    """„Ce s-a schimbat”: cotele Superbet față de ieri, cine lipsește, dacă au apărut echipele de start."""
+    from betpredict.robot.engine import _OUT, KEY_IMP
+
+    back, fresh = (canon_utc((now - timedelta(hours=h)).isoformat()) for h in (MOVE_BACK_H, MOVE_NEW_H))
+    first: Dict[Tuple[int, str, str], Tuple[float, str]] = {}
+    last: Dict[Tuple[int, str, str], float] = {}
+    out: Dict[int, Dict[str, Any]] = {i: {"moves": [], "since": None, "out": {"home": [], "away": []}, "lineups": None} for i in ids}
+    for i in range(0, len(ids), 500):
+        chunk = list(ids[i:i + 500])
+        q = ",".join("?" * len(chunk))
+        for mid, mk, oc, x, at in conn.execute(
+                f"""SELECT match_id, market, UPPER(outcome), decimal, observed_at FROM odds_snapshot WHERE match_id IN ({q}) AND source='superbet'
+                    AND period='FT' AND market IN ('1x2','over_under','btts') AND line IN (0, 2.5) AND decimal>1 ORDER BY match_id, observed_at""", chunk):
+            k = (mid, mk, oc)
+            if k not in first or at <= back:  # ultimul preț mai vechi de o zi; altfel primul preț văzut
+                first[k] = (float(x), at)
+            last[k] = float(x)
+        for mid, cj in conn.execute(f"SELECT match_id, context_json FROM match_context WHERE match_id IN ({q})", chunk):
+            try:
+                ctx = json.loads(cj or "{}") or {}
+            except ValueError:
+                continue
+            lu = ctx.get("lineups") or {}
+            un = lu.get("unavailable") or {}
+            src = un if un.get("home") or un.get("away") else ctx.get("absences") or {}
+            for side in ("home", "away"):
+                out[mid]["out"][side] = [{"name": a.get("short_name") or a.get("player") or a.get("name"), "key": (a.get("imp") or 0) >= KEY_IMP}
+                                         for a in src.get(side) or [] if isinstance(a, dict) and str(a.get("status") or "").lower() in _OUT][:12]
+            if lu.get("status") == "confirmed":
+                out[mid]["lineups"] = lu.get("formation") or {}
+    for (mid, mk, oc), (x0, at) in first.items():
+        d, x1 = out[mid], last[(mid, mk, oc)]
+        if at > fresh or (mk, oc) not in MOVE_LABELS:
+            continue
+        d["since"] = max(d["since"] or at, at)
+        if abs(x1 / x0 - 1) >= MOVE_MIN:
+            d["moves"].append({"mk": mk, "label": MOVE_LABELS[(mk, oc)], "from": x0, "to": x1, "pct": round(x1 / x0 - 1, 3)})
+    for d in out.values():
+        best: Dict[str, Dict[str, Any]] = {}
+        for m in sorted(d["moves"], key=lambda m: -abs(m["pct"])):  # una pe piață: GG și NG spun același lucru
+            best.setdefault(m.pop("mk"), m)
+        d["moves"] = list(best.values())
+    return out
+
+
 def build_all(conn: sqlite3.Connection, now: Optional[datetime] = None) -> List[Dict[str, Any]]:
     from betpredict.builder import super_tickets as S
     from betpredict.builder.rec_monitor import market_stats
@@ -431,6 +483,10 @@ def build_all(conn: sqlite3.Connection, now: Optional[datetime] = None) -> List[
         pins = S.pin_fair(conn, ids, now)
     except Exception:  # noqa: BLE001
         pins = {}
+    try:
+        news = match_news(conn, ids, now)
+    except Exception:  # noqa: BLE001 — fără noutăți, analiza rămâne
+        news = {}
     docs = []
     for m in ms:
         mid, ko, hid, aid = m[0], m[1], m[2], m[3]
@@ -456,6 +512,7 @@ def build_all(conn: sqlite3.Connection, now: Optional[datetime] = None) -> List[
                       "night": any(f["code"] == "night" for f in flags)},
             "verdict": _verdict(markets, flags),
             "markets": markets,
+            "news": news.get(mid),
             "form": {"home": fh, "away": fa},
             "h2h": h2h,
             "league_profile": {**{k: v for k, v in (prof or {"n": 0, "n_ht": 0}).items() if k != "raw"},

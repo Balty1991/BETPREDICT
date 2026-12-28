@@ -125,6 +125,57 @@ def market_probs(odds: Dict[str, Dict[str, float]]) -> Dict[Selection, float]:
     return out
 
 
+IMPLIED_LINES = (0.5, 4.5)  # linii pe care media caselor nu le cotează
+IMPLIED_MODEL_W = 0.10
+# Șansa afișată stă la cel mult 2 pp de șansa pieței. 24.11–28.12.2026, 24.197 de selecții: unde era cu peste 8 pp mai sus, spunea 53%,
+# piața 34%, au ieșit 33%; cu peste 8 pp mai jos, 67% / 79% / 88%. Limita dă șanse mai bune pe ambele jumătăți (logloss 0,5521 → 0,5489).
+MARKET_BAND = 0.02
+GAP_NOTE = 0.08  # de la ce diferență model–piață se spune în motive
+
+
+def fill_market(mkt: Dict[Selection, float], playable: Optional[Dict[str, Dict[str, float]]] = None) -> Tuple[Dict[Selection, float], set, Any]:
+    """Șansa pieței pentru selecțiile fără preț de comparație: din scorurile care redau 1X2 și „peste” (media caselor + Pinnacle;
+    dacă lipsesc, Superbet fără marjă). Întoarce (șansele, selecțiile completate, distribuția scorurilor sau None).
+
+    Fără ele rămânea doar modelul. 24.11–28.12.2026, prețurile cu 2 ore înainte de start, 4.172 de selecții fără preț: model 75,6%,
+    piață 74,8%, ieșite 74,4%; la alegerile principale (117) model 79,1%, piață 68,4%, ieșite 66,7%."""
+    from betpredict.builder.claude_markets import FA, FH, RES, TOT, score_dist
+
+    def dist(src: Dict[Selection, float]):
+        x3 = [src.get(("1x2", 0.0, o)) for o in ("HOME", "DRAW", "AWAY")]
+        overs = {ln: src[("over_under", ln, "OVER")] for ln in (1.5, 2.5, 3.5) if src.get(("over_under", ln, "OVER"))}
+        return score_dist(x3, overs) if all(x3) and overs else None
+
+    g = dist(mkt)
+    if g is None:
+        g = dist(market_probs(playable or {}))
+    if g is None or not math.isfinite(float(g.sum())):
+        return mkt, set(), None
+    h, d, a = (float(g[RES == k].sum()) for k in range(3))
+    core = {"H": h, "D": d, "A": a, "BY": float(g[(FH > 0) & (FA > 0)].sum())}
+    core.update({k: float(g[TOT > ln].sum()) for k, ln in (("O15", 1.5), ("O25", 2.5), ("O35", 3.5))})
+    full = expand_core(core, float(g[TOT > 0.5].sum()), float(g[TOT > 4.5].sum()))
+    out = dict(mkt)
+    new = {k for k in full if k not in out}
+    out.update({k: min(0.995, max(0.005, full[k])) for k in new})
+    return out, new, g
+
+
+def score_info(g: Any) -> Dict[str, Any]:
+    """Scorurile și golurile așteptate din prețul pieței. Pe 2.279 de meciuri dau șanse mai bune scorului ieșit decât golurile
+    modelului (z 9,5) și greșesc mai puțin totalul; cel mai probabil scor e nimerit la fel de des (13%)."""
+    import numpy as np
+
+    from betpredict.builder.claude_markets import FA, FH
+
+    m = np.zeros((11, 11))
+    np.add.at(m, (FH, FA), g)
+    top = sorted(((float(m[i, j]), f"{i}-{j}") for i in range(6) for j in range(6)), reverse=True)[:6]
+    return {"most_likely_score": top[0][1], "top_scores": [{"score": s, "p": round(p, 4)} for p, s in top],
+            "goals_home": round(float(g @ FH), 2), "goals_away": round(float(g @ FA), 2),
+            "score_grid": [[round(float(x), 4) for x in r[:6]] for r in m[:6]]}
+
+
 def odds_lookup(odds: Dict[str, Dict[str, float]], sel: Selection) -> Optional[float]:
     m, line, s = sel
     return (odds.get(market_key(m, line)) or {}).get(s)
@@ -242,6 +293,12 @@ def price_reason(o_sb: Optional[float], o_cons: Optional[float]) -> List[str]:
     if o_cons and not o_sb:
         return [f"Cotă de referință: consensul pieței {o_cons:.2f} (Superbet nu listează selecția)"]
     return []
+
+
+def gap_reason(p_model: Optional[float], p_mkt: Optional[float]) -> List[str]:
+    if p_model is None or p_mkt is None or abs(p_model - p_mkt) < GAP_NOTE:
+        return []
+    return [f"Modelul singur spune {p_model:.0%}, piața {p_mkt:.0%}. La diferențe atât de mari a avut dreptate piața, deci șansa afișată o urmează."]
 
 
 def bsd_lookup(bsd: Dict[str, Dict[str, float]], sel: Selection) -> Optional[float]:
@@ -517,6 +574,7 @@ class Robot:
                       ctx: Dict[str, Any], moves: Dict[str, Dict[str, Any]],
                       playable: Optional[Dict[str, Dict[str, float]]] = None) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         mkt = blend_pinnacle(market_probs(odds), market_probs((getattr(self, "pin_all", None) or {}).get(m["id"], {})))
+        mkt, implied, grid = fill_market(mkt, playable)
         league_mult = float(self.params.get("league_penalty", {}).get(str(m["league_id"]), 1.0))
         excluded = set(self.params.get("excluded_markets", []))
         v2 = self.v2.get(m["id"]) if self.v2 is not None else None
@@ -540,6 +598,8 @@ class Robot:
         else:
             probs, info = match_probabilities(self.model, self.elo, m["home_id"], m["away_id"], m["league_id"])
             coverage = min(self.model.coverage(m["home_id"]), self.model.coverage(m["away_id"]))
+        if grid is not None:
+            info = {**info, **score_info(grid)}
         out: List[Dict[str, Any]] = []
         for sel in all_selections():
             mk = market_key(sel[0], sel[1])
@@ -569,6 +629,9 @@ class Robot:
                 p_pre = sum(x * y for x, y in parts) / den
             p_cal0 = calibrate(self.params, mk, p_pre)
             p = round(min(0.995, max(0.005, recal_apply(self.params, mk, m["league_id"], p_cal0))), 4)  # recalibrare zilnică
+            only_market = sel in implied and sel[0] == "over_under" and sel[1] in IMPLIED_LINES and p_model is not None
+            if only_market:  # corecțiile de pe aceste linii au fost învățate cât lipsea prețul: se pornește direct de la piață
+                p = round(_sig(IMPLIED_MODEL_W * _logit(p_model) + (1 - IMPLIED_MODEL_W) * _logit(p_mkt)), 4)
             # cota JUCABILĂ: Superbet (proaspătă) are prioritate; consensul BSD rămâne referința de piață
             o_cons = odds_lookup(odds, sel)
             o_sb = odds_lookup(playable or {}, sel)
@@ -576,10 +639,13 @@ class Robot:
             o_bk = odds_lookup((getattr(self, "best_books", None) or {}).get(m["id"], {}), sel)
             o_pin = odds_lookup((getattr(self, "pin_all", None) or {}).get(m["id"], {}), sel)
             o, o_src = best_price(o_sb, o_cons)
-            if p_mkt is not None and 0 < p_mkt < 1:  # v4: shrink spre piață, mai puternic în ligi mici și la cote mari
+            if p_mkt is not None and 0 < p_mkt < 1 and not only_market:  # v4: shrink spre piață, mai puternic în ligi mici și la cote mari
                 wm = market_shrink(m["league_id"], o)
                 p = round(_sig(wm * _logit(p_mkt) + (1 - wm) * _logit(p)), 4)
             p, nudge = context_nudge(p, sel, ctx)
+            if p_mkt is not None and 0 < p_mkt < 1:
+                lim = round(min(p_mkt + MARKET_BAND, max(p_mkt - MARKET_BAND, p)), 4)
+                p, nudge = min(0.995, max(0.005, lim)), nudge if lim == p else None
             p = _longshot_fix(p, o)  # corecția longshot (15.12): ÎNAINTE de EV, de pick și de grad
             ev_raw = round(ev_prob(p, p_mkt, o) * o - 1, 4) if o else None
             ev = min(EV_CAP, ev_raw) if ev_raw is not None else None
@@ -613,7 +679,7 @@ class Robot:
                 "odds_alt": {k: v for k, v in (("superbet", o_sb), ("bsd_consensus", o_cons), ("best", o_best), ("pinnacle", o_pin)) if v},
                 "best_book": o_bk if o_best else None,
                 "edge": round(p - 1 / o, 4) if o else None, "ev": ev, "confidence": conf, "grade": g,
-                "reasons": ([nudge] if nudge else []) + build_reasons(sel, ctx, info, p_bsd, p_mkt, p, mv) + price_reason(o_sb, o_cons)
+                "reasons": ([nudge] if nudge else []) + gap_reason(p_model, p_mkt) + build_reasons(sel, ctx, info, p_bsd, p_mkt, p, mv) + price_reason(o_sb, o_cons)
                 + ["Încrederea (gradul) nu este șansa de câștig; șansa este probabilitatea calibrată."]
                 + ([f"SuperAvantaj Superbet: +{sa_bonus * 100:.1f} pp dacă echipa conduce cu 2 goluri oricând — nu intră în EV (decontarea e la scorul final)"] if sa_bonus > 0 else []),
                 "healthy": healthy, "p_pre": round(p_pre, 4), "p_cal0": round(p_cal0, 4),
@@ -687,7 +753,7 @@ class Robot:
                     "lambda_home=excluded.lambda_home, lambda_away=excluded.lambda_away, elo_home=excluded.elo_home, "
                     "elo_away=excluded.elo_away, extra_json=excluded.extra_json, updated_at=excluded.updated_at",
                     (m["id"], MODEL_VERSION, info.get("lambda_home"), info.get("lambda_away"), info.get("elo_home"),
-                     info.get("elo_away"), json.dumps({k: info[k] for k in ("most_likely_score", "top_scores", "coverage") if k in info}),
+                     info.get("elo_away"), json.dumps({k: info[k] for k in ("most_likely_score", "top_scores", "coverage", "goals_home", "goals_away", "score_grid") if k in info}),
                      created),
                 )
                 # predicțiile nepublicate anterior rămân în jurnal (nu se șterg); doar se actualizează pre-kickoff

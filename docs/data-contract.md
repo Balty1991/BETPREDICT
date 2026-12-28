@@ -110,6 +110,7 @@ Cheia compactă a unei piețe (folosită în dicționare `odds` / probabilităț
     "lambda_home": 1.62, "lambda_away": 1.05,
     "elo_home": 1612, "elo_away": 1540,
     "most_likely_score": "1-0",
+    "goals_home": 1.71, "goals_away": 1.02, "score_grid": [[0.06]],  // goluri și scoruri (0–5 × 0–5) din prețul pieței; lipsesc fără cote
     "top_scores": [{"score": "1-0", "p": 0.12}]
   },
   "context": {                        // ? tot ce s-a putut colecta (Free plan)
@@ -423,3 +424,11 @@ Regula: un feature intră în model doar dacă bate backtestul, altfel e respins
 | Formație confirmată (~1 h înainte) | — | neimplementat: endpoint-ul BSD de formații nu e folosit în planul Free, fără istoric pentru backtest |
 | Vreme (Open-Meteo) | — | neimplementat: lipsesc coordonatele stadioanelor în date |
 | Oboseală (zile de odihnă, încărcare 14 zile) | — | există deja în model (`rest_*`, `load14_*`). Meciurile europene de la mijlocul săptămânii și distanța nu sunt în istoric |
+
+## Noutățile meciului și „Unde ne ținem de cuvânt” (28.12.2026)
+
+- `api/match/<id>.json` → `news`: `moves` (cota Superbet de acum ~o zi față de acum, de la 4% în sus, una pe piață), `since`, `out`
+  (indisponibili pe echipe, `key` = titular de bază), `lineups` (formațiile, doar după confirmare).
+- `api/stats/skill.json`: șansa afișată (`said`) față de ce a ieșit (`hit`), pe piețe și pe ligi, eroare pe meci; `verdict` = `peste` / `sub`
+  doar de la 3 erori standard.
+- Șansa afișată (`p`) stă la cel mult 2 puncte de `p_market`; pe liniile fără preț (0,5 și 4,5) `p_market` iese din scorurile pieței.

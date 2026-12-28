@@ -8,6 +8,7 @@ import { roTime, roDay, dayLabel, odds as fo, pct } from '@/lib/format';
 import { marketKey, marketTitle, marketOrder, statusLabel, selectionLabel, isFinished } from '@/lib/markets';
 import { Card, Loading, Empty, Segmented, TeamLogo, Badge, Notice, ProbRing, SplitBar, GradeBadge } from '@/components/kit';
 import { MatchPickNote, PredLine, oneXTwo } from '@/components/MatchCard';
+import { GapCard, NewsCard, type News } from '@/components/MatchNews';
 import type { Match, Prediction, Form, Absence, Day } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -31,6 +32,7 @@ type Profile = { n: number; n_ht: number; avg_goals?: number; h1_avg?: number | 
 type MatchAnalysis = {
   schema: string; generated_at: string; verdict: string; note: string;
   match: { id: number; kickoff_utc: string; day: string | null; home: string; away: string; league: string | null; intl: boolean; night: boolean };
+  news?: News | null;
   markets: AnMarket[]; form: { home: AnForm; away: AnForm };
   h2h: { n: number; home_wins: number; draws: number; away_wins: number; avg_goals: number | null; over15: number; btts: number; recent: Array<{ date: string; home: string; away: string; score: string; ht: string | null }> };
   league_profile: Profile & { days: number; all: Profile };
@@ -107,7 +109,7 @@ function TeamForm({ name, f }: { name: string; f: AnForm }) {
   );
 }
 
-function AnalysisPanel({ a }: { a: MatchAnalysis }) {
+function AnalysisPanel({ a, m }: { a: MatchAnalysis; m?: Match }) {
   const shown = a.markets.filter((m) => m.status !== 'avoid');
   const avoided = a.markets.filter((m) => m.status === 'avoid');
   const lp = a.league_profile;
@@ -125,6 +127,8 @@ function AnalysisPanel({ a }: { a: MatchAnalysis }) {
           ))}</ul>
         )}
       </Card>
+      {a.news && <NewsCard n={a.news} home={a.match.home} away={a.match.away} />}
+      {m && <GapCard m={m} />}
       <Card className="px-3.5 py-3">
         <h3 className="font-semibold">Preț Superbet vs șansa corectă</h3>
         <p className="mb-1 text-[11px] leading-snug text-muted-foreground">Șansa corectă = prețurile Superbet fără marjă. Marja e reală: „costul tău” e cât pierzi în medie la prețul corect.</p>
@@ -330,20 +334,20 @@ function OddsTab({ m }: { m: Match }) {
 
 function poisson(l: number, k: number) { let f = 1; for (let i = 2; i <= k; i++) f *= i; return Math.exp(-l) * l ** k / f; }
 
-/** Matricea de scoruri (Poisson pe λ ale modelului) ca heatmap 0–5 × 0–5. */
+/** Matricea de scoruri din prețul pieței (sau Poisson pe golurile modelului, când meciul n-are cote), 0–5 × 0–5. */
 function ScoreTab({ m }: { m: Match }) {
   const md = m.model;
   if (!md) return <Empty title="Matricea de scor nu e disponibilă" />;
-  const lh = md.lambda_home, la = md.lambda_away;
+  const lh = md.goals_home ?? md.lambda_home, la = md.goals_away ?? md.lambda_away;
   const N = 6;
-  const grid = lh != null && la != null ? Array.from({ length: N }, (_, h) => Array.from({ length: N }, (_, a) => poisson(lh, h) * poisson(la, a))) : null;
+  const grid = md.score_grid ? md.score_grid : lh != null && la != null ? Array.from({ length: N }, (_, h) => Array.from({ length: N }, (_, a) => poisson(lh, h) * poisson(la, a))) : null;
   const mx = grid ? Math.max(...grid.flat()) : 1;
   const top = (md.top_scores ?? []).slice(0, 6);
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
       <Card className="p-4">
         <h3 className="text-sm font-semibold">Matricea scorurilor</h3>
-        <p className="mb-3 text-xs text-muted-foreground">Rânduri = goluri {m.home.name}, coloane = goluri {m.away.name}. Cu cât e mai luminos, cu atât e mai probabil.</p>
+        <p className="mb-3 text-xs text-muted-foreground">Rânduri = goluri {m.home.name}, coloane = goluri {m.away.name}. Cu cât e mai aprins, cu atât e mai probabil.{md.score_grid ? ' Șansele vin din prețul pieței.' : ''} Chiar și cel mai probabil scor iese cam o dată din opt.</p>
         {grid ? (
           <div className="overflow-x-auto"><table className="score-grid mx-auto border-separate" style={{ borderSpacing: 4 }}>
             <thead><tr><th />{grid[0].map((_, a) => <th key={a} className="text-[11px] font-semibold text-muted-foreground">{a}</th>)}</tr></thead>
@@ -355,7 +359,7 @@ function ScoreTab({ m }: { m: Match }) {
       </Card>
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-2 text-center">
-          {[['xG gazde', lh?.toFixed(2)], ['xG oaspeți', la?.toFixed(2)], ['ELO', md.elo_home ? `${Math.round(md.elo_home)}:${Math.round(md.elo_away ?? 0)}` : null], ['Scor probabil', md.most_likely_score]].map(([k, v]) => (
+          {[['Goluri gazde', lh?.toFixed(2)], ['Goluri oaspeți', la?.toFixed(2)], ['ELO', md.elo_home ? `${Math.round(md.elo_home)}:${Math.round(md.elo_away ?? 0)}` : null], ['Scor probabil', md.most_likely_score]].map(([k, v]) => (
             <div key={k as string} className="card p-3"><div className="text-[11px] text-muted-foreground">{k}</div><div className="num text-lg font-extrabold">{v ?? '—'}</div></div>
           ))}
         </div>
@@ -393,10 +397,10 @@ export default function MatchPage() {
         <div aria-hidden className="match-hero-glow" />
         <div className="relative mb-4 flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground"><TeamLogo src={m.league.logo} name={m.league.name} size={16} /><span className="break-words text-center">{m.league.name}{m.round && !/regular season/i.test(m.round) ? ` · ${m.round}` : ''}</span></div>
         <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-center">
-          <div className="flex flex-col items-center gap-2"><span className="team-orb"><TeamLogo src={m.home.logo} name={m.home.name} size={56} /></span><b className="break-words text-[15px] font-extrabold leading-tight">{m.home.name}</b>{m.model?.lambda_home != null && <span className="num text-[11px] text-muted-foreground">xG {m.model.lambda_home.toFixed(2)}</span>}</div>
+          <div className="flex flex-col items-center gap-2"><span className="team-orb"><TeamLogo src={m.home.logo} name={m.home.name} size={56} /></span><b className="break-words text-[15px] font-extrabold leading-tight">{m.home.name}</b>{(m.model?.goals_home ?? m.model?.lambda_home) != null && <span className="num text-[12px] text-muted-foreground">≈ {(m.model?.goals_home ?? m.model?.lambda_home ?? 0).toFixed(1)} goluri</span>}</div>
           <div className="min-w-[96px]">{isFinished(m.status) && m.score?.ft ? <div className="num text-4xl font-extrabold">{m.score.ft[0]}<span className="mx-1 text-muted-foreground">:</span>{m.score.ft[1]}</div> : <div><div className="num text-3xl font-extrabold leading-none">{roTime(m.kickoff_utc)}</div><div className="mt-1 text-xs font-semibold text-muted-foreground">{dayLabel(roDay(m.kickoff_utc))}</div></div>}
             <div className="mt-1 inline-block rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">{statusLabel(m.status)}{m.score?.ht ? ` · pauză ${m.score.ht[0]}-${m.score.ht[1]}` : ''}</div></div>
-          <div className="flex flex-col items-center gap-2"><span className="team-orb"><TeamLogo src={m.away.logo} name={m.away.name} size={56} /></span><b className="break-words text-[15px] font-extrabold leading-tight">{m.away.name}</b>{m.model?.lambda_away != null && <span className="num text-[11px] text-muted-foreground">xG {m.model.lambda_away.toFixed(2)}</span>}</div>
+          <div className="flex flex-col items-center gap-2"><span className="team-orb"><TeamLogo src={m.away.logo} name={m.away.name} size={56} /></span><b className="break-words text-[15px] font-extrabold leading-tight">{m.away.name}</b>{(m.model?.goals_away ?? m.model?.lambda_away) != null && <span className="num text-[12px] text-muted-foreground">≈ {(m.model?.goals_away ?? m.model?.lambda_away ?? 0).toFixed(1)} goluri</span>}</div>
         </div>
         {(() => { const x = oneXTwo(m); return x ? <SplitBar className="relative mt-5" parts={x} /> : null; })()}
         <GoalsStrip m={m} />
@@ -425,7 +429,7 @@ export default function MatchPage() {
         )}
       </section>
       <Segmented size="sm" className="w-full" value={tab} onChange={setTab} options={[...(an.data ? [{ value: 'an' as Tab, label: 'Analiză' }] : []), { value: 'pred' as Tab, label: 'Ponturi' }, { value: 'ctx' as Tab, label: 'Formă' }, { value: 'odds' as Tab, label: 'Cote' }, { value: 'score' as Tab, label: 'Scor' }]} />
-      {tab === 'an' && an.data && <AnalysisPanel a={an.data} />}
+      {tab === 'an' && an.data && <AnalysisPanel a={an.data} m={m} />}
       {tab === 'pred' && (
         m.predictions.length ? (
           <>

@@ -8,6 +8,7 @@ import { useSections, useWonTickets } from '@/lib/useSections';
 import { TicketRow } from '@/components/TicketCard';
 import { Empty, Skeleton } from '@/components/kit';
 import { BankrollPanel } from '@/components/BankrollPanel';
+import { SkillCard } from '@/components/SkillCard';
 import { HealthReport, SignalsCard } from '@/components/HealthReport';
 import { Pyramid140Stats } from '@/components/Pyramid140View';
 import { CornerTrack, NearMiss, RuleCheck, TrackStats } from '@/components/tickets/stats';
@@ -34,7 +35,7 @@ export default function StatsPage() {
   if (id === 'castigate') return <AllWon />;
   if (id === 'concurs') return <ContestPage />;
   if (id === 'banca') return <Sub title="Banca și simulare" sub="Cât s-a câștigat și unde poate ajunge"><BankrollPanel /></Sub>;
-  if (id === 'sanatate') return <Sub title="Sănătatea predicțiilor" sub="Cât de bine nimeresc șansele estimate"><SignalsCard /><HealthReport /></Sub>;
+  if (id === 'sanatate') return <Sub title="Sănătatea predicțiilor" sub="Cât de bine nimeresc șansele estimate"><SkillCard /><SignalsCard /><HealthReport /></Sub>;
   const sec = sectionOf(id);
   return sec ? <SectionStats key={sec.id} sec={sec} /> : <Hub />;
 }

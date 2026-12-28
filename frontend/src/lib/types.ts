@@ -95,6 +95,8 @@ export interface Match {
   model?: {
     lambda_home?: number; lambda_away?: number; elo_home?: number; elo_away?: number;
     most_likely_score?: string; top_scores?: Array<{ score: string; p: number }>;
+    /** Goluri și scoruri din prețul pieței (din 28.12); lipsesc la meciurile fără cote. */
+    goals_home?: number; goals_away?: number; score_grid?: number[][];
   } | null;
   context?: MatchContext | null;
   /** link public spre meci pe superbet.ro (dacă meciul e asociat cu oferta Superbet) */

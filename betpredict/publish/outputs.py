@@ -1039,6 +1039,12 @@ def publish_stats(conn: sqlite3.Connection, out_root: Path) -> None:
     docs = compute_stats(conn)
     for name, doc in docs.items():
         write_json(out_root / "api" / "stats" / f"{name}.json", doc)
+    try:
+        from betpredict.publish.skill import doc as skill_doc
+
+        write_json(out_root / "api" / "stats" / "skill.json", skill_doc(conn))
+    except Exception:  # noqa: BLE001 — fără lista asta, restul statisticilor se publică
+        pass
     write_json(out_root / "api" / "stats" / "learning.json", learning_doc(conn))
     write_json(out_root / "api" / "lab" / "results.json", lab_doc(conn))
     from betpredict.lab.signals import load as signals_doc

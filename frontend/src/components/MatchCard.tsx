@@ -1,3 +1,4 @@
+import { gapOf } from '@/components/MatchNews';
 import { useCallback, useRef, useState, type RefObject } from 'react';
 import { useSwipeX } from '@/lib/gestures';
 import { SbPickButton, SuperbetLink } from './SuperbetLink';
@@ -241,6 +242,7 @@ export function MatchCard({ m, focus }: { m: Match; focus: Prediction[] }) {
                   <div className={cn('chance-track mt-2', (main.p ?? 0) >= 0.8 && 'chance-hot')} aria-hidden><span style={{ width: `${Math.max(4, Math.round((main.p ?? 0) * 100))}%` }} /></div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[12px] text-muted-foreground">
                     {v && main.odds != null && (main.ev ?? 0) <= -0.12 && <span>Modelul e sub preț. Nu e valoare.</span>}
+                    {!started && !main.result && gapOf(main) !== 0 && <span>Modelul zicea {pct(main.p_model)}, piața {pct(main.p_market)}. Urmăm piața.</span>}
                   </div>
                 </>
               )}
