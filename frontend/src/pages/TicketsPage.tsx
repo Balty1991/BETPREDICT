@@ -16,6 +16,7 @@ import { HistoryTab } from '@/components/tickets/HistoryTab';
 import { NearTab } from '@/components/tickets/NearTab';
 import { ClaudeTab, MuseTab } from '@/components/tickets/MuseTab';
 import { TestTab } from '@/components/tickets/TestTab';
+import { Robot2, isR2 } from '@/components/tickets/Robot2';
 import { TopTab } from '@/components/tickets/TopTab';
 import { ExtraSet } from '@/components/tickets/ExtraSet';
 import { Group, Heroes, Ladder, Rows } from '@/components/tickets/parts';
@@ -60,7 +61,7 @@ export default function TicketsPage() {
   const robotIds = new Set([...todayAll, ...robotPast].map((t) => String(t.id)));
   const own = mineSettled.filter((t) => !robotIds.has(String(t.id)));
   const all = [...todayAll, ...robotPast, ...own]
-    .filter((t) => (t.kind === 'acca_corners' || t.kind === 'acca_super' || t.kind === 'acca_week' || t.kind === 'acca_sa' || mine(t)) && afterReset(t));
+    .filter((t) => (t.kind === 'acca_corners' || t.kind === 'acca_super' || t.kind === 'acca_week' || t.kind === 'acca_sa' || isR2(t) || mine(t)) && afterReset(t));
 
   // Robot
   const todayShort = all.filter((t) => isShort(t) && dayOf(t) === today).sort(byLiveThenP);
@@ -87,7 +88,7 @@ export default function TicketsPage() {
   // Ale mele
   const now = useNow();
   // R4-3 nu mai are rubrică (oprit pe 28.12): un bilet marcat „Îl joc” rămâne vizibil aici
-  const myLeft = active.filter((t) => (t.kind !== 'acca_super' || t.variant === 'r43') && t.kind !== 'acca_week' && t.kind !== 'acca_sa' && !isCorner(t) && mine(t)).sort(byKick);
+  const myLeft = active.filter((t) => (t.kind !== 'acca_super' || t.variant === 'r43') && t.kind !== 'acca_week' && t.kind !== 'acca_sa' && !isR2(t) && !isCorner(t) && mine(t)).sort(byKick);
   const myActive = myLeft.filter((t) => !noResult(t, now));
   const myLost = myLeft.filter((t) => noResult(t, now));
   const myDone = all.filter((t) => mine(t) && finished(t)).sort(byNewest);
@@ -98,6 +99,7 @@ export default function TicketsPage() {
   const busy = loading || history.loading;
   const focusT = focus ? (all.find((t) => String(t.id) === focus) ?? testDone.find((t) => String(t.id) === focus)) : undefined;
   const autoTab: Tab = !focusT ? 'robot'
+    : isR2(focusT) && !finished(focusT) ? 'robot'
     : focusT.test && focusT.kind !== 'acca_sa' ? 'test'
     : finished(focusT) && !shownTop.has(focus) ? 'istoric'
     : focusT.extra ? 'extra'
@@ -174,6 +176,7 @@ export default function TicketsPage() {
             <Ladder tickets={longs.map((t) => (t.variant === 's100' ? t : { ...t, variant: 's500' }))} slots={[['s100', 2], ['s500', 1]]} label={(v) => (v === 's500' ? '500+' : bigLbl(v))} />
             <Rows list={longs} busy={busy} title={rowTitle} empty="Niciun bilet mare în joc. Robotul ține 2 × 100+ și 1 × 500+; unul terminat se înlocuiește la următoarea rulare." />
           </Group>
+          <Robot2 live={active.filter(isR2)} done={(history.data ?? []).filter((t) => isR2(t) && finished(t))} busy={busy} />
           <StatsLink id="robot" />
         </div>
       )}

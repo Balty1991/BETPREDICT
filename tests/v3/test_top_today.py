@@ -50,3 +50,13 @@ def test_top_excludes_pyramids_and_muse():
     top, rest = T.rank_day(c, "2026-12-10")
     ids = {x["row"]["id"] for x in top + rest}
     assert r in ids and p not in ids and m not in ids and x43 not in ids
+
+
+def test_top_takes_superavantaj_and_claude_but_not_the_trial_robot():
+    c = _db()
+    sa = _t(c, "acca_sa", "sa10", 0.12, 9, "2026-12-29")
+    cl = _t(c, "claude", "e10", 0.09, 10, "2026-12-29")
+    r2 = _t(c, "acca_r2", "r2_10", 0.2, 10, "2026-12-29")
+    top, rest = T.rank_day(c, "2026-12-29")
+    assert [x["row"]["id"] for x in top] == [sa, cl] and r2 not in {x["row"]["id"] for x in rest}
+    assert T._label(top[1]["row"]) == "Claude ~10"

@@ -209,7 +209,7 @@ function Deep({ id }: { id: SectionDef['id'] }) {
   if (id === 'test') return (
     <div className="space-y-3">
       <NearMiss n={track.data?.test_near} fila="test" /><NearMiss n={corners.data?.test_near} fila="test" />
-      <More title="Ce se testează" open><div className="nv-prose"><p><b>100+</b>: dacă biletele foarte mari ies măcar din când în când.</p><p><b>R4-3</b>: oprit pe 28 decembrie, a ieșit sub așteptări. Biletele terminate rămân în cifrele de mai sus.</p><p>Biletele de test nu intră în cifrele Robotului și ale Cornerelor.</p></div></More>
+      <More title="Ce se testează" open><div className="nv-prose"><p><b>100+</b>: dacă biletele foarte mari ies măcar din când în când.</p><p><b>Robot 2</b>: aceleași predicții ca Robotul, combinate după cât valorează biletul. Îl vezi în Bilete, la Robot.</p><p><b>R4-3</b>: oprit pe 28 decembrie, a ieșit sub așteptări. Biletele terminate rămân în cifrele de mai sus.</p><p>Biletele de test nu intră în cifrele Robotului și ale Cornerelor.</p></div></More>
     </div>
   );
   return <p className="nv-panel nv-prose">Al doilea set de bilete mari, pentru buget mai mare. Nu intră în cifrele Robotului.</p>;

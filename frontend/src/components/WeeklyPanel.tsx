@@ -9,7 +9,7 @@ import type { ClvDoc, ClvStat, StatBlock } from '@/lib/types';
 const clvTxt = (v?: number | null) => (v == null ? '—' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`);
 const tone = (v?: number | null): 'win' | 'loss' | undefined => (v == null ? undefined : v >= 0 ? 'win' : 'loss');
 const KIND: Record<string, string> = { acca_safe: 'Bilet sigur', acca_50: 'Bilet ~50', acca_100: 'Bilet ~100', acca_500: 'Bilet ~500', pyramid: 'Piramidă',
-  acca_super: 'Robot', acca_corners: 'Cornere', acca_week: 'Pe zile', acca_sa: 'SuperAvantaj', acca_soft: 'Egaluri', acca_boost: 'Cote mărite' };
+  acca_super: 'Robot', acca_corners: 'Cornere', acca_week: 'Pe zile', acca_sa: 'SuperAvantaj', acca_r2: 'Robot 2', acca_soft: 'Egaluri', acca_boost: 'Cote mărite' };
 const CHANGE: Record<string, string> = {
   segment: 'Segment ligă × piață', threshold: 'Prag EV', calibration: 'Calibrare', champion_cycle: 'Campion vs. challenger',
   ticket_strategy: 'Strategie bilete', leg_bias: 'Bilete: corecție selecții', ticket_shrink: 'Bilete: model vs piață',

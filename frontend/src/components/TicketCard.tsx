@@ -122,7 +122,7 @@ export function ticketTitle(t: Ticket) {
     return names[t.variant ?? ''] ?? (v ? `Cornere ${v.toLocaleString('ro-RO')}+` : 'Cornere');
   }
   if (t.created_by === 'user') return 'Biletul meu';
-  if (t.kind === 'acca_sa') return sectionTitle(t) ?? 'SuperAvantaj';
+  if (t.kind === 'acca_sa' || t.kind === 'acca_r2') return sectionTitle(t) ?? 'SuperAvantaj';
   if (isWeek(t)) return t.kind === 'claude' ? 'Bilet Claude pe 7 zile' : sectionTitle(t) ?? '7 zile';
   if (t.kind === 'claude') return `Bilet Claude ~${(t.target_odds ?? Math.round(t.total_odds)).toLocaleString('ro-RO')}${t.variant?.startsWith('c') ? ' · clasic' : ''}`;
   if (t.kind === 'acca_value') return `Bilet de valoare · ${t.legs.length} selecții`;
@@ -182,7 +182,7 @@ export function useTicketPlay(t: Ticket) {
 /** Bilet pierdut: status „lost” sau (acumulator, nu sistem) cel puțin o selecție pierdută. Ascuns peste tot în afară de Statistici. */
 export { isLostTicket } from '@/lib/board';
 
-const PLAY_KINDS = new Set(['acca_super', 'acca_corners', 'acca_week', 'acca_sa', 'claude', 'muse']);
+const PLAY_KINDS = new Set(['acca_super', 'acca_corners', 'acca_week', 'acca_sa', 'acca_r2', 'claude', 'muse']);
 /** Înainte să-l joci: se mai poate pune întreg și cât plătește acum. Nu sfătuiește după cote scăzute: scăderea mică nu strică biletul. */
 function PlayVerdict({ t, now, placed, className }: { t: Ticket; now: number; placed: boolean; className?: string }) {
   if (placed || t.followed || t.created_by === 'user' || (t.status && t.status !== 'pending') || !PLAY_KINDS.has(t.kind)) return null;
@@ -232,7 +232,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
   const exper = !ticketPlayable && (t.paper === true || ['acca_test', 'acca_stil', 'acca_mono'].includes(t.kind ?? '') || t.variant === 'stil_supersocial');
   const hasBoost = t.kind !== 'acca_boost' && t.legs.some((l) => l.market === 'boost');
   const chip = t.variant === 't100' || t.variant === 't1000' || t.variant === 't10000' ? (t.bucket ?? '') : t.lottery ? 'Loterie' : t.kind === 'acca_stil' || t.variant === 'stil_supersocial' ? '' : (t.bucket ?? '').replace(/\(vechi\)/i, '').trim();
-  const variantNote = !isWeek(t) && t.kind !== 'acca_sa' && t.kind !== 'pyramid' && t.kind !== 'claude' && t.kind !== 'acca_stil' && t.variant !== 'stil_supersocial' && !safe && t.variant_label && t.target_odds && /[a-z0-9]/i.test(t.variant_label) && !t.variant_label.includes('_') ? t.variant_label.replace(/[\s·]+$/, '') : null;
+  const variantNote = !isWeek(t) && t.kind !== 'acca_sa' && t.kind !== 'acca_r2' && t.kind !== 'pyramid' && t.kind !== 'claude' && t.kind !== 'acca_stil' && t.variant !== 'stil_supersocial' && !safe && t.variant_label && t.target_odds && /[a-z0-9]/i.test(t.variant_label) && !t.variant_label.includes('_') ? t.variant_label.replace(/[\s·]+$/, '') : null;
   return (
     <article id={`bilet-${t.id}`} data-product={t.kind === 'pyramid' ? 'pyr' : t.kind === 'acca_corners' ? 'corners' : 'other'} className={cn('card card-hover flex flex-col overflow-hidden scroll-mt-24', wanted && 'bilet-focus', t.status === 'won' && 'border-[hsl(var(--win)/0.5)]', t.status === 'lost' && 'opacity-85')}>
       <header className={cn('flex items-center gap-2.5 px-4 pb-2.5 pt-3.5', t.kind === 'pyramid' ? 'ticket-top-pyr' : safe ? 'ticket-top-safe' : 'ticket-top')}>

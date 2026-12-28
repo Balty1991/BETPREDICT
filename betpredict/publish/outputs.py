@@ -102,7 +102,7 @@ def _robot_pick(conn: sqlite3.Connection, match_id: int, market: str, line: Opti
     return {"market": r[0], "outcome": r[1], **({"ref": r[2]} if r[2] else {})} if r else None
 
 
-PLAY_KINDS = ("acca_super", "acca_corners", "acca_week", "acca_sa", "claude", "muse")
+PLAY_KINDS = ("acca_super", "acca_corners", "acca_week", "acca_sa", "acca_r2", "claude", "muse")
 PLAY_STALE_MIN = 20    # selecția necitită la ultima citire a meciului = scoasă din ofertă (ca la ``claude_markets``)
 PLAY_MAX_H = 12        # ofertă mai veche de atât: nu știm cât plătește acum
 
@@ -256,7 +256,7 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
                 row = None
             if row and row[0]:
                 x["sb_pick"] = {"market": row[0], "outcome": row[1], **({"ref": row[2]} if row[2] else {})}
-    if pending and t["kind"] in ("acca_stil", "acca_seg", "acca_mono", "acca_test", "acca_super", "acca_week", "acca_sa", "pyramid"):  # se mai poate pune fiecare selecție pe Superbet, și la ce cotă (pyramid adăugat 15.12.2026: picioarele Stil din piramidă rămâneau fără sb_pick, doar pagină de meci)
+    if pending and t["kind"] in ("acca_stil", "acca_seg", "acca_mono", "acca_test", "acca_super", "acca_week", "acca_sa", "acca_r2", "pyramid"):  # se mai poate pune fiecare selecție pe Superbet, și la ce cotă (pyramid adăugat 15.12.2026: picioarele Stil din piramidă rămâneau fără sb_pick, doar pagină de meci)
         try:
             from betpredict.experimental.supersocial import BB_KEYS, bb_legs, offer_now, playable
             from datetime import datetime as _dt, timezone as _tz
@@ -473,6 +473,8 @@ def ticket_bucket(kind: Optional[str], variant: Optional[str], notes: Optional[D
         return "Egaluri Superbet"
     if kind == "acca_super":
         return "Robot 1000+"
+    if kind == "acca_r2":
+        return "Robot 2"
     if kind == "acca_sa":
         return "SuperAvantaj"
     if kind == "acca_week":
@@ -758,6 +760,13 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
         write_json(out_root / "api" / "stats" / "contest.json", contest_doc(hist_json, today, values))
     except Exception as exc:  # noqa: BLE001 — concursul nu oprește publicarea biletelor
         _soft("concurs", exc)
+        values = {}
+    try:
+        from betpredict.builder.r2_tickets import compare_doc
+
+        write_json(out_root / "api" / "stats" / "robot2.json", compare_doc(hist_json, values))
+    except Exception as exc:  # noqa: BLE001
+        _soft("Robot 2 față de Robot", exc)
     # Rezultatele selecțiilor (aceleași 90 de zile ca history.json; biletele mele „Plasat” pot fi vechi de o lună+), pentru decontarea biletelor mele în aplicație: în loc de
     # history.json întreg (~10 MB, secunde de așteptare pe telefon), un fișier mic doar cu meci/piață/rezultat.
     write_json(out_root / "api" / "tickets" / "leg_results.json", leg_results_doc(hist_json, today))

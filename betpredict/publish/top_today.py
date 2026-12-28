@@ -19,7 +19,7 @@ SINCE = "2026-11-19"
 TOP_N = 3
 F_MIN, F_MAX = 0.67, 1.5
 PRIOR = 2.0
-NAMES = {"acca_super": "Robot", "acca_corners": "Cornere", "muse": "Muse", "claude": "Claude", "acca_week": "Pe zile", "pyramid": "Piramidă"}
+NAMES = {"acca_super": "Robot", "acca_corners": "Cornere", "muse": "Muse", "claude": "Claude", "acca_week": "Pe zile", "acca_sa": "SuperAvantaj", "pyramid": "Piramidă"}
 RULE = ("Din toate biletele zilei: șansa biletului × cât de bine și-a ținut tipul lui promisiunile până ieri "
         "(câștigate reale față de așteptate, plafonat 0,67–1,5). Primele 3, cel mult unul din fiecare tip; restul, clasate la fel.")
 BACKTEST = {"days": 27, "top_won": 7, "top_n": 78, "days_with_win": 7, "roi_top": -0.25, "roi_all": -0.66,
@@ -49,9 +49,9 @@ def type_factors(conn: sqlite3.Connection, day: str) -> Dict[str, Tuple[float, i
 def rank_day(conn: sqlite3.Connection, day: str, n: int = TOP_N) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     cur = conn.cursor()
     cur.row_factory = sqlite3.Row  # doar pe cursorul ăsta: conexiunea pipeline-ului rămâne neatinsă
-    # 16.12 (cerut): fără piramide și fără biletele Muse — topul e doar din biletele Robotului și Cornerelor
+    # 16.12 (cerut): fără piramide și fără biletele Muse. 28.12 (cerut): intră și SuperAvantaj și Claude; Robot 2 e în probă, stă pe dinafară
     # 28.12: varianta de test R4-3 e oprită, nu mai intră nici în top
-    cand = cur.execute("SELECT * FROM ticket WHERE day = ? AND status != 'replaced' AND kind NOT IN ('pyramid','muse','claude','acca_sa') "
+    cand = cur.execute("SELECT * FROM ticket WHERE day = ? AND status != 'replaced' AND kind NOT IN ('pyramid','muse','acca_r2') "
                        "AND COALESCE(variant,'') != 'r43'",
                        (day,)).fetchall()
     f = type_factors(conn, day)
@@ -85,6 +85,8 @@ def _label(t: sqlite3.Row) -> str:
         return LABELS[ttype(t["kind"], t["variant"])]
     notes = json.loads(t["notes"] or "{}")
     lab = notes.get("label")
+    if t["kind"] == "claude":
+        return f"Claude ~{int(t['target_odds'] or 0)}" + (" clasic" if str(t["variant"] or "").startswith("c") else "")
     base = NAMES.get(t["kind"], t["kind"])
     return f"{'Test · ' if notes.get('test') else ''}{lab or base + ' ' + str(t['variant'] or '')}".strip()
 
