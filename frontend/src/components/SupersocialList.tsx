@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useAsync, getJSON } from '@/lib/fetcher';
-import { SbPickButton, SuperbetLink } from '@/components/SuperbetLink';
+import { SbPickButton } from '@/components/SuperbetLink';
 import { useDays } from '@/lib/hooks';
-import { dayLabel, roDay, roTime } from '@/lib/format';
-import { TeamLogo } from '@/components/kit';
+import { roDay } from '@/lib/format';
+import { PickRow } from '@/components/PickRow';
 import type { Match, Prediction } from '@/lib/types';
-import { OddsButton } from '@/components/MatchCard';
+import { toLeg } from '@/components/MatchCard';
 import { cn } from '@/lib/utils';
 import { useStore } from '@/lib/store';
+
+const START = Date.now();
 
 type Row = { match_id: number; key: string; label: string; p: number; odds?: number | null; fair_odds?: number | null; edge?: number | null;
   kickoff_utc: string; home: string; away: string; src: string; bb: boolean; est?: boolean; corner_mean?: number | null; group?: string; suspect?: boolean };
@@ -40,7 +42,7 @@ function measuredAsRow(r: MeasuredHit): Row {
 
 const GROUPS: Array<[string, string, string[]]> = [
   ['all', 'Toate', []],
-  ['masurat', 'Măsurat', ['BB_G05_C75']],
+  ['masurat', 'Gol + 7,5 cornere', ['BB_G05_C75']],
   ['reprize', 'Reprize', ['H13x2', 'R1R2', 'BB_H13x2_O15', 'H1O05', 'H1O15', 'H2G13']],
   ['combo', 'Combo', ['R1O15', 'R1O25', 'GGO25', 'GG', 'DCX2_O15', 'DC1X_O15', 'DC12_O15']],
   ['interval', 'Intervale', ['G13', 'G24', 'G25']],
@@ -196,15 +198,15 @@ export function SupersocialList({ day = null, today }: { day?: string | null; to
       .sort((a, b) => Number(live(b[0].kickoff_utc)) - Number(live(a[0].kickoff_utc)) || Number(b[0].key === 'BB_G05_C75') - Number(a[0].key === 'BB_G05_C75') || a[0].kickoff_utc.localeCompare(b[0].kickoff_utc));
   }, [rows, now]);
   if ((!heavy && feed.loading) || (heavy && q.loading)) return <div className="card p-4 text-sm text-muted-foreground">Se încarcă…</div>;
-  if (heavy && !q.data) return <div className="card p-4 text-sm text-muted-foreground">Predicțiile Stil Supersocial nu sunt publicate încă.</div>;
-  if (day && today && day < today) return <div className="card p-4 text-sm text-muted-foreground">Pentru zilele trecute, rezultatele Stil sunt în <b>Statistici › Audit piețe</b> și în Istoric. Aici apar doar meciurile care urmează.</div>;
-  if (day && !pool.length) return <div className="card p-4 text-sm text-muted-foreground">Pentru ziua asta nu e încă oferta Superbet citită: Stil apare pentru azi și mâine.</div>;
+  if (heavy && !q.data) return <div className="card p-4 text-sm text-muted-foreground">Predicțiile nu sunt publicate încă.</div>;
+  if (day && today && day < today) return <div className="card p-4 text-sm text-muted-foreground">Aici apar doar meciurile care urmează.</div>;
+  if (day && !pool.length) return <div className="card p-4 text-sm text-muted-foreground">Pentru ziua asta nu e încă oferta Superbet citită: piețele astea apar pentru azi și mâine.</div>;
   return (
     <div className="space-y-2 overflow-x-hidden">
       {g === 'masurat' && !more ? (
         <div className="flex items-center justify-between gap-3">
           <p className="text-[12px] text-muted-foreground">Doar Peste 0,5 goluri + Peste 7,5 cornere.</p>
-          <button type="button" className="btn btn-outline min-h-9 shrink-0 px-3 text-xs" onClick={() => setMore(true)}>Alte piețe Stil</button>
+          <button type="button" className="btn btn-outline min-h-9 shrink-0 px-3 text-xs" onClick={() => setMore(true)}>Alte piețe</button>
         </div>
       ) : (
       <div className="scrollbar-none -mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 pb-0.5">
@@ -217,7 +219,7 @@ export function SupersocialList({ day = null, today }: { day?: string | null; to
         ))}
       </div>
       )}
-      {g !== 'masurat' && <p className="text-[12px] text-muted-foreground">Catalog Stil. Nu e măsurat.</p>}
+      {g !== 'masurat' && <p className="text-[12px] text-muted-foreground">Fără rezultate destule: nu le trata ca ponturi.</p>}
       {keys.length > 1 && (
         <div className="scrollbar-none -mx-1 flex gap-1 overflow-x-auto px-1">
           <button className={cn('chip shrink-0 whitespace-nowrap px-2.5 py-1 text-[11px] min-h-[34px]', !k && 'chip-on')} onClick={() => setK('')}>Toate</button>
@@ -247,17 +249,17 @@ export function SupersocialList({ day = null, today }: { day?: string | null; to
       {minP >= 0.8 && rows.length > 0 && rows.every((r) => /^(C|H1|BB_C|BB_H1C|CU)/.test(r.key)) && (
         <p className="text-[11px] text-muted-foreground">Peste {minP * 100}% intră doar cornere: piețele de goluri pe reprize și intervale nu ajung atât de sus. Coboară pragul ca să le vezi.</p>
       )}
-      {!cards.length && <div className="card p-4 text-sm text-muted-foreground">{g === 'masurat' ? 'Pentru ziua asta Superbet nu are combinația măsurată.' : 'Nimic în filtrul ăsta.'}</div>}
+      {!cards.length && <div className="card p-4 text-sm text-muted-foreground">{g === 'masurat' ? 'Pentru ziua asta Superbet nu are combinația asta.' : 'Nimic în filtrul ăsta.'}</div>}
       {info && (
         <div className="fixed inset-0 z-50 flex items-end bg-black/60" onClick={() => setInfo(false)}>
           <div className="card w-full rounded-b-none p-4 pb-8 text-sm" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-2 flex items-center justify-between"><b>Despre Stil Supersocial</b>
+            <div className="mb-2 flex items-center justify-between"><b>Despre piețele speciale</b>
               <button className="chip min-h-[36px]" onClick={() => setInfo(false)}>Închide</button></div>
-            <p className="text-xs text-muted-foreground">Gol + 7,5 cornere e singura combinație urmărită pe multe selecții. Pe arhiva veche a intrat ~75% din 354; ultimele 30 de zile sunt mai slabe și se văd în Generator. Restul sunt estimări. EV-ul lor nu e un avantaj dovedit. {q.data?.note ?? ''}</p>
+            <p className="text-xs text-muted-foreground">Gol + 7,5 cornere e singura combinație urmărită pe multe selecții. Pe arhiva veche a intrat ~75% din 354; ultimele 30 de zile sunt mai slabe și se văd în Generator. Restul sunt estimări, fără un avantaj dovedit. {q.data?.note ?? ''}</p>
           </div>
         </div>
       )}
-      <div className="stagger grid gap-3 md:grid-cols-2">
+      <div className="pk-list">
         {cards.slice(0, limit).map((rs) => <SsCard key={rs[0].match_id} rows={rs} m={byId.get(rs[0].match_id)} picks={picks} />)}
       </div>
       {cards.length > limit && (
@@ -269,44 +271,14 @@ export function SupersocialList({ day = null, today }: { day?: string | null; to
   );
 }
 
-/** Card de meci în stilul „Toate predicțiile”: ligă, echipe cu sigle, ora; apoi selecțiile Supersocial, cea mai sigură sus. */
+/** Un meci: cea mai sigură predicție sus, restul la buton. Același card ca în pagina Predicții. */
 function SsCard({ rows, m, picks }: { rows: Row[]; m?: Match; picks: Map<string, GenRow> }) {
   const [more, setMore] = useState(false);
-  const r0 = rows[0];
-  const shown = more ? rows : rows.slice(0, 2);
-  const iso = r0.kickoff_utc;
   return (
-    <article className="card card-hover mcard overflow-hidden">
-      <div className="flex items-start gap-3 px-3.5 pb-2 pt-3">
-        <div className="min-w-0 flex-1">
-          <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            {m && <TeamLogo src={m.league.logo} name={m.league.name} size={14} />}
-            <span className="min-w-0 break-words">{m?.league.name ?? 'Fotbal'}</span>
-          </div>
-          <div className="space-y-1">
-            {[[r0.home, m?.home.logo], [r0.away, m?.away.logo]].map(([name, logo]) => (
-              <div key={name as string} className="flex items-center gap-2.5">
-                <TeamLogo src={logo as string | null | undefined} name={name as string} size={28} />
-                <span className="min-w-0 flex-1 break-words text-[16px] font-semibold leading-tight">{name}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-        <span className="m-status shrink-0 rounded-lg bg-primary/15 px-2 py-1 text-[12px] font-bold tabular-nums text-primary">{dayLabel(roDay(iso))} · {roTime(iso)}</span>
-      </div>
-      {r0.corner_mean && rows.some((r) => /C/.test(r.key)) && <div className="px-3.5 pb-2 text-[11px] text-muted-foreground">Cornere așteptate ~{r0.corner_mean} · {r0.src}</div>}
-      <div className="space-y-2 px-3 pb-3">
-        {shown.map((r) => <SsPick key={r.key} r={r} m={m} gen={picks.get(`${r.match_id}|${r.key}`)} />)}
-      </div>
-      <div className="flex items-center gap-2 border-t px-3.5">
-        {rows.length > 2 && (
-          <button type="button" onClick={() => setMore(!more)} className="min-h-11 text-[13px] font-semibold text-muted-foreground hover:text-foreground">
-            {more ? 'Mai puține' : `Încă ${rows.length - 2} ${rows.length - 2 === 1 ? 'piață' : 'piețe'}`}
-          </button>
-        )}
-        {m?.superbet_url && <SuperbetLink url={m.superbet_url} eventId={m.superbet_event_id} className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-1 px-1 text-[13px] font-semibold text-[hsl(0_75%_55%)]" />}
-      </div>
-    </article>
+    <div className="space-y-2">
+      {(more ? rows : rows.slice(0, 1)).map((r) => <SsPick key={r.key} r={r} m={m} gen={picks.get(`${r.match_id}|${r.key}`)} />)}
+      {rows.length > 1 && <button type="button" onClick={() => setMore(!more)} className="min-h-10 px-3.5 text-[13.5px] font-semibold text-primary">{more ? 'Mai puține' : `Încă ${rows.length - 1} ${rows.length === 2 ? 'predicție' : 'predicții'} la meciul ăsta`}</button>}
+    </div>
   );
 }
 
@@ -319,33 +291,18 @@ function asPrediction(r: Row, g?: GenRow): Prediction {
 const SS_NAME = (r: Row) => NAME[r.key] ?? (r.label === r.key ? SHORT[r.key] ?? r.label : r.label);
 
 function SsPick({ r, m, gen }: { r: Row; m?: Match; gen?: GenRow }) {
-  const picks = gen?.bp ?? (gen?.pk ? [gen.pk] : undefined);
   const measured = r.key === 'BB_G05_C75';
-  const name = measured ? 'Peste 0,5 goluri + Peste 7,5 cornere' : SS_NAME(r);
   const info = SB[r.key];
   return (
-    <div className={cn('rounded-[14px] bg-[hsl(var(--elevated))] px-3 py-2.5', measured ? 'shadow-[inset_3px_0_0_hsl(var(--primary))]' : 'shadow-[inset_3px_0_0_hsl(var(--border))]')}>
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="break-words text-[16px] font-extrabold leading-tight">{name}</div>
-          {measured ? <div className="mt-0.5 break-words text-[12px] text-muted-foreground">Arhiva veche: ~75% din 354 de selecții, luna asta mai puțin. Modelul zice {Math.round(r.p * 100)}%.</div>
-            : info && <div className="mt-0.5 break-words text-[12px] text-muted-foreground">{info.what}</div>}
-          <div className="chance-track mt-2" aria-hidden><span style={{ width: `${Math.max(4, Math.round(r.p * 100))}%` }} /></div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[12px] text-muted-foreground">
-            <span>{measured ? 'Model' : 'Șansă'} <b className="num text-foreground">{Math.round(r.p * 100)}%</b></span>
-            {!measured && r.edge != null && <span>EV <b className={cn('num', r.edge > 0.02 ? 'text-foreground' : 'text-muted-foreground')}>{r.edge > 0 ? '+' : ''}{(r.edge * 100).toFixed(1)}%</b></span>}
-            {r.suspect && <span className="rounded bg-amber-500/15 px-1 text-[10px] font-bold text-amber-400" title="EV peste 25%: probabil model greșit sau piață confundată. Nu intră pe bilete.">EV suspect</span>}
-            {r.bb && !measured && <span className="rounded bg-muted px-1 text-[10px] font-bold">Bet Builder</span>}
-            {measured && <span className="rounded bg-primary/15 px-1 text-[10px] font-bold text-primary">Măsurat</span>}
-          </div>
-        </div>
-        {measured && r.odds ? <span className="num shrink-0 text-[22px] font-extrabold">{r.odds.toFixed(2)}</span>
-          : r.odds && m ? <OddsButton m={m} p={asPrediction(r, gen)} className="shrink-0" />
-          : r.odds ? <span className="odd-chip shrink-0 text-[15px]">{r.odds.toFixed(2)}{r.est ? '*' : ''}</span>
-          : <span className="num shrink-0 text-[11px] text-muted-foreground">corect {r.fair_odds?.toFixed(2)}</span>}
-      </div>
-      {info && <div className="mt-1.5 break-words text-[11px] text-muted-foreground">Pe Superbet: <b className="font-semibold text-foreground/80">{info.where}</b>{r.est ? ' · cotă estimată' : ''}</div>}
-      {m && <SbPickButton eventId={m.superbet_event_id} picks={picks} webUrl={m.superbet_url} />}
-    </div>
+    <PickRow id={r.match_id} day={roDay(r.kickoff_utc)} kickoff={r.kickoff_utc} home={r.home} away={r.away} homeLogo={m?.home.logo} awayLogo={m?.away.logo} league={m?.league.name}
+      pick={measured ? 'Peste 0,5 goluri + Peste 7,5 cornere' : SS_NAME(r)} p={r.p} odds={r.odds} leg={m && r.odds && !r.est ? toLeg(m, asPrediction(r, gen)) : null} started={Date.parse(r.kickoff_utc) <= START}
+      badge={(r.suspect || r.est) && <span className="text-warn"> · {r.suspect ? 'cotă prea bună, verific-o' : 'cotă estimată'}</span>}
+      more={<>
+        {info && <p>{info.what}</p>}
+        {info && <p>Pe Superbet: <b className="font-semibold text-foreground">{info.where}</b></p>}
+        {!!r.corner_mean && /C/.test(r.key) && <p>Cornere așteptate: ~{r.corner_mean}</p>}
+        {!r.odds && r.fair_odds && <p>Superbet nu are cotă. Prețul corect ar fi {r.fair_odds.toFixed(2)}.</p>}
+        {m && <SbPickButton eventId={m.superbet_event_id} picks={gen?.bp ?? (gen?.pk ? [gen.pk] : undefined)} webUrl={m.superbet_url} />}
+      </>} />
   );
 }

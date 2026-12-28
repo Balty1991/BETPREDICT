@@ -1317,6 +1317,10 @@ def recommended_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) ->
                      "market": c.market, "sel": c.selection, "line": c.line or None,
                      "intl": is_intl(c), "night": not day_hours_ok(c)})
     rows.sort(key=lambda r: (r["kickoff_utc"], -r["p"]))
+    ids = {r["match_id"] for r in rows}  # siglele echipelor în aplicație
+    team = {m[0]: (m[1], m[2]) for m in conn.execute(f"SELECT id, home_id, away_id FROM match WHERE id IN ({','.join('?' * len(ids))})", tuple(ids))} if ids else {}
+    for r in rows:
+        r["home_id"], r["away_id"] = team.get(r["match_id"], (None, None))
     markets = [{"label": "Peste 0.5 goluri + peste 7.5 cornere" if k == COMBO else SEL_LABEL.get(REC[k][1], k[1]), **v}
                for k, v in live.items()]
     try:

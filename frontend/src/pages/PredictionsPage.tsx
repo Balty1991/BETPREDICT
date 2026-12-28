@@ -1,21 +1,21 @@
 import { SupersocialList } from '@/components/SupersocialList';
 import { RecommendedList } from '@/components/RecommendedList';
-import { PageTop, Switcher } from '@/components/nova/ui';
-import { useCardMode, setCardMode } from '@/lib/cardMode';
-import { Fragment, lazy, Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { NavRow, PageTop, Switcher } from '@/components/nova/ui';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
-import { SlidersHorizontal, Search, CalendarDays } from 'lucide-react';
+import { SlidersHorizontal, Search, CalendarDays, Flag, FlaskConical } from 'lucide-react';
 import { useDay, useDays } from '@/lib/hooks';
 import { useAsync, getJSON } from '@/lib/fetcher';
 import { loadDayIndex } from '@/lib/data';
 import { useStore } from '@/lib/store';
 import { addDays, todayRo, longDay, roDay, roDateTime } from '@/lib/format';
 import { MARKET_GROUPS, SAFE_GOALS, isFinished, isStarted, passesSafeGoal, safeGoalKind, superbetPrice } from '@/lib/markets';
-import { Segmented, Loading, Empty, Notice, Sheet, InfoTip } from '@/components/kit';
+import { Segmented, Loading, Empty, Notice, Sheet } from '@/components/kit';
 import { confidence, isHighSafety, safetyOf } from '@/lib/ui';
 import { isRecommended, REC } from '@/lib/rules';
 import { compareOffers, MEASURED_KEY, measuredPrediction, type MeasuredRow } from '@/lib/offer';
-import { MatchCard, PredLine, sbEdge } from '@/components/MatchCard';
+import { MatchCard, sbEdge } from '@/components/MatchCard';
+import { MatchPickRow } from '@/components/PickRow';
 import { LoadMore } from '@/components/LoadMore';
 import type { Match, Prediction } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -23,11 +23,12 @@ import { cn } from '@/lib/utils';
 const ExperimentalMarkets = lazy(() => import('@/components/ExperimentalMarkets').then((m) => ({ default: m.ExperimentalMarkets })));
 
 type Sort = 'time' | 'p' | 'ev' | 'conf' | 'safety';
-type View = 'match' | 'flat';
+type View = 'match' | 'cards' | 'flat';
 type Status = 'all' | 'upcoming' | 'done';
 type Slot = 'all' | 'am' | 'pm' | 'eve';
 type Mode = 'top' | 'all' | 'ss' | 'exp';
-const MODE_SUB: Record<Mode, string> = { top: 'Selecțiile din care se fac biletele', ss: 'Doar gol + 7,5 cornere', all: 'Toate meciurile și piețele, cu filtre', exp: 'Experimente, nu ponturi' };
+const MODE_SUB: Record<Mode, string> = { top: 'Alese de Robot pentru bilete', all: 'Tot ce are cotă la Superbet', ss: 'Cornere, reprize, cartonașe', exp: 'Se testează, nu intră pe bilete' };
+const MODE_TITLE: Record<Mode, string> = { top: 'Predicții', all: 'Predicții', ss: 'Piețe speciale', exp: 'Experimente' };
 type Goal = 'off' | 'o15' | 'ht' | 'both';
 
 const hourRo = (iso: string) => Number(new Intl.DateTimeFormat('ro-RO', { timeZone: 'Europe/Bucharest', hour: '2-digit', hour12: false }).format(new Date(iso)));
@@ -104,7 +105,6 @@ export default function PredictionsPage() {
   const [goal, setGoal] = useState<Goal>('off');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<Sort>('time');
-  const cardMode = useCardMode();
   const gen = useAsync(() => (catalog ? getJSON<{ rows: MeasuredRow[]; labels?: Record<string, string> }>('api/supersocial/generator.json') : Promise.resolve(null)), [catalog]);
   const measured = useMemo(() => {
     const map = new Map<number, MeasuredRow>();
@@ -118,21 +118,25 @@ export default function PredictionsPage() {
   const expMode = marketMode === 'exp';
   const topMode = marketMode === 'top';
   const specialMode = ssMode || expMode || topMode;
-  const collapsed = false; // fără comutare la scroll (eliminat saltul de layout); doar rândul zilelor e sticky
-  const searchRef = useRef<HTMLInputElement>(null);
+  const main = topMode || catalog;
+  const dayBox = useRef<HTMLDivElement>(null);
+  useEffect(() => { // ziua aleasă se vede mereu, și când e la capătul rândului
+    const box = dayBox.current, el = box?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (box && el) box.scrollTo({ left: el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2 });
+  }, [rawDate, marketMode, index.data]);
   const closeSheet = useCallback(() => setSheet(false), []);
 
   // ieri … ultima zi publicată (pipeline-ul publică azi + 6 zile; minim până la +6)
   const lastDay = index.data?.days?.length ? index.data.days.reduce((a, b) => (b > a ? b : a)) : '';
   const strip = useMemo(() => {
     const out: string[] = [];
-    for (let i = -1; i <= 13; i++) {
+    for (let i = catalog ? -1 : 0; i <= 13; i++) {
       const d = addDays(today, i);
       if (i > 6 && d > lastDay) break;
       out.push(d);
     }
     return out;
-  }, [today, lastDay]);
+  }, [today, lastDay, catalog]);
   const available = new Set(index.data?.days ?? []);
 
   const matches = useMemo(() => (isAll ? (multi.data ?? []).flatMap((d) => d?.matches ?? []) : day.data?.matches ?? []), [isAll, multi.data, day.data]);
@@ -191,7 +195,6 @@ export default function PredictionsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filtered, sort]);
   const nPred = flat.length;
-  const nRec = flat.filter((x) => isRecommended(x.p)).length;
   const hiddenCheap = minP >= 0.7 && !showCheap ? matches.filter((m) => passM(m) && !m.predictions.some((p) => passP(p)) && m.predictions.some((p) => passP(p, { noOddsFloor: true }))).length : 0;
   const nActive = [goal !== 'off', group !== 'all', minP !== 0.5, minOdds !== settingsMin, maxOdds < 10, onlyRec, onlySafe, onlySbBeats, !onlyWithOdds, showCheap, grades.length > 0, !!league, status !== 'all', slot !== 'all'].filter(Boolean).length;
   const reset = () => { setGoal('off'); setGroup('all'); setMinP(0.5); setMinOdds(settingsMin); setMaxOdds(10); setOnlyRec(false); setOnlySafe(false); setOnlySbBeats(false); setOnlyWithOdds(true); setShowCheap(false); setGrades([]); setLeague(''); setStatus('all'); setSlot('all'); };
@@ -214,9 +217,15 @@ export default function PredictionsPage() {
 
   const filterBody = (
     <div className="space-y-5">
-      <FilterGroup title="Ce selecții vrei">
-        <FilterToggle on={onlyRec} onClick={() => setOnlyRec(!onlyRec)} title="Recomandate" desc={`Trec toate pragurile Robotului: șansă ≥ ${REC.minP * 100}%, cotă ${REC.minOdds}–${REC.maxOdds}, valoare pozitivă.`} />
-        <FilterToggle on={onlySafe} onClick={() => setOnlySafe(!onlySafe)} title="Șansă mare" desc="Șansă ≥ 60% și date bune sau solide în același timp." />
+      <FilterGroup title="Ordine">
+        <Segmented size="sm" value={sort} onChange={setSort} options={[{ value: 'time', label: 'Oră' }, { value: 'p', label: 'Șansă' }, { value: 'conf', label: 'Date' }, { value: 'safety', label: 'Scor' }]} />
+      </FilterGroup>
+      <FilterGroup title="Afișare">
+        <Segmented size="sm" value={view} onChange={setView} options={[{ value: 'match', label: 'Una pe meci' }, { value: 'flat', label: 'Toate' }, { value: 'cards', label: 'Carduri' }]} />
+      </FilterGroup>
+      <FilterGroup title="Ce predicții vrei">
+        <FilterToggle on={onlyRec} onClick={() => setOnlyRec(!onlyRec)} title="Recomandate" desc={`Trec toate pragurile Robotului: șansă de cel puțin ${REC.minP * 100}%, cotă ${REC.minOdds}–${REC.maxOdds}, cotă peste șansa estimată.`} />
+        <FilterToggle on={onlySafe} onClick={() => setOnlySafe(!onlySafe)} title="Șansă mare" desc="Șansă de cel puțin 60% și date bune sau solide." />
         <FilterToggle on={onlySbBeats} onClick={() => setOnlySbBeats(!onlySbBeats)} title="Superbet plătește mai bine" desc="Cota Superbet e cu cel puțin 2% peste media pieței." />
         <FilterToggle on={onlyWithOdds} onClick={() => setOnlyWithOdds(!onlyWithOdds)} title="Doar cu cotă reală" desc="Ascunde selecțiile fără cotă la Superbet (nu se pot juca)." />
       </FilterGroup>
@@ -257,9 +266,6 @@ export default function PredictionsPage() {
           <Segmented size="sm" value={slot} onChange={setSlot} options={[{ value: 'all', label: 'Orice oră' }, { value: 'am', label: '< 12' }, { value: 'pm', label: '12–18' }, { value: 'eve', label: '> 18' }]} />
         </div>
       </FilterGroup>
-      <FilterGroup title="Afișare">
-        <FilterToggle on={cardMode === 'detailed'} onClick={() => setCardMode(cardMode === 'detailed' ? 'compact' : 'detailed')} title="Carduri detaliate" desc="Arată și 1/X/2 și explicația selecției. Oprit = carduri mai scurte." />
-      </FilterGroup>
     </div>
   );
   const advanced = [
@@ -281,65 +287,46 @@ export default function PredictionsPage() {
 
   return (
     <div className="nv-page">
-      <PageTop title="Predicții" sub={MODE_SUB[marketMode]} help={<>
-        <p><b>Top</b>: selecțiile din care Robotul face biletele, cu motivul din istoric.</p>
-        <p><b>Măsurat</b>: doar gol + 7,5 cornere. Pe arhiva veche a intrat ~75% din 354 de selecții; cifrele din ultimele 30 de zile sunt în Generator.</p>
-        <p><b>Catalog</b>: toate meciurile și piețele, cu filtre. Nu e un avantaj în sine.</p>
-        <p><b>Hârtie</b>: experimente. Nu sunt ponturi și nu intră pe bilete.</p>
-        <p>Toate orele sunt în ora României.</p>
+      <PageTop title={MODE_TITLE[marketMode]} sub={MODE_SUB[marketMode]} back={main ? undefined : { to: '/predictii', label: 'Predicții' }} help={<>
+        <p><b>Recomandate</b>: predicțiile din care Robotul face biletele. Atinge una ca să vezi de ce e aleasă.</p>
+        <p><b>Toate meciurile</b>: cea mai bună predicție la fiecare meci. Din filtre poți cere o piață, o șansă minimă sau toate predicțiile.</p>
+        <p><b>Șansa</b> e estimarea aplicației. <b>Cota</b> din dreapta se pune pe biletul tău când o atingi.</p>
+        <p>Nicio predicție nu bate sigur casa: din 1 leu se întorc în medie cam 0,95. Toate orele sunt în ora României.</p>
       </>} />
-      <Switcher<Mode> label="Ce predicții vezi" value={marketMode} onChange={setMarketMode}
-        options={[{ value: 'top', label: 'Top' }, { value: 'ss', label: 'Măsurat' }, { value: 'all', label: 'Catalog' }, { value: 'exp', label: 'Hârtie' }]} />
+      {main && <Switcher<Mode> label="Ce predicții vezi" value={marketMode} onChange={setMarketMode}
+        options={[{ value: 'top', label: 'Recomandate' }, { value: 'all', label: 'Toate meciurile' }]} />}
 
       <div className="filter-bar sticky top-0 z-20 -mx-4 px-4 py-2">
-        <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 scrollbar-none" role="group" aria-label="Alege ziua">
-          <button aria-pressed={isAll} onClick={() => setDate(ALL)}
-            className={cn('press flex shrink-0 flex-col', collapsed ? 'min-h-[32px] rounded-xl px-2.5' : 'min-h-[42px]', ' items-center justify-center rounded-2xl border px-3 leading-tight transition-colors', isAll ? 'pill-on' : 'bg-card hover:border-primary/40')}>
-            {collapsed ? <span className="text-xs font-bold">Toate</span> : <><span className={cn('text-[11px] font-semibold uppercase tracking-wide', isAll ? 'text-primary-foreground/85' : 'text-muted-foreground')}>Toate</span>
-            <span className="text-sm font-bold">zilele</span></>}
-          </button>
+        <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 scrollbar-none" role="group" aria-label="Alege ziua" ref={dayBox}>
           {strip.map((d) => { const on = !isAll && d === date; const [top, bottom] = dayPill(d, today); return (
-            <button key={d} aria-pressed={on} onClick={() => setDate(d)}
-              className={cn('flex shrink-0 flex-col', collapsed ? 'min-h-[32px] min-w-[44px] rounded-xl px-2' : 'min-h-[42px] min-w-[54px]', ' items-center justify-center rounded-2xl border px-2.5 leading-tight transition-colors', on ? 'pill-on' : 'bg-card hover:border-primary/40', !available.has(d) && !on && 'opacity-50')}>
-              {!collapsed && <span className={cn('text-[11px] font-semibold uppercase tracking-wide', on ? 'text-primary-foreground/85' : 'text-muted-foreground')}>{top}</span>}
-              <span className={cn('font-bold tabular-nums', collapsed ? 'text-xs' : 'text-sm')}>{collapsed ? top : bottom}</span>
+            <button key={d} type="button" aria-pressed={on} onClick={() => setDate(d)} className={cn('pk-dayb', on && 'pill-on', !available.has(d) && !on && 'opacity-50')}>
+              <span>{top}</span><b className="num">{bottom}</b>
             </button>); })}
-          {collapsed ? <div className="sticky -right-4 ml-auto flex shrink-0 gap-1.5 bg-background py-0.5 pl-2 pr-0">
-            <button className="btn btn-outline h-8 w-8 shrink-0 rounded-xl p-0" aria-label="Caută" onClick={() => searchRef.current?.focus()}><Search className="h-4 w-4" /></button>
-            <button className="btn btn-outline relative h-8 w-8 shrink-0 rounded-xl p-0" aria-label="Filtre" onClick={() => setSheet(true)}><SlidersHorizontal className="h-4 w-4" />{nActive > 0 && <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] text-primary-foreground">{nActive}</span>}</button>
-          </div> : <label className="flex min-h-[42px] shrink-0 cursor-pointer items-center gap-1 rounded-2xl border bg-card px-2.5"><CalendarDays className="h-4 w-4 text-muted-foreground" />
-            <input type="date" aria-label="Alege data" className="w-[112px] bg-transparent text-xs outline-none" value={isAll ? '' : date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+          <button type="button" aria-pressed={isAll} onClick={() => setDate(ALL)} className={cn('pk-dayb', isAll && 'pill-on')}><span>Toate</span><b>zilele</b></button>
+          {catalog && <label className="flex min-h-[46px] shrink-0 cursor-pointer items-center gap-1 rounded-2xl border bg-card px-2.5"><CalendarDays className="h-4 w-4 text-muted-foreground" />
+            <input type="date" aria-label="Alege data" className="w-[112px] bg-transparent text-[13px] outline-none" value={isAll ? '' : date} onChange={(e) => e.target.value && setDate(e.target.value)} />
           </label>}
         </div>
       </div>
-      {!specialMode && !collapsed && <div>
-        <>
-        {!specialMode && <div className="mb-2 flex justify-end"><Segmented value={view} onChange={setView} size="sm" className="shrink-0" options={[{ value: 'match', label: 'Carduri' }, { value: 'flat', label: 'Listă' }]} /></div>}
-        {!specialMode && <div className="flex items-center gap-2">
+      {catalog && <div>
+        <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
-            <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-            <input ref={searchRef} className="input rounded-xl pl-9" aria-label="Caută echipă sau ligă" placeholder="Caută…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input className="input rounded-full pl-10" aria-label="Caută echipă sau ligă" placeholder="Echipă sau ligă" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          <select aria-label="Ligă" className="input hidden w-auto rounded-xl md:block" value={league} onChange={(e) => setLeague(e.target.value)}>
-            <option value="">Toate ligile ({leagues.length})</option>
-            {leagues.map((l) => <option key={l} value={l}>{l}</option>)}
-          </select>
-          <select className="input w-[5.75rem] shrink-0 rounded-xl px-2 md:w-auto" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sortare">
-            <option value="time">Oră</option><option value="p">Șansă</option><option value="conf">Date</option><option value="safety">Scor</option>
-          </select>
-          <button className="btn btn-outline relative h-11 shrink-0 rounded-xl px-3" onClick={() => setSheet(true)} aria-label="Filtre"><SlidersHorizontal className="h-4 w-4" /><span className="hidden min-[400px]:inline">Filtre</span>{nActive > 0 && <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] text-primary-foreground">{nActive}</span>}</button>
-        </div>}
-        {!specialMode && advanced.length > 0 && <div className="mt-2 flex gap-1.5 overflow-x-auto scrollbar-none">
+          <button type="button" className="btn btn-outline h-11 shrink-0 gap-2 rounded-full px-4" onClick={() => setSheet(true)}><SlidersHorizontal className="h-4 w-4" />Filtre{nActive > 0 && <span className="num">{nActive}</span>}</button>
+        </div>
+        {advanced.length > 0 && <div className="mt-2 flex gap-1.5 overflow-x-auto scrollbar-none">
           {advanced.map((a) => <button key={a.k} type="button" className="chip chip-on shrink-0" onClick={a.x}>{a.t} ×</button>)}
+          <button type="button" className="chip shrink-0" onClick={reset}>Șterge tot</button>
         </div>}
-        </>
       </div>}
       <Sheet open={sheet} onClose={closeSheet} title="Filtre" subtitle={`${filtered.length} meciuri · ${nPred} selecții · se actualizează imediat`}
         footer={<div className="flex gap-2"><button className="btn btn-outline min-h-11 flex-1" onClick={reset}>Resetează tot</button><button className="btn btn-primary min-h-11 flex-1" onClick={closeSheet}>Gata · {nPred}</button></div>}>
         {filterBody}
       </Sheet>
 
-      {day.data?._source === 'legacy' && <Notice tone="warn">Pipeline-ul nou nu a publicat încă <code>api/days/{date}.json</code>; afișez predicțiile din fișierele vechi (v2). Cotele lipsă apar ca „fără cotă” și nu intră în bilete.</Notice>}
+      {day.data?._source === 'legacy' && <Notice tone="warn">Ziua asta nu e încă actualizată: vezi predicțiile vechi, unele fără cotă.</Notice>}
 
       {!specialMode && hiddenCheap > 0 && (
         <Notice>
@@ -347,12 +334,7 @@ export default function PredictionsPage() {
           <button type="button" className="font-bold text-primary underline" onClick={() => setShowCheap(true)}>Arată-le</button>
         </Notice>
       )}
-      {!specialMode && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-        <span><b className="text-foreground">{filtered.length}</b> {filtered.length === 1 ? 'meci' : 'meciuri'} · <b className="text-foreground">{nRec}</b> recomandate</span>
-        <InfoTip text={`Recomandat = șansă ≥ ${REC.minP * 100}%, valoare pozitivă, cotă ${REC.minOdds}–${REC.maxOdds} și încredere mare sau bună.`} label="Ce înseamnă recomandat?" />
-        {!isAll && day.data?.generated_at && <time dateTime={day.data.generated_at} className="text-[11px]">Ziua publicată {roDateTime(day.data.generated_at)}</time>}
-        {nActive > 0 && <button type="button" className="ml-auto min-h-11 font-semibold text-primary" onClick={reset}>Resetează ({nActive})</button>}
-      </div>}
+      {catalog && filtered.length > 0 && <p className="pk-bar !justify-start !gap-1"><b className="num text-foreground">{view === 'flat' ? nPred : filtered.length}</b> {view === 'flat' ? 'predicții' : filtered.length === 1 ? 'meci' : 'meciuri'}{!isAll && day.data?.generated_at && <> · actualizat {roDateTime(day.data.generated_at)}</>}</p>}
 
       {topMode ? <RecommendedList day={isAll ? null : date} today={today} /> : ssMode ? <SupersocialList day={isAll ? null : date} today={today} /> : expMode ? <Suspense fallback={<Loading />}><ExperimentalMarkets day={isAll ? null : date} /></Suspense> : loadingList ? <Loading /> : !matches.length ? (
         <Empty title="Nu există meciuri publicate pentru această zi" icon={<CalendarDays className="h-6 w-6" />}>Alege altă zi. Programul se publică pe ±7 zile.</Empty>
@@ -368,6 +350,15 @@ export default function PredictionsPage() {
           ) : <button type="button" className="btn btn-outline mt-1 min-h-11" onClick={reset}>Resetează filtrele</button>}
         </Empty>
       ) : view === 'match' ? (
+        <div className="pk-list">
+          {filtered.slice(0, limit * 2).map(({ m, ps }, i, arr) => (
+            <Fragment key={m.id}>
+              {isAll && sort === 'time' && (i === 0 || roDay(arr[i - 1].m.kickoff_utc) !== roDay(m.kickoff_utc)) && <div className="pk-day">{roDay(m.kickoff_utc) === today ? 'Azi' : longDay(roDay(m.kickoff_utc))}</div>}
+              <MatchPickRow m={m} p={ps[0]} all />
+            </Fragment>
+          ))}
+        </div>
+      ) : view === 'cards' ? (
         <div className="stagger grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
           {filtered.slice(0, limit).map(({ m, ps }, i, arr) => (
             <Fragment key={m.id}>
@@ -377,18 +368,22 @@ export default function PredictionsPage() {
           ))}
         </div>
       ) : (
-        <div className="card divide-y px-3">
+        <div className="pk-list">
           {flat.slice(0, limit * 2).map(({ m, p }, i, arr) => (
             <Fragment key={`${m.id}-${p.id}`}>
-              {isAll && sort === 'time' && (i === 0 || roDay(arr[i - 1].m.kickoff_utc) !== roDay(m.kickoff_utc)) && <div className="py-2 text-xs font-extrabold uppercase tracking-wide text-primary">{longDay(roDay(m.kickoff_utc))}</div>}
-              <PredLine m={m} p={p} showMatch />
+              {isAll && sort === 'time' && (i === 0 || roDay(arr[i - 1].m.kickoff_utc) !== roDay(m.kickoff_utc)) && <div className="pk-day">{roDay(m.kickoff_utc) === today ? 'Azi' : longDay(roDay(m.kickoff_utc))}</div>}
+              <MatchPickRow m={m} p={p} />
             </Fragment>
           ))}
         </div>
       )}
-      {(view === 'match' ? filtered.length > limit : flat.length > limit * 2) && (
+      {catalog && (view === 'cards' ? filtered.length > limit : (view === 'flat' ? flat.length : filtered.length) > limit * 2) && (
         <LoadMore key={limit} onMore={() => setLimit((l) => l + 16)} />
       )}
+      {main && <div className="nv-list">
+        <NavRow to="/predictii?mod=ss" mark={<span className="nv-ico"><Flag /></span>} name="Piețe speciale" hint="Cornere, reprize, cartonașe" />
+        <NavRow to="/predictii?mod=exp" mark={<span className="nv-ico"><FlaskConical /></span>} name="Experimente" hint="Se testează, nu intră pe bilete" />
+      </div>}
     </div>
   );
 }

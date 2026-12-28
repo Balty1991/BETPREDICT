@@ -316,7 +316,10 @@ CYCLE = ("100", "500", "1000", "5000", "10000")
 TIER_LEGS = {"10": (5, 8), "50": (9, 12), "100": (10, 15), "500": (13, 19), "1000": (15, 21), "5000": (18, 25), "10000": (20, 27)}
 TIER_TARGET = {"10": 10.0, "50": 50.0, "100": 100.0, "500": 500.0, "1000": 1000.0, "5000": 5000.0, "10000": 10000.0}
 LEG_MIN = 1.42          # sub 1.40 selecția nu intră la SuperBonus (regulament, 28.12); puțină rezervă dacă scade cota
-LEG_MIN_10 = 1.35       # biletul de ~10 are 5–8 selecții: bonusul e mic oricum (6–15%), contează mai mult să fie destule meciuri
+# Biletul de ~10: întâi doar selecții de la LEG_MIN (toate prind SuperBonusul: 1 leu valorează ~0,74, față de ~0,66 cu selecții de
+# 1,35); dacă ziua nu are destule meciuri, și de la 1,35. Socotit pe 2.000 de meciuri la cotele de închidere, 28.12.
+LEG_MIN_10 = 1.35
+LEGS_10_BONUS = (4, 7)
 LEG_MAX = 1.90
 USE_CAP = 2             # un meci pe cel mult 2 bilete de cornere în joc
 SHARE_MAX = 6           # două bilete au cel mult 6 meciuri în comun
@@ -430,18 +433,21 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     with conn:
         for i, shape in enumerate(plan_day):
             until_d = (now + timedelta(hours=DAY_HOURS[shape])).strftime("%Y-%m-%dT%H:%M:%S") if shape in DAY_HOURS else day_end
-            dpool = [c for c in cap.keep(pool10 if shape == "10" else pool) if c["kickoff"][:19] <= until_d]
             legs, best_p = None, -1.0
-            for seed in range(12):
-                cand = _build_to(dpool, TIER_TARGET[shape], TIER_LEGS[shape], d_uses, d_made, random.Random(seed * 17 + i),
-                                 DAY_USE_CAP, DAY_SHARE)
-                if not cand:
-                    continue
-                p = 1.0
-                for c in cand:
-                    p *= c["p"] or 0.0
-                if p > best_p:
-                    legs, best_p = cand, p
+            for src, rng_legs in ([(pool, LEGS_10_BONUS), (pool10, TIER_LEGS["10"])] if shape == "10" else [(pool, TIER_LEGS[shape])]):
+                dpool = [c for c in cap.keep(src) if c["kickoff"][:19] <= until_d]
+                for seed in range(12):
+                    cand = _build_to(dpool, TIER_TARGET[shape], rng_legs, d_uses, d_made, random.Random(seed * 17 + i),
+                                     DAY_USE_CAP, DAY_SHARE)
+                    if not cand:
+                        continue
+                    p = 1.0
+                    for c in cand:
+                        p *= c["p"] or 0.0
+                    if p > best_p:
+                        legs, best_p = cand, p
+                if legs:
+                    break
             if not legs:
                 continue
             for c in legs:

@@ -126,3 +126,20 @@ def test_corner_test_track_separate_stats(monkeypatch):
     s = C.stats_doc(c, now)
     assert s["test"]["pending"] == 1
     assert s["all"]["pending"] == total_pending - 1  # biletul de test nu intră în totalul principal
+
+
+def _ten(c):
+    now = datetime(2026, 11, 25, 8, tzinfo=timezone.utc)
+    C.build(c, date(2026, 11, 25), now)
+    return [[x[0] for x in c.execute("SELECT odds FROM ticket_leg WHERE ticket_id=?", (r[0],))]
+            for r in c.execute("SELECT id FROM ticket WHERE kind=? AND variant='10'", (C.KIND,)).fetchall()]
+
+
+def test_ten_ticket_prefers_bonus_legs_and_falls_back():
+    """28.12: biletul de ~10 ia selecții de la 1,42 (toate prind SuperBonusul); dacă nu sunt destule, și de la 1,35."""
+    ten = _ten(_db(60, ko='2026-11-25T18:00:00Z'))
+    assert ten and all(o >= C.LEG_MIN for t in ten for o in t)
+    c = _db(12, ko='2026-11-25T18:00:00Z')
+    c.execute("UPDATE bb_suggestion SET sb_price=1.38")
+    low = _ten(c)
+    assert low and all(o == 1.38 for t in low for o in t)

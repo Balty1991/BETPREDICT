@@ -34,6 +34,7 @@ export function TopTab() {
       <section>
         <Head title="Primele 3" help={<>
           <p>Dacă vrei să joci puține bilete, astea sunt primele. Ordinea: șansa biletului, corectată după cât de des a ieșit tipul lui până ieri; cel mult un bilet din fiecare tip.</p>
+          <p><b>„1 leu valorează”</b>: cât se întoarce în medie din 1 leu, cu SuperBonus, după marja măsurată pe 2.000 de meciuri Superbet. Cu cât sunt mai puține selecții, cu atât pierzi mai puțin.</p>
           <p>Pe ultimele {b.days} zile: {b.top_won} din {b.top_n} bilete din top au ieșit, cel puțin unul în {b.days_with_win} zile. Rezultatul la miză egală: {Math.round(b.roi_top * 100)}%, față de {Math.round(b.roi_all * 100)}% dacă jucai toate biletele.</p>
           <p>Regula e aleasă pe aceleași zile, deci e o ipoteză: marja casei rămâne pe fiecare bilet.</p>
           {data.top.map((x) => <p key={x.id}><b>{x.rank}. {name(x.label)}</b>: {why(x)}.</p>)}
