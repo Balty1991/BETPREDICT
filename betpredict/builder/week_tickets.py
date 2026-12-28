@@ -9,13 +9,11 @@ De ce doar prețul (verificat 28.12.2026):
     Elo nu adaugă nimic peste cota medie pe 9.119 meciuri de test din ultimele două sezoane; de aceea nu mai are întâietate pe bilet;
   * „Pinnacle și media caselor de acord, cota nu crește” a arătat +2,7% la cote 1,50–1,75, dar nu s-a ținut la cotele vecine:
     noroc, deci nu se folosește.
-De ce toate selecțiile de la 1,36: SuperBonusul (din 3 selecții ≥1,35; +25% din profit la 10, apoi +5% pe selecție, cel mult 100%)
-e singurul lucru care acoperă marja. La cea mai bună selecție pe meci (13.11–26.12, 1.630 de meciuri) din 1 leu se întorc
-0,96–0,98; 0,98 la puterea 12 × 1,35 ≈ 1,06, dar la 0,96 iese 0,83, deci nu e un câștig dovedit.
-  * 12 selecții la 1,36–1,46 → cotă ~65–75, 1 din ~65–77, cu bonus plătește ~80–100 (înainte: 20 la 1,15–1,30, 1 din ~70, plătea ~55);
-  * 16 selecții la 1,36–1,50 → cotă ~265–400, 1 din ~320–400, cu bonus plătește de ~1,55 ori mai mult.
-  * 25 de selecții la 1,36–1,50 („big win”, cerut de Alin) → cotă ~5.000, 1 din ~10.000; bonusul e la maxim, +100%.
-Pornim de la 1,36, nu de la 1,35: dacă scade cota puțin până se pune biletul, selecția rămâne la bonus.
+De ce toate selecțiile de la 1,42: SuperBonusul (din 3 selecții de la 1,40; +25% din profit la 10, apoi +5% pe selecție, cel mult
+100%) e singurul lucru care acoperă o parte din marjă. Regulamentul numără doar cotele de la 1,40 (citit 28.12.2026; în prima zi
+biletele se făceau de la 1,36 și jumătate din selecții nu intrau la bonus). De la 1,42, ca o scădere mică să nu scoată selecția.
+La cea mai bună selecție pe meci (13.11–26.12, 1.630 de meciuri) din 1 leu se întorc 0,96–0,98: nu e un câștig dovedit.
+  * 11 selecții la 1,42–1,54 → cotă ~70, +30%; 14 la 1,42–1,56 → cotă ~300, +45%; 21 („big win”, cerut de Alin) → cotă ~5.000, +80%.
 """
 from __future__ import annotations
 
@@ -42,10 +40,10 @@ QMIN, QMAX = 0.93, 0.99
 STAKE_U = 0.02
 # (kind, variantă, creat de, cote pe selecție, câte selecții, minimum, țintă, etichetă, câte pe zi, primele câte zile cu meciuri)
 SLOTS: Tuple[Tuple[str, str, str, Tuple[float, float], int, int, float, str, int, int], ...] = (
-    (KIND, "w1", "robot", (1.36, 1.46), 12, 10, 70.0, "3 zile · cotă mică", 4, 3),
-    (KIND, "w2", "robot", (1.36, 1.50), 16, 13, 300.0, "7 zile · SuperBonus", PER_DAY, DAYS),
-    ("claude", CLAUDE_VARIANT, "claude", (1.36, 1.50), 16, 13, 300.0, "7 zile", PER_DAY, DAYS),
-    (KIND, "w3", "robot", (1.36, 1.50), 25, 20, 5000.0, "7 zile · big win", PER_DAY, DAYS),  # ultimul: celelalte aleg primele meciurile
+    (KIND, "w1", "robot", (1.42, 1.54), 11, 9, 70.0, "3 zile · cotă mică", 4, 3),
+    (KIND, "w2", "robot", (1.42, 1.56), 14, 12, 300.0, "7 zile · SuperBonus", PER_DAY, DAYS),
+    ("claude", CLAUDE_VARIANT, "claude", (1.42, 1.56), 14, 12, 300.0, "7 zile", PER_DAY, DAYS),
+    (KIND, "w3", "robot", (1.42, 1.56), 21, 17, 5000.0, "7 zile · big win", PER_DAY, DAYS),  # ultimul: celelalte aleg primele meciurile
 )
 
 
@@ -137,11 +135,11 @@ def assemble(legs: Sequence[Dict[str, Any]], n: int, others: Sequence[Set[int]] 
 
 
 def _insert(conn: sqlite3.Connection, slot: Tuple, legs: Sequence[Dict[str, Any]], day: date, created: str) -> Dict[str, Any]:
-    from betpredict.builder.calea100 import superbonus
+    from betpredict.builder.calea100 import bonus_on
 
     kind, variant, by, (lo, hi), _n, _min, target, label, per_day, _days = slot
     total, p = math.prod(x["odds"] for x in legs), math.prod(x["p"] for x in legs)
-    bonus = superbonus(sum(1 for x in legs if x["odds"] >= 1.35))
+    bonus = bonus_on([x["odds"] for x in legs])
     payout = total + (total - 1) * bonus
     days = len({x["m"].day for x in legs})
     how = ("Făcut automat după metoda Claude (piața cu marja cea mai mică față de Pinnacle), nu citit meci cu meci." if kind == "claude"

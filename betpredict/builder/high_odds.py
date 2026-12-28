@@ -157,12 +157,12 @@ def build_lung(pool: Sequence[Cand], target: int) -> Optional[List[Cand]]:
 
 
 def build_superbonus(pool: Sequence[Cand], target: int) -> Optional[List[Cand]]:
-    """10–25 selecții aproape corecte, cotă pe selecție de preferință 1.35–1.60. Hârtie."""
+    """10–25 selecții aproape corecte, cotă pe selecție de preferință 1.42–1.60. Hârtie."""
     lo, hi = _window(target, False)
     if target >= 200:
         lo, hi = 200.0, 500.0
     cands = _one([c for c in pool if c.healthy and not lengthened(c) and c.odds_source == "superbet"
-                  and 1.35 <= c.odds <= 1.60 and _near(c) and not _super_cota(c)])
+                  and 1.42 <= c.odds <= 1.60 and _near(c) and not _super_cota(c)])
     cands.sort(key=leg_p, reverse=True)
     cands = cands[:25]
     if len(cands) < 8:
@@ -236,10 +236,9 @@ def _super_cota(c: Cand) -> bool:
 
 
 def superbonus_pct(legs: Sequence[Cand]) -> float:
-    from betpredict.builder.calea100 import superbonus
+    from betpredict.builder.calea100 import bonus_on
 
-    n = sum(1 for c in legs if c.odds >= 1.35 and not _super_cota(c))
-    return superbonus(n)
+    return bonus_on([c.odds for c in legs], [c.market == "boost" for c in legs])
 
 
 def market_ev(p: float, total: float, bonus: float) -> float:

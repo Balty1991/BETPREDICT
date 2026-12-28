@@ -344,7 +344,7 @@ def analyse_market(key: str, offer: Dict[Tuple[str, str], float], rec: Optional[
             m = row["measured"]
             why.append(f"Ultimele {m['days']} de zile pe Superbet: {m['roi']:+.0%} pe {m['n']} selecții la cota de închidere.")
         if price >= S.LONG_MIN_ODDS:
-            why.append("De la 1.35 intră la SuperBonus pe biletele lungi.")
+            why.append("De la 1.40 intră la SuperBonus pe biletele lungi.")
         row["p_robot"] = round(rec.p_honest, 4)
     else:
         status = "avoid"

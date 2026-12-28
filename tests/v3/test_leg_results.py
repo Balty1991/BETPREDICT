@@ -44,16 +44,18 @@ def test_won_multiplier_uses_the_odds_actually_paid():
     from betpredict.settle import settled_odds, won_multiplier
 
     c = sqlite3.connect(":memory:")
-    c.execute("CREATE TABLE ticket_leg (ticket_id INTEGER, odds REAL, result TEXT)")
-    c.executemany("INSERT INTO ticket_leg VALUES (?,?,?)", [
+    c.execute("CREATE TABLE ticket_leg (ticket_id INTEGER, odds REAL, result TEXT, market TEXT)")
+    c.executemany("INSERT INTO ticket_leg (ticket_id, odds, result) VALUES (?,?,?)", [
         (1, 2.0, "won"), (1, 5.0, "won"),
         (2, 2.0, "won"), (2, 5.0, "half_lost"), (2, 4.0, "won"),
-        (3, 2.0, "won"), (3, 5.0, "void")])
+        (3, 2.0, "won"), (3, 5.0, "void"),
+        (4, 2.0, "won"), (4, 2.0, "won"), (4, 2.0, "won"), (4, 1.38, "won"), (4, 3.0, "void")])
     notes = json.dumps({"payout_bonus": 11.0, "superbonus": 0.1})
     assert settled_odds(c, 1) is None and won_multiplier(c, 1, 10.0, notes) == 11.0
-    assert settled_odds(c, 2) == 4.0 and won_multiplier(c, 2, 40.0, notes) == 4.3
+    assert settled_odds(c, 2) == 4.0 and won_multiplier(c, 2, 40.0, notes) == 4.0  # rămân 2 selecții de la 1,40: fără bonus
     assert settled_odds(c, 3) == 2.0
-    assert won_multiplier(c, 3, 10.0, json.dumps({"superbonus": 10})) == 2.1  # cornerele țin bonusul în procente
+    assert won_multiplier(c, 3, 10.0, json.dumps({"superbonus": 10})) == 2.0
+    assert won_multiplier(c, 4, 33.0, notes) == round(settled_odds(c, 4) + 0.03 * 7, 2)  # 3% doar pe cele trei de 2,00, nu și pe 1,38
     assert won_multiplier(c, 1, 10.0, None) == 10.0
 
 

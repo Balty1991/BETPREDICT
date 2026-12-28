@@ -151,7 +151,7 @@ export interface TicketLeg {
   absences?: { home: number; away: number } | null;
   /** Selecția nu mai e în oferta Superbet (blocată sau scoasă). */
   unavailable?: boolean;
-  /** Cota Superbet de acum, când s-a mișcat cu 5%+ față de bilet sau a coborât sub 1,35 (iese de la SuperBonus). */
+  /** Cota Superbet de acum, când s-a mișcat cu 5%+ față de bilet sau a coborât sub 1,40 (iese de la SuperBonus). */
   odds_now?: number | null;
   /** Piața și selecția exact cum apar pe Superbet (selecțiile Stil), pentru biletul precompletat. */
   sb_pick?: { market: string; outcome: string; ref?: string } | null;

@@ -112,7 +112,7 @@ def play_now(conn: sqlite3.Connection, legs: List[Dict[str, Any]], now: datetime
 
     Nu spune „cota a scăzut, sari”: pe 14.273 de selecții (1X2 și goluri, 13.11–27.12.2026) cele scăzute cu 2–10% au întors 0,95 la
     noua cotă, față de 0,94 la cele neschimbate. Contează doar ce chiar strică biletul: o selecție scoasă sau SuperBonusul pierdut."""
-    from betpredict.builder.calea100 import superbonus
+    from betpredict.builder.calea100 import BONUS_MIN, bonus_on
     from betpredict.timeutil import canon_utc
 
     if not legs or any(x["result"] or not x["kickoff_utc"] or not x["odds"] for x in legs) \
@@ -134,7 +134,7 @@ def play_now(conn: sqlite3.Connection, legs: List[Dict[str, Any]], now: datetime
             elif r:
                 price = float(r[0])
                 read.append(last)
-                if abs(price / x["odds"] - 1) >= 0.05 or price < 1.35 <= x["odds"]:  # sub 1,35 nu mai intră la SuperBonus
+                if abs(price / x["odds"] - 1) >= 0.05 or price < BONUS_MIN <= x["odds"]:  # sub 1,40 nu mai intră la SuperBonus
                     x["odds_now"] = price
                 else:
                     x.pop("odds_now", None)
@@ -143,7 +143,7 @@ def play_now(conn: sqlite3.Connection, legs: List[Dict[str, Any]], now: datetime
         cur.append(price or x["odds"])
 
     def pays(odds: List[float]) -> Tuple[float, float, float]:
-        total, b = math.prod(odds), superbonus(sum(1 for o in odds if o >= 1.35))
+        total, b = math.prod(odds), bonus_on(odds, [str(x.get("market")).startswith("boost") for x in legs])
         return round(total, 2), b, round(total + (total - 1) * b, 2)
 
     (_, b0, p0), (t1, b1, p1) = pays(was), pays(cur)

@@ -218,8 +218,8 @@ export default function TicketsPage() {
         <div className="space-y-5">
           <Group icon={<CalendarRange className="h-5 w-5" />} tone="sec-zile" title="Pe mai multe zile" count={busy ? undefined : weekT.length}
             sub={<>
-              <b>3 zile</b>: 12 meciuri, câte 4 pe zi, cota pe la 65 și încă +35% SuperBonus; iese cam 1 din 70. <b>7 zile</b>: 16 meciuri, cota pe la 270 și încă +55%; iese cam 1 din 350. <b>Big win</b>: 25 de meciuri, cota pe la 5.000 și +100%, bonusul maxim; iese cam 1 din 10.000, deci e loterie curată.
-              Toate cotele sunt de la 1,36 în sus, ca să intre la SuperBonus. Pe fiecare zi intră cele mai bune meciuri găsite, cel mult 6. Sunt mereu trei în joc: când unul pierde, Robotul face altul la următoarea rulare. Joacă-le cu miză mică și mereu aceeași; un bilet pierdut e regula, nu excepția.
+              <b>3 zile</b>: 11 meciuri, cel mult 4 pe zi, cota pe la 70 și încă +30% SuperBonus; iese cam 1 din 70. <b>7 zile</b>: 14 meciuri, cota pe la 300 și încă +45%; iese cam 1 din 420. <b>Big win</b>: 21 de meciuri, cota pe la 5.000 și încă +80%; iese cam 1 din 10.000, deci e loterie curată.
+              Toate cotele sunt de la 1,42 în sus, ca să intre la SuperBonus. Pe fiecare zi intră cele mai bune meciuri găsite, cel mult 6. Sunt mereu trei în joc: când unul pierde, Robotul face altul la următoarea rulare. Joacă-le cu miză mică și mereu aceeași; un bilet pierdut e regula, nu excepția.
             </>}>
             <Rows list={weekT} busy={busy} title={rowTitle} empty="Biletele apar la următoarea rulare a Robotului, dacă sunt destule meciuri în ofertă." />
           </Group>

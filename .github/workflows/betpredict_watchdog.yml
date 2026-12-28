@@ -1,6 +1,7 @@
 name: 🐕 BetPredict watchdog (fallback cron)
 
 # Dacă un slot (00, 06, 12, 18 ora României) a fost sărit, pornește un refresh.
+# Dacă re-antrenarea săptămânală (luni) a fost sărită, o pornește.
 # Nu mai publică din oră în oră: biletele rămân aceleași între sloturi.
 on:
   schedule:
@@ -38,6 +39,15 @@ jobs:
             00|06|12|18) [ "$minute" -ge 20 ] && [ "$age" -ge 45 ] && missed=1 ;;
           esac
           [ "$age" -ge 480 ] && missed=1
+          if [ "$missed" != "1" ] && [ "$busy" -eq 0 ]; then
+            # Re-antrenarea de luni: programarea GitHub a mai întârziat sau a sărit-o (28.12). După 7 zile și 4 ore o pornim de aici.
+            lh=$(curl -fsSL --max-time 20 "https://balty1991.github.io/BETPREDICT/api/meta.json" | python3 -c 'import json,sys,datetime as d; t=(json.load(sys.stdin).get("last_steps") or {}).get("learn"); print(int((d.datetime.now(d.timezone.utc)-d.datetime.fromisoformat(t)).total_seconds()//3600) if t else 0)' || echo 0)
+            echo "Ultima re-antrenare: acum ${lh:-0} h"
+            if [ "${lh:-0}" -ge 172 ]; then
+              gh workflow run betpredict_v3.yml -R "$REPO" --ref main -f mode=learn
+              echo "→ learn pornit"
+            fi
+          fi
           if [ "$missed" != "1" ] || [ "$busy" -ne 0 ]; then
             exit 0
           fi

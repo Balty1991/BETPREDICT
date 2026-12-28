@@ -21,12 +21,12 @@ def _db(days=6, per_day=14):
             ko = f"2026-12-{29 + d}T15:00:00Z" if d < 3 else f"2027-01-0{d - 2}T15:00:00Z"
             c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, league_id, status) VALUES (?,?,?,?,?,'notstarted')",
                       (mid, ko, f"Gazde{mid}", f"Oaspeti{mid}", None))
-            for mk, ln, oc, o in (("1x2", 0, "HOME", 1.41 + i / 200), ("1x2", 0, "DRAW", 5.0), ("1x2", 0, "AWAY", 8.0),
+            for mk, ln, oc, o in (("1x2", 0, "HOME", 1.44 + i / 500), ("1x2", 0, "DRAW", 5.0), ("1x2", 0, "AWAY", 8.0),
                                   ("over_under", 2.5, "OVER", 1.9), ("over_under", 2.5, "UNDER", 1.95), ("over_under", 1.5, "OVER", 1.25), ("over_under", 1.5, "UNDER", 4.1)):
                 c.execute("INSERT INTO odds_snapshot (match_id, source, market, line, period, outcome, decimal, observed_at) VALUES (?,'bsd:pinnacle',?,?,'FT',?,?,'2026-12-28T05:00:00Z')",
                           (mid, mk, ln, oc, o))
             # „Final” la prețul Pinnacle (sub prețul corect, prin marjă) și total goluri: câte o piață pentru fiecare interval de cote
-            for k, (mn, oc, pr) in enumerate((("Final", "1", 1.40 + i / 200), ("Final", "X", 4.8), ("Final", "2", 7.5), ("Total goluri", "Peste 1.5", 1.25))):
+            for k, (mn, oc, pr) in enumerate((("Final", "1", 1.43 + i / 500), ("Final", "X", 4.8), ("Final", "2", 7.5), ("Total goluri", "Peste 1.5", 1.25))):
                 c.execute("INSERT INTO sb_offer (match_id, market_id, market_name, outcome, line, price, observed_at) VALUES (?,?,?,?,0,?,'2026-12-28T05:30:00Z')",
                           (mid, str(k), mn, oc.replace("1", f"Gazde{mid}") if mn == "x" else oc, pr))
     c.commit()
@@ -51,15 +51,15 @@ def test_always_four_live_and_refill(monkeypatch):
     ts = c.execute("SELECT * FROM ticket ORDER BY id").fetchall()
     assert [(t["kind"], t["variant"], t["created_by"]) for t in ts] == [("acca_week", "w1", "robot"), ("acca_week", "w2", "robot"), ("claude", "week", "claude"), ("acca_week", "w3", "robot")]
     sets = [set(_legs(c, t["id"])) for t in ts]
-    assert [len(s) for s in sets] == [12, 16, 16, 25]
+    assert [len(s) for s in sets] == [11, 14, 14, 21]
     assert all(len(a & b) <= W.MAX_SHARED for i, a in enumerate(sets) for b in sets[:i])
     for t in ts:
         per = [r[0] for r in c.execute("SELECT COUNT(*) FROM ticket_leg l JOIN match m ON m.id=l.match_id WHERE ticket_id=? GROUP BY substr(m.kickoff_utc,1,10)", (t["id"],))]
-        assert (per == [4, 4, 4]) if t["variant"] == "w1" else (max(per) <= W.PER_DAY and len(per) == 6), (t["variant"], per)
+        assert (sorted(per) == [3, 4, 4]) if t["variant"] == "w1" else (max(per) <= W.PER_DAY and len(per) == 6), (t["variant"], per)
     n2 = json.loads(ts[1]["notes"])
-    assert json.loads(ts[3]["notes"])["superbonus"] == 1.0
-    assert n2["superbonus"] == 0.55 and n2["payout_bonus"] > ts[1]["total_odds"] and json.loads(ts[0]["notes"])["superbonus"] == 0.35
-    assert min(r[0] for r in c.execute("SELECT odds FROM ticket_leg")) >= 1.36  # toate intră la SuperBonus
+    assert json.loads(ts[3]["notes"])["superbonus"] == 0.8
+    assert n2["superbonus"] == 0.45 and n2["payout_bonus"] > ts[1]["total_odds"] and json.loads(ts[0]["notes"])["superbonus"] == 0.3
+    assert min(r[0] for r in c.execute("SELECT odds FROM ticket_leg")) >= 1.42  # toate intră la SuperBonus
     assert W.build(c, DAY, NOW) == {"tickets": 0, "active": 4}
     # o selecție pierdută: biletul nu mai contează și vine altul; celelalte rămân neatinse
     c.execute("UPDATE ticket_leg SET result='lost' WHERE rowid=(SELECT MIN(rowid) FROM ticket_leg WHERE ticket_id=?)", (ts[2]["id"],))

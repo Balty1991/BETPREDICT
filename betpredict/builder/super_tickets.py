@@ -20,22 +20,24 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from betpredict.builder import match_cap
+from betpredict.builder.calea100 import BONUS_LEG, BONUS_MIN
 from betpredict.store import repo
 from betpredict.timeutil import canon_utc
 
 KIND = "acca_super"
 # (variantă, țintă, câte bilete pe zi, selecții min/max)
-# SuperBonus Superbet: +25% din profit la 10 selecții de la 1.35, +5% pentru fiecare în plus (max. +100%). Cu marja obișnuită
+# SuperBonus Superbet: +25% din profit la 10 selecții de la 1.40, +5% pentru fiecare în plus (max. +100%). Cu marja obișnuită
 # (~3% pe selecție) EV-ul biletului e ≈ 0.97^n × (1 + bonus) − 1: −8% la 10 selecții, ≈ −5% de la 12 la 22 (fără bonus: −30…−45%).
-# De aceea: fiecare selecție de la 1.35 (intră la bonus) și cel puțin 12 selecții pe bilet.
+# De aceea: fiecare selecție de la LONG_MIN_ODDS (intră la bonus) și cel puțin 12 selecții pe bilet.
 # 17.11: câteva bilete scurte de ~10 (se prind mai des) și restul lungi, toate din piețele recomandate (REC)
 # (varianta, cota țintă, câte bilete pe zi, (min, max) selecții). Selecțiile recomandate sunt mici (~1.30–1.55), deci
 # biletele lungi au nevoie de multe meciuri; Superbet primește până la 30 de evenimente pe bilet.
 TIERS = (("s10", 10.0, 2, (6, 10)), ("s50", 50.0, 3, (10, 13)), ("s100", 100.0, 1, (10, 14)), ("s500", 500.0, 1, (14, 18)), ("s1000", 1000.0, 3, (17, 25)), ("s5000", 5000.0, 2, (20, 25)), ("s10000", 10000.0, 2, (22, 25)))
-# Biletele lungi: 20–30 selecții, toate de cel puțin 1.35 → SuperBonus +75…+100% din profit. Backtest pe arhivă
+# Biletele lungi: 20–30 selecții, toate de cel puțin LONG_MIN_ODDS → SuperBonus +75…+100% din profit. Backtest pe arhivă
 # (48.800 meciuri): 25 de favoriți la 1.35–1.45 au ieșit +46% (2020–24) și +121% (2024–26) cu bonus; aceleași bilete
 # cu selecții la întâmplare 1.35–1.55: −46%. Bonusul face plusul, selecțiile trebuie doar să fie aproape de prețul corect.
-LONG_MIN_ODDS = 1.35
+# 28.12: regulamentul numără la bonus doar cotele de la 1,40 (nu 1,35, cum credeam), deci biletele cu bonus se fac de la 1,42.
+LONG_MIN_ODDS = BONUS_LEG
 LONG_MAX_ODDS = 1.65   # marja Superbet: ~4.5% la 1.30–1.60, ~8% la 1.60–2.20 (50.568 selecții decontate) → pe 20+ selecții contează
 LONG_SPAN = 4.0       # la biletele lungi contează numărul de selecții (bonusul): 1.000 → 1.000–4.000
 # 25.11: șansa biletului ≈ Π(1 + ROI selecție) / cota totală → fiecare „×2” peste țintă înjumătățește șansa, iar bonusul
@@ -100,7 +102,7 @@ MID_PER_DAY = 3
 MID_HORIZON_H = 48
 MID_SPANS = (1.5, 2.0)
 SPAN = 2.5            # cota biletului: de la țintă până la 2,5 × țintă
-LEG_ODDS = (1.25, 2.30)  # A doua repriză 1-3 e pe la 1.30; pe biletele lungi selecțiile de la 1.35 aduc SuperBonusul
+LEG_ODDS = (1.25, 2.30)  # A doua repriză 1-3 e pe la 1.30; pe biletele lungi selecțiile de la 1.40 aduc SuperBonusul
 MIN_EV = -0.05        # sub atât marja e prea mare pe selecție
 MAX_REUSE = 2         # doar pentru selecțiile foarte sigure (SAFE_P); celelalte apar o singură dată în toată ziua
 SAFE_P = 0.80
@@ -966,9 +968,9 @@ def regen_big(conn: sqlite3.Connection, kind: str, start: str, daily: set) -> in
 
 
 def superbonus(legs: Sequence) -> float:
-    from betpredict.builder.calea100 import superbonus as sb
+    from betpredict.builder.calea100 import bonus_on
 
-    return round(sb(sum(1 for c in legs if c.odds >= 1.35)), 4)
+    return round(bonus_on([c.odds for c in legs], [str(getattr(c, "market", "")).startswith("boost") for c in legs]), 4)
 
 
 SEG_RO = {"club_day": "cluburi, ziua", "club_night": "cluburi, noaptea", "intl_day": "internaționale, ziua",
@@ -1298,7 +1300,7 @@ def recommended_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) ->
         rows.append({"match_id": c.match_id, "kickoff_utc": c.kickoff_utc, "day": ro_day(c.kickoff_utc).isoformat() if ro_day(c.kickoff_utc) else None,
                      "home": c.home, "away": c.away, "league": c.league,
                      "label": "Peste 0.5 goluri + peste 7.5 cornere" if combo else SEL_LABEL.get(c.selection) or _ss_label(c.selection),
-                     "odds": round(c.odds, 2), "p": round(shown_p(c.p_honest), 4), "bonus_ok": c.odds >= LONG_MIN_ODDS, "kind": kind, "why": why,
+                     "odds": round(c.odds, 2), "p": round(shown_p(c.p_honest), 4), "bonus_ok": c.odds >= BONUS_MIN, "kind": kind, "why": why,
                      # piața internă, ca generatorul manual să facă bilete care se decontează (ss / 1x2 / over_under / btts)
                      "market": c.market, "sel": c.selection, "line": c.line or None,
                      "intl": is_intl(c), "night": not day_hours_ok(c)})
@@ -1313,4 +1315,4 @@ def recommended_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) ->
         discovered = []
     return {"generated_at": canon_utc(now.isoformat()), "count": len(rows), "rows": rows, "markets": markets, "discovery": discovered,
             "note": "Selecțiile din care Robotul face biletele: piețe care au ieșit aproape de prețul corect sau peste, în istoric. "
-                    "Nu sunt sigure una câte una; pe biletele lungi, SuperBonusul (de la 1.35) face diferența."}
+                    "Nu sunt sigure una câte una; pe biletele lungi, SuperBonusul (de la 1.40) face diferența."}

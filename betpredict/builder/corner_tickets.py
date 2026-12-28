@@ -13,6 +13,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from betpredict.builder.calea100 import bonus_on
 from betpredict.store import repo
 
 KIND = "acca_corners"
@@ -37,15 +38,6 @@ _RECIPES = (
     ("500", "500"),
     ("500",),
 )
-
-
-def _bonus(n: int) -> float:
-    if n < 3:
-        return 0.0
-    if n >= 25:
-        return 1.0
-    table = {3: 0.03, 4: 0.04, 5: 0.06, 6: 0.08, 7: 0.10}
-    return table.get(n, min(1.0, 0.15 + (n - 8) * 0.05))
 
 
 def _corner(label: str, raw: str) -> bool:
@@ -294,7 +286,7 @@ def _copy(shape: str, n: int, total: float) -> Tuple[str, str, str]:
                 "Șase cornere. Tot de jucat, 3 lei. Intră cam o dată din șase.",
                 "Are cel mult 2 meciuri la fel cu un bilet de 4.")
     return (f"Cornere {shape}+ · cotă {round(total)}",
-            f"{n} selecții „peste 0.5 goluri + cornere”, cotă reală {round(total)}. 2 lei, rar. Cota vine din înmulțirea selecțiilor de 1,35–1,90, nu din meciuri slabe.",
+            f"{n} selecții „peste 0.5 goluri + cornere”, cotă reală {round(total)}. 2 lei, rar. Cota vine din înmulțirea selecțiilor de 1,42–1,90, nu din meciuri slabe.",
             f"Un meci e pe cel mult {USE_CAP} bilete de cornere în joc; două bilete au cel mult {SHARE_MAX} meciuri în comun.")
 
 
@@ -321,7 +313,8 @@ PER_EXTRA = 15          # un bilet în plus doar dacă rămân ~15 meciuri nefol
 CYCLE = ("100", "500", "1000", "5000", "10000")
 TIER_LEGS = {"10": (5, 8), "50": (9, 12), "100": (10, 15), "500": (13, 19), "1000": (15, 21), "5000": (18, 25), "10000": (20, 27)}
 TIER_TARGET = {"10": 10.0, "50": 50.0, "100": 100.0, "500": 500.0, "1000": 1000.0, "5000": 5000.0, "10000": 10000.0}
-LEG_MIN = 1.35          # sub 1.35 selecția nu intră la SuperBonus
+LEG_MIN = 1.42          # sub 1.40 selecția nu intră la SuperBonus (regulament, 28.12); puțină rezervă dacă scade cota
+LEG_MIN_10 = 1.35       # biletul de ~10 are 5–8 selecții: bonusul e mic oricum (6–15%), contează mai mult să fie destule meciuri
 LEG_MAX = 1.90
 USE_CAP = 2             # un meci pe cel mult 2 bilete de cornere în joc
 SHARE_MAX = 6           # două bilete au cel mult 6 meciuri în comun
@@ -406,7 +399,8 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
         return {"skipped_existing": len(active) + len(daily)}
     lo = now.strftime("%Y-%m-%dT%H:%M:%S")
     until = (now + timedelta(days=HORIZON_D)).strftime("%Y-%m-%dT%H:%M:%S")
-    pool = [c for c in _pool(conn, lo, LEG_MAX, until) if c["odds"] >= LEG_MIN]
+    pool10 = [c for c in _pool(conn, lo, LEG_MAX, until) if c["odds"] >= LEG_MIN_10]
+    pool = [c for c in pool10 if c["odds"] >= LEG_MIN]
     uses_by: Dict[str, Dict[int, int]] = {"": {}, "extra": {}, "test": {}}
     made_by: Dict[str, List[set]] = {"": [], "extra": [], "test": []}
     for _, _, ms, bk in active:
@@ -434,7 +428,7 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     with conn:
         for i, shape in enumerate(plan_day):
             until_d = (now + timedelta(hours=DAY_HOURS[shape])).strftime("%Y-%m-%dT%H:%M:%S") if shape in DAY_HOURS else day_end
-            dpool = [c for c in cap.keep(pool) if c["kickoff"][:19] <= until_d]
+            dpool = [c for c in cap.keep(pool10 if shape == "10" else pool) if c["kickoff"][:19] <= until_d]
             legs, best_p = None, -1.0
             for seed in range(12):
                 cand = _build_to(dpool, TIER_TARGET[shape], TIER_LEGS[shape], d_uses, d_made, random.Random(seed * 17 + i),
@@ -492,7 +486,7 @@ def _insert(conn, shape: str, legs: List[Dict[str, Any]], today: date, created: 
     p = 1.0
     for c in legs:
         p *= c["p"] or 0.0
-    bonus = _bonus(sum(1 for c in legs if c["odds"] >= 1.35))
+    bonus = bonus_on([c["odds"] for c in legs])
     back = total + bonus * (total - 1)
     label, why, overlap = _copy(shape, len(legs), total)
     notes = {

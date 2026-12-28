@@ -14,7 +14,7 @@ A) „Biletul SuperBonus” (acca_calea): ÎN FIECARE ZI (Alin, 25.10), cascadă
    T1 — + piețele Stil cu marjă mică și EV model ≥ 0, + Cote mărite cu EV > 0;
    T2 — + orice piață Stil cu EV model > −3%;
    T3 — cele mai probabile selecții (probabilitate calibrată) din toată oferta zilei.
-   Treapta cea mai sigură care ajunge la cota 100 câștigă; cât mai puține selecții (5–12), cota 1.35–3.0, un meci o dată,
+   Treapta cea mai sigură care ajunge la cota 100 câștigă; cât mai puține selecții (5–12), cota 1.42–3.0, un meci o dată,
    max. 3 pe ligă, fără start 00:00–07:00, poarta cartonașelor, fără piețele/ligile care au „omorât” biletele noastre.
 B) „Rularea Pontului” (doar citire din Pontul zilei, nu-l schimbă): 2 lei pe Pontul zilei, câștigul întreg pe Pontul
    de a doua zi, până când cota cumulată trece de 100 (~13 zile la ~1.43). O pierdere → se reia cu 2 lei.
@@ -43,7 +43,12 @@ BAD_KEYS = frozenset({"R1R2", "YCU45", "G25", "G24", "BB_H1C25_U65", "C65", "AY1
                       "H1C25", "H1U65", "H1O15", "H1O05", "DCX2_O15", "H1C56", "H1C7P", "H1CLT5", "R:draw_no_bet:0:HOME"})
 BAD_LEAGUES = frozenset({"Liga MX Apertura", "Liga MX Clausura", "Brasileirão Serie A", "Brasileirão Serie B", "Ligue 1", "Serie B",
                          "Championship", "Segunda División"})
-LEG_ODDS = (1.35, 3.0)
+# Regulamentul oficial (superbet.ro/wiki/super-bonus, citit 28.12.2026): la SuperBonus intră doar cotele de la 1,40; cele mai mici
+# nu se numără în grilă și nici la suma pe care se calculează bonusul. La fel Super Cota și Cote Mărite. Până la 28.12 foloseam
+# 1,35 (luat din articole), deci plățile arătate erau prea mari, mai ales la cornere (cu 20–35%).
+BONUS_MIN = 1.40
+BONUS_LEG = 1.42              # biletele cu bonus se fac de la 1,42: o scădere mică până la pus nu scoate selecția din bonus
+LEG_ODDS = (BONUS_LEG, 3.0)
 BOOST_ODDS = (1.35, 3.5)
 MAX_BOOSTS = 2
 LEGS = (5, 12)
@@ -59,12 +64,22 @@ ROLL_START_LEI, ROLL_TARGET = 2.0, 100.0
 
 
 def superbonus(n_eligible: int) -> float:
-    """Procentul SuperBonus Superbet după câte selecții au cota ≥ 1.35 (min. 3; peste 10: +5% pe selecție, max. 100%)."""
+    """Procentul SuperBonus Superbet după câte selecții au cota ≥ ``BONUS_MIN`` (min. 3; peste 10: +5% pe selecție, max. 100%)."""
     if n_eligible < 3:
         return 0.0
     if n_eligible <= 10:
         return BONUS[n_eligible]
     return min(1.0, 0.25 + 0.05 * (n_eligible - 10))
+
+
+def bonus_on(odds: Sequence[float], boosted: Sequence[bool] = ()) -> float:
+    """SuperBonusul ca parte din profitul ÎNTREGULUI bilet: procentul din grilă se aplică doar pe cota selecțiilor eligibile
+    (de la ``BONUS_MIN``, fără Super Cota / Cote Mărite). Când toate sunt eligibile, e chiar procentul din grilă."""
+    ok = [o for i, o in enumerate(odds) if o >= BONUS_MIN and not (i < len(boosted) and boosted[i])]
+    pct, total = superbonus(len(ok)), math.prod(odds)
+    if not pct or total <= 1:
+        return 0.0
+    return pct if len(ok) == len(odds) else round(pct * (math.prod(ok) - 1) / (total - 1), 4)
 
 
 def honest_chance(odds_list: Sequence[float], leg_roi: float = LEG_ROI) -> float:
@@ -234,7 +249,7 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
     tname, leg_roi, stake = TIERS[tier]
     odds = [l["odds"] for l in legs]
     total = math.prod(odds)
-    bonus = superbonus(sum(o >= 1.35 for o in odds))
+    bonus = bonus_on(odds, [bool(l.get("boost")) for l in legs])
     p_h = honest_chance(odds, leg_roi)
     p_model = math.prod(l["p"] for l in legs)
     ev_h = ev_with_bonus(p_h, total, bonus)
@@ -344,7 +359,7 @@ def doc(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
 RESEARCH = [  # 25.10.2026, din ss_track (24k selecții Superbet) + bilete decontate; miză 1 leu, buget 50 lei/săptămână
     {"route": "a) 2–3 selecții la cote 4–10 (scor corect, pauză/final, goluri exacte)", "p": 0.005, "ev": -0.45, "lei_per_win": 200,
      "verdict": "cel mai prost: marja 20–35% pe selecție (corect R1 +30%, R2 +33%)"},
-    {"route": "b+e) 8–14 selecții 1.35–2.20, piețe cu marjă mică + SuperBonus", "p": 0.0065, "ev": -0.14, "lei_per_win": 155,
+    {"route": "b+e) 8–14 selecții 1.42–2.20, piețe cu marjă mică + SuperBonus", "p": 0.0065, "ev": -0.14, "lei_per_win": 155,
      "verdict": "ales: Calea 100+ · SuperBonus (A)"},
     {"route": "c) Rularea Pontului zilei (13 pași la ~1.43)", "p": 0.01, "ev": -0.10, "lei_per_win": 200,
      "verdict": "ales: Rularea Pontului (B); 0.6–2% după cât de real e avantajul Pontului"},

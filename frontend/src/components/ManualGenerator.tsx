@@ -342,7 +342,7 @@ const ODDS100: Rules = { target: 100, nMin: 12, nMax: 16, span: 3, minP: 0.55,
 const ROBOT1000: Rules = { target: 1000, nMin: 8, nMax: 18, span: 2, minP: 0.45, groups: ['h1', 'dc1x', 'dc12', 'dnbh', 'o15', 'o25', 'o35', 'gg', 'u35',
   // Stil: piețele care au ieșit pe plus la cotele Superbet (R2 1-3, gol în ambele reprize, cartonașe Sub) + combinațiile 1X/12 & Peste 1.5
   'h2g13', 'r1r2', 'ycu45', 'ycu55', 'dc1xo15', 'dc12o15'],
-  oddsLo: 1.35, oddsHi: 2.3, valueOnly: false, noMine: false, leagues: 'all', exclude: '', realOnly: true, variants: 10, tag: 'r1000' };
+  oddsLo: 1.42, oddsHi: 2.3, valueOnly: false, noMine: false, leagues: 'all', exclude: '', realOnly: true, variants: 10, tag: 'r1000' };
 /** Cotă ~2 din combinația măsurată: întâi două picioare 1,40–1,70, apoi un singur meci deja în bandă. */
 const CORNER2: Rules = { target: 2, nMin: 1, nMax: 2, span: 2, minP: 0.45, groups: ['g05c75'], oddsLo: 1.35, oddsHi: 2.2,
   valueOnly: false, noMine: false, leagues: 'all', exclude: '', realOnly: true, variants: 3, tag: 'c2', bandLo: 1.85, bandHi: 2.2, rank: 'p', share: 0 };
@@ -350,22 +350,26 @@ const CORNER4: Rules = { target: 5, nMin: 4, nMax: 4, span: 3, minP: 0.45, group
   valueOnly: false, noMine: false, leagues: 'all', exclude: '', realOnly: true, variants: 3, tag: 'c4', bandLo: 3.2, bandHi: 16, rank: 'p', share: 1 };
 const CORNER6: Rules = { target: 12, nMin: 6, nMax: 6, span: 3, minP: 0.45, groups: ['g05c75'], oddsLo: 1.28, oddsHi: 1.9,
   valueOnly: false, noMine: false, leagues: 'all', exclude: '', realOnly: true, variants: 3, tag: 'c6', bandLo: 6, bandHi: 45, rank: 'p', share: 1 };
-/** SuperBonus Superbet (din profit) după câte selecții au cota ≥ 1.35: 3–10 după tabel, apoi +5%/selecție, max. 100%. */
+/** SuperBonus Superbet (din profit) după câte selecții au cota ≥ 1.40 (regulament): 3–10 după tabel, apoi +5%/selecție,
+ *  max. 100%. Procentul se aplică doar pe cota lor, deci aici iese ca parte din profitul întregului bilet. */
 const BONUS: Record<number, number> = { 3: 0.03, 4: 0.04, 5: 0.06, 6: 0.08, 7: 0.10, 8: 0.15, 9: 0.20, 10: 0.25 };
 function superBonus(legs: Candidate[]): number {
-  const n = legs.filter((c) => c.odds >= 1.35).length;
-  return n < 3 ? 0 : n <= 10 ? BONUS[n] : Math.min(1, 0.25 + 0.05 * (n - 10));
+  const ok = legs.filter((c) => c.odds >= 1.4), n = ok.length;
+  const pct = n < 3 ? 0 : n <= 10 ? BONUS[n] : Math.min(1, 0.25 + 0.05 * (n - 10));
+  if (!pct || n === legs.length) return pct;
+  const prod = (l: Candidate[]) => l.reduce((a, c) => a * c.odds, 1);
+  return pct * (prod(ok) - 1) / (prod(legs) - 1);
 }
 /** EV cu SuperBonus: p × (cotă + (cotă − 1) × bonus) − 1. */
 const evBonus = (p: number, total: number, b: number) => p * (total + (total - 1) * b) - 1;
 /** Din analiza Robotului: aceleași selecții ca biletele lui (piețele recomandate, șanse corectate pe cotele de închidere),
- *  doar meciuri care au pagina de analiză. ~10: 6–9 selecții 1,25–1,65 azi. 1.000: 20–25 selecții 1,35–1,65 (SuperBonus). */
+ *  doar meciuri care au pagina de analiză. ~10: 6–9 selecții 1,25–1,65 azi. 1.000: 20–25 selecții 1,42–1,65 (SuperBonus). */
 const REC10: Rules = { ...DEFAULT_RULES, bandLo: 9, bandHi: 14, tag: 'rec10' };
-const REC1000: Rules = { target: 1000, nMin: 20, nMax: 25, span: 3, minP: 0.55, groups: ['rec'], oddsLo: 1.35, oddsHi: 1.65, valueOnly: false,
+const REC1000: Rules = { target: 1000, nMin: 20, nMax: 25, span: 3, minP: 0.55, groups: ['rec'], oddsLo: 1.42, oddsHi: 1.65, valueOnly: false,
   noMine: false, leagues: 'all', exclude: '', anaOnly: true, variants: 2, bandLo: 1000, bandHi: 4000, tag: 'rec1000' };
 const PATTERNS: Array<{ r: Rules; label: string; hint: string }> = [
   { r: REC10, label: '⭐ Din analiză ~10', hint: 'Ca biletul zilnic al Robotului: 6–9 selecții recomandate de azi, 1,25–1,65, doar meciuri cu analiză.' },
-  { r: REC1000, label: '⭐ Din analiză 1.000+', hint: '20–25 selecții recomandate de cel puțin 1,35 (SuperBonus până la 100%), meciuri cu analiză.' },
+  { r: REC1000, label: '⭐ Din analiză 1.000+', hint: '20–25 selecții recomandate de cel puțin 1,42 (SuperBonus până la 100%), meciuri cu analiză.' },
   { r: CORNER2, label: 'Cotă ~2', hint: 'Două meciuri, fiecare 1,40–1,70, produs 1,85–2,20. Dacă nu există pereche, un meci deja în bandă.' },
   { r: CORNER4, label: '4 selecții', hint: 'Patru meciuri din combinația măsurată. Șansa scade cu fiecare meci.' },
   { r: CORNER6, label: '6 selecții', hint: 'Șase meciuri din aceeași combinație. Bilet scurt, nu loterie.' },
@@ -904,7 +908,7 @@ function GeneratorBody({ date }: { date: string }) {
               ? `Ultimele 30 de zile, pe selecție: ${Math.round(recentHit * 100)}% din ${recent.w30!.settled}. ${g.legs.length} selecții independente ar fi în jur de ${Math.round((recentHit ** g.legs.length) * 100)}%. Arhiva veche, 354, stă la 75% și nu e săptămâna asta.`
               : `Modelul dă o șansă mai mică decât arhiva veche. ${g.legs.length === 2 ? 'Două selecții independente, la 75%, ar fi în jur de 56%.' : `${g.legs.length} selecții independente nu păstrează 75%.`} Nu e o garanție.`}
             </p>}
-            {bonus > 0 && !measured && <p className="px-1 text-[11px] text-muted-foreground">SuperBonus <b className="text-win">+{Math.round(bonus * 100)}%</b> din profit ({g.legs.filter((c) => c.odds >= 1.35).length} selecții de la 1.35). La 2 lei: <b className="text-foreground">{Math.round(2 * (g.ticket.total_odds + (g.ticket.total_odds - 1) * bonus)).toLocaleString('ro-RO')} lei</b>.</p>}
+            {bonus > 0 && !measured && <p className="px-1 text-[11px] text-muted-foreground">SuperBonus <b className="text-win">+{Math.round(bonus * 100)}%</b> din profit ({g.legs.filter((c) => c.odds >= 1.4).length} selecții de la 1.4). La 2 lei: <b className="text-foreground">{Math.round(2 * (g.ticket.total_odds + (g.ticket.total_odds - 1) * bonus)).toLocaleString('ro-RO')} lei</b>.</p>}
             <ul className="glegs">
               {g.legs.map((c) => (
                 <li key={cid(c)}>

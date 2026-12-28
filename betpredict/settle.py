@@ -324,10 +324,52 @@ def won_multiplier(conn: sqlite3.Connection, ticket_id: int, total_odds: Optiona
     eff = settled_odds(conn, ticket_id)
     if eff is None:
         return float(n.get("payout_bonus") or total_odds or 0)
-    bonus = float(n.get("superbonus") or 0)
-    if bonus > 1:
-        bonus /= 100  # biletele de cornere îl țin în procente
+    if not float(n.get("superbonus") or 0):
+        return eff
+    # Superbet: selecția anulată (cota 1) iese din grilă, iar bonusul se ia doar din cotele de la 1,40
+    from betpredict.builder.calea100 import bonus_on
+
+    legs = conn.execute("SELECT odds, result, market FROM ticket_leg WHERE ticket_id=?", (ticket_id,)).fetchall()
+    bonus = bonus_on([leg_factor(r, o) or 0.0 for o, r, _ in legs], [str(m).startswith("boost") for _, _, m in legs])
     return round(eff + bonus * max(0.0, eff - 1), 2)
+
+
+BONUS_FIX_UNTIL = "2026-12-30"
+
+
+def fix_bonus(conn: sqlite3.Connection) -> int:
+    """Biletele făcute până la 28.12.2026 aveau SuperBonusul socotit de la cota 1,35; regulamentul spune 1,40. Refacem o singură dată
+    bonusul și plata din selecții (valoarea veche rămâne în ``superbonus_was``), ca bilanțul să arate cât plătește Superbet de fapt."""
+    from betpredict.builder.calea100 import bonus_on
+
+    done = 0
+    for tid, total, p, ev, raw in conn.execute(
+            "SELECT id, total_odds, p_ticket, ev, notes FROM ticket WHERE created_at < ? AND notes LIKE '%\"superbonus\"%' "
+            "AND notes NOT LIKE '%\"superbonus_was\"%'", (BONUS_FIX_UNTIL,)).fetchall():
+        try:
+            n = json.loads(raw)
+            old = float(n.get("superbonus") or 0)
+        except (TypeError, ValueError):
+            continue
+        legs = conn.execute("SELECT odds, market FROM ticket_leg WHERE ticket_id=?", (tid,)).fetchall()
+        if not old or not legs or not total or any(not o for o, _ in legs):
+            continue
+        pct = old > 1  # biletele de cornere îl țin în procente
+        new = bonus_on([o for o, _ in legs], [str(m).startswith("boost") for _, m in legs])
+        was = old / 100 if pct else old
+        if abs(new - was) < 0.005:
+            continue
+        n["superbonus_was"], n["superbonus"] = n["superbonus"], round(new * 100, 1) if pct and new * 100 > 1 else new
+        pay = total + new * (total - 1)
+        if n.get("payout_bonus"):
+            n["payout_bonus"] = round(pay, 2)
+        n["reasons"] = [r for r in n.get("reasons") or [] if "superbonus" not in str(r).lower()] + [
+            f"SuperBonus: +{new:.0%} din profit. La bonus intră doar cotele de la 1,40."]
+        before = total + was * (total - 1)
+        new_ev = round((ev + 1) * pay / before - 1, 4) if ev is not None and p else ev
+        conn.execute("UPDATE ticket SET notes=?, ev=? WHERE id=?", (json.dumps(n, ensure_ascii=False), new_ev, tid))
+        done += 1
+    return done
 
 
 def ticket_outcome(legs: List, stake: float, notes: Optional[str]) -> Optional[tuple]:
@@ -491,6 +533,10 @@ def settle_tickets(conn: sqlite3.Connection, now: Optional[datetime] = None) -> 
         stats["reclassified"] = reclassify_settled(conn)
         stats["orphan_legs"] = settle_orphan_legs(conn, now)
         stats["no_data_void"] = void_no_data_legs(conn, now)
+        try:
+            stats["bonus_fixed"] = fix_bonus(conn)
+        except Exception:  # noqa: BLE001 — corecția bonusului nu oprește decontarea
+            pass
         for k, v in recheck_settled(conn, now).items():
             stats[f"recheck_{k}"] = v
         for t in conn.execute("SELECT id, total_odds, stake, notes FROM ticket WHERE status='pending'").fetchall():

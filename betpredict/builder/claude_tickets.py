@@ -100,12 +100,12 @@ def _price_now(conn: sqlite3.Connection, leg: Dict[str, Any]) -> Optional[float]
 
 
 def _insert(conn: sqlite3.Connection, t: Dict[str, Any], target: float, legs: List[Dict[str, Any]], day: str, created: str) -> None:
-    from betpredict.builder.calea100 import superbonus
+    from betpredict.builder.calea100 import bonus_on
 
     total = math.prod(x["odds"] for x in legs)
     p = math.prod(x["p"] + x.get("refund", 0) for x in legs)  # rambursat = selecția nu pierde biletul
     back = math.prod((x["p"] * x["odds"] + x.get("refund", 0)) for x in legs)
-    bonus = superbonus(sum(1 for x in legs if x["odds"] >= 1.35))
+    bonus = bonus_on([x["odds"] for x in legs], [str(x["market"]).startswith("boost") for x in legs])
     payout = total + (total - 1) * bonus
     notes = {"claude": True, "superbonus": bonus, "payout_bonus": round(payout, 2),
              "leg_p": {f"{x['match_id']}|{x['selection']}": round(x["p"], 4) for x in legs},
