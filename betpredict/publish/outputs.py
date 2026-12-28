@@ -206,7 +206,7 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
                 row = None
             if row and row[0]:
                 x["sb_pick"] = {"market": row[0], "outcome": row[1], **({"ref": row[2]} if row[2] else {})}
-    if pending and t["kind"] in ("acca_stil", "acca_seg", "acca_mono", "acca_test", "acca_super", "pyramid"):  # se mai poate pune fiecare selecție pe Superbet, și la ce cotă (pyramid adăugat 15.12.2026: picioarele Stil din piramidă rămâneau fără sb_pick, doar pagină de meci)
+    if pending and t["kind"] in ("acca_stil", "acca_seg", "acca_mono", "acca_test", "acca_super", "acca_week", "pyramid"):  # se mai poate pune fiecare selecție pe Superbet, și la ce cotă (pyramid adăugat 15.12.2026: picioarele Stil din piramidă rămâneau fără sb_pick, doar pagină de meci)
         try:
             from betpredict.experimental.supersocial import BB_KEYS, bb_legs, offer_now, playable
             from datetime import datetime as _dt, timezone as _tz
@@ -242,7 +242,7 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         why = leg_why.get((x["match_id"], x["selection"]))
         if why:
             x["reasons"] = why
-        if t["kind"] == "claude" and x["market"] == "sb":
+        if t["kind"] in ("claude", "acca_week") and x["market"] == "sb":
             x["label"] = _claude_label(x)
         if x["market"] == "interval" and not x["result"]:
             x["label"] = "Interval 2–6 goluri"
@@ -277,6 +277,7 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         "variant_label": VARIANTS.get(t["variant"], {"principal": "Principal", "alternativa": "Alternativă", "multi_zi": "Multi-zi",
                                                      # piramidele: numele, nu codul intern (apare și în notificările din aplicația Android)
                                                      "p120": "Piramida 1,45", "p120_alt": "Piramida 1,45",
+                                                     "w1": "7 zile · cotă mică", "w2": "7 zile · SuperBonus", "week": "7 zile",
                                                      "psa": "Piramida SuperAvantaj", "psa_alt": "Piramida SuperAvantaj"}.get(t["variant"], t["variant"])),
         "created_by": t["created_by"], "date": t["day"], "created_at": t["created_at"],
         "generated_label": _generated_label(t["created_at"]), "is_new": False,
@@ -404,6 +405,8 @@ def ticket_bucket(kind: Optional[str], variant: Optional[str], notes: Optional[D
         return "Egaluri Superbet"
     if kind == "acca_super":
         return "Robot 1000+"
+    if kind == "acca_week":
+        return "7 zile"
     if kind == "acca_safe":
         return "Sigur"
     if kind == "acca_double":

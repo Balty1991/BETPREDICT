@@ -1,4 +1,5 @@
 import { isLostTicket } from '@/lib/board';
+import { sectionTitle } from '@/lib/sections';
 import { tierLabel } from '@/components/TicketCard';
 import type { Ticket } from '@/lib/types';
 
@@ -19,7 +20,7 @@ export const isCorner = (t: Ticket) => t.kind === 'acca_corners';
 export const cornerDay = (t: Ticket) => isCorner(t) && (t.variant === '10' || t.variant === '50');
 export const mine = (t: Ticket) => t.created_by === 'user' || !!t.followed;
 export const dayOf = (t: Ticket) => t.date ?? t.created_at?.slice(0, 10) ?? '';
-export const rowTitle = (t: Ticket) => (t.kind === 'acca_super' ? `Cotă ${tierLabel(t)}` : undefined);
+export const rowTitle = (t: Ticket) => (t.kind === 'acca_super' ? `Cotă ${tierLabel(t)}` : t.kind === 'acca_week' ? sectionTitle(t) : undefined);
 export const byOdds = (a: Ticket, b: Ticket) => (a.total_odds ?? 0) - (b.total_odds ?? 0);
 export const byKick = (a: Ticket, b: Ticket) => firstKick(a) - firstKick(b);
 export const byNewest = (a: Ticket, b: Ticket) => dayOf(b).localeCompare(dayOf(a)) || String(b.id).localeCompare(String(a.id), undefined, { numeric: true });
@@ -27,7 +28,7 @@ export const byNewest = (a: Ticket, b: Ticket) => dayOf(b).localeCompare(dayOf(a
 export const pct = (x: number | null | undefined) => (x == null ? '–' : `${x >= 0 ? '+' : ''}${Math.round(x * 100)}%`);
 export const bigLbl = (v: string) => `~${Number(v.replace(/^s/, '')).toLocaleString('ro-RO')}`;
 
-export type Tone = 'primary' | 'info' | 'sec-robot' | 'sec-cornere' | 'sec-test' | 'sec-extra' | 'sec-mele';
+export type Tone = 'primary' | 'info' | 'sec-robot' | 'sec-cornere' | 'sec-zile' | 'sec-test' | 'sec-extra' | 'sec-mele';
 export type Last = { variant: string; status: string; odds: number; day: string };
 
 /** Câte bilete s-au terminat, câte au ieșit și câte erau de așteptat după șansă (pe hârtie, miză egală). */

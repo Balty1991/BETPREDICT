@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { History, Search, X } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
-import { isLostTicket } from '@/lib/board';
+import { isLostTicket, isWeek } from '@/lib/board';
 import { addDays, todayRo } from '@/lib/format';
 import { TicketRow, tierLabel } from '@/components/TicketCard';
 import { Empty, Skeleton } from '@/components/kit';
 import type { Ticket } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { paid, wonOdds } from '@/lib/sections';
+import { paid, sectionTitle, wonOdds } from '@/lib/sections';
 import { Switcher, acc } from '@/components/nova/ui';
 
 /** Fila „Istoric” din pagina Bilete. Primește toate biletele încheiate deja filtrate
@@ -20,11 +20,11 @@ export interface HistoryTabProps {
   focusId?: string;        // ?bilet=<id> — biletul de evidențiat și derulat
 }
 
-type Prod = 'all' | 'robot' | 'cornere' | 'test' | 'claude' | 'muse' | 'mele';
+type Prod = 'all' | 'robot' | 'cornere' | 'zile' | 'test' | 'claude' | 'muse' | 'mele';
 type Res = 'all' | 'won' | 'lost';
 
-const MUSE_TARGET: Record<string, string> = { m5: 'sub 5', m10: '~10', m50: '~50', m100: '~100', m500: '~500', e10: '~10', e100: '~100', e500: '~500', e1000: '~1.000', c10: '~10', c100: '~100', c500: '~500', c1000: '~1.000' };
-const PROD_LABEL: Record<Prod, string> = { all: 'Toate', robot: 'Robot', cornere: 'Cornere', test: 'Test', claude: 'Claude', muse: 'Muse', mele: 'Ale mele' };
+const MUSE_TARGET: Record<string, string> = { m5: 'sub 5', m10: '~10', m50: '~50', m100: '~100', m500: '~500', week: '7 zile', e10: '~10', e100: '~100', e500: '~500', e1000: '~1.000', c10: '~10', c100: '~100', c500: '~500', c1000: '~1.000' };
+const PROD_LABEL: Record<Prod, string> = { all: 'Toate', robot: 'Robot', cornere: 'Cornere', zile: '7 zile', test: 'Test', claude: 'Claude', muse: 'Muse', mele: 'Ale mele' };
 const DAYS_STEP = 3;
 
 const isMuse = (t: Ticket) => t.kind === 'muse';
@@ -42,6 +42,7 @@ const inProd = (t: Ticket, p: Prod) => {
     case 'all': return true;
     case 'robot': return t.kind === 'acca_super' && !t.test;
     case 'cornere': return isCorner(t) && !t.test;
+    case 'zile': return t.kind === 'acca_week';
     case 'test': return !!t.test;
     case 'muse': return isMuse(t);
     case 'claude': return isClaude(t);
@@ -54,6 +55,7 @@ const inRes = (t: Ticket, r: Res) => r === 'all' || (r === 'won' ? isWon(t) : is
 const profit = (t: Ticket) => (isWon(t) ? paid(t) - 1 : isVoid(t) ? 0 : -1);
 
 const rowTitle = (t: Ticket) => {
+  if (isWeek(t)) return sectionTitle(t);
   if (isMuse(t) || isClaude(t)) return `${isClaude(t) ? 'Claude' : 'Muse'} · cotă ${MUSE_TARGET[t.variant ?? ''] ?? tierLabel(t)}`;
   if (t.kind === 'acca_super') return `${t.test ? 'Test · ' : ''}Cotă ${tierLabel(t)}`;
   if (isCorner(t) && t.test) return `Test · Cornere ${tierLabel(t)}`;

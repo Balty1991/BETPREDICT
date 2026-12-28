@@ -1,13 +1,13 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, Bot, ChevronDown, ChevronRight, Flag, FlaskConical, HelpCircle, Layers, Plus, Sparkles, Ticket as TicketIcon, Brain, Zap, type LucideIcon } from 'lucide-react';
+import { CalendarRange, ArrowLeft, Bot, ChevronDown, ChevronRight, Flag, FlaskConical, HelpCircle, Layers, Plus, Sparkles, Ticket as TicketIcon, Brain, Zap, type LucideIcon } from 'lucide-react';
 import { Sheet } from '@/components/kit';
 import type { SectionId } from '@/lib/sections';
 import { cn } from '@/lib/utils';
 
 /** Piesele „Nova”: aceleași pe toate paginile, ca fiecare lucru să arate și să se poarte la fel oriunde. */
 
-export const SEC_ICON: Record<SectionId, LucideIcon> = { robot: Bot, cornere: Flag, claude: Brain, muse: Sparkles, piramida: Layers, boost: Zap, test: FlaskConical, extra: Plus, mele: TicketIcon };
+export const SEC_ICON: Record<SectionId, LucideIcon> = { robot: Bot, cornere: Flag, zile: CalendarRange, claude: Brain, muse: Sparkles, piramida: Layers, boost: Zap, test: FlaskConical, extra: Plus, mele: TicketIcon };
 export const acc = (tone: string) => ({ '--acc': `var(--${tone})` }) as CSSProperties;
 
 export function SecMark({ id, size = 'md' }: { id: SectionId; size?: 'sm' | 'md' | 'lg' }) {

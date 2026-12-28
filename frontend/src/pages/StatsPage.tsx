@@ -165,7 +165,7 @@ function SectionStats({ sec }: { sec: SectionDef }) {
 
       <div className="nv-list">
         <NavRow to={sec.live} mark={<SecMark id={sec.id} size="sm" />} name="Biletele în joc" hint={sec.id === 'piramida' ? 'Deschide piramida' : 'Deschide rubrica în Bilete'} />
-        {['robot', 'cornere', 'claude', 'muse', 'mele', 'test'].includes(sec.id) && <NavRow to={`/bilete?fila=istoric&produs=${sec.id}`} mark={<span className="nv-ico nv-ico-sm"><CalendarDays /></span>} name="Toate terminate" hint="Și cele pierdute, pe zile" />}
+        {['robot', 'cornere', 'zile', 'claude', 'muse', 'mele', 'test'].includes(sec.id) && <NavRow to={`/bilete?fila=istoric&produs=${sec.id}`} mark={<span className="nv-ico nv-ico-sm"><CalendarDays /></span>} name="Toate terminate" hint="Și cele pierdute, pe zile" />}
       </div>
     </div>
   );

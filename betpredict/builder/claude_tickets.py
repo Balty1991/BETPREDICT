@@ -158,7 +158,7 @@ def claude_doc(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
 
     tiers = [{"variant": v, "target": t, "expected": conn.execute(
         "SELECT ROUND(COALESCE(SUM(p_ticket),0),2) FROM ticket WHERE kind=? AND variant=? AND status IN ('won','lost')", (KIND, v)).fetchone()[0],
-        **_agg(conn, v, KIND)} for v, t in TARGETS]
+        **_agg(conn, v, KIND)} for v, t in (*TARGETS, ("week", 300))]
     robot = [{"variant": f"s{t}", "target": t, **_agg(conn, f"s{t}", "acca_super", SINCE)} for t in (10, 100, 500, 1000)]
     day = (_load_picks().get("days") or {}).get(today.isoformat()) or {}
     return {"schema": "betpredict.claude.v1", "date": today.isoformat(), "since": SINCE, "note": day.get("note"),

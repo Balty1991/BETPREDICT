@@ -7,13 +7,13 @@
 
 /* ── 1. Culorile rubricilor ─────────────────────────────────────────────── */
 :root.dark {
-  --sec-robot: 252 100% 77%; --sec-cornere: 152 68% 54%; --sec-claude: 18 95% 68%; --sec-muse: 316 85% 74%;
+  --sec-robot: 252 100% 77%; --sec-cornere: 152 68% 54%; --sec-zile: 190 90% 60%; --sec-claude: 18 95% 68%; --sec-muse: 316 85% 74%;
   --sec-piramida: 205 95% 66%; --sec-boost: 44 96% 60%; --sec-test: 228 20% 72%; --sec-extra: 184 75% 55%; --sec-mele: 84 65% 58%;
   --nv-line: 230 40% 85% / 0.08;
   --nv-surface: 233 30% 9.5%;
 }
 :root:not(.dark) {
-  --sec-robot: 256 72% 52%; --sec-cornere: 155 78% 26%; --sec-claude: 16 80% 40%; --sec-muse: 318 65% 42%;
+  --sec-robot: 256 72% 52%; --sec-cornere: 155 78% 26%; --sec-zile: 194 90% 28%; --sec-claude: 16 80% 40%; --sec-muse: 318 65% 42%;
   --sec-piramida: 212 85% 40%; --sec-boost: 36 92% 32%; --sec-test: 232 14% 40%; --sec-extra: 186 85% 26%; --sec-mele: 88 70% 26%;
   --nv-line: 232 30% 40% / 0.13;
   --nv-surface: 0 0% 100%;
@@ -104,6 +104,7 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 .nv-sticky { position: sticky; top: 0; z-index: 20; margin: -6px -16px; padding: 6px 16px; background: hsl(var(--background) / 0.94); }
 .nv-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .nv-pick button { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; gap: 8px 6px; min-height: 78px; padding: 11px; border-radius: var(--r-md); border: 1px solid hsl(var(--nv-line)); background: hsl(var(--nv-surface)); font-size: 14px; font-weight: 600; text-align: left; }
+@media (max-width: 767px) and (min-width: 351px) { .nv-pick button:last-child:nth-child(3n + 1) { grid-column: 1 / -1; grid-template-columns: auto 1fr auto; min-height: 56px; } .nv-pick button:last-child:nth-child(3n + 1) > .truncate { grid-row: 1; grid-column: 2; } .nv-pick button:last-child:nth-child(3n + 1) .nv-pick-n { grid-column: 3; } }
 .nv-pick button > .truncate { grid-row: 2; grid-column: 1 / -1; }
 .nv-pick .nv-pick-n { grid-row: 1; grid-column: 2; justify-self: end; font-size: 16px; color: hsl(var(--foreground)); }
 .nv-pick button[aria-pressed='true'], .nv-pick button[aria-pressed='true'] span:not(.nv-mark) { color: hsl(var(--foreground)); }
@@ -193,6 +194,8 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 .nv-ticket-m > span { white-space: nowrap; }
 .nv-ticket-m > span::after { content: ' '; white-space: normal; }
 .nv-ticket-bar { display: block; margin-top: 8px; }
+.nv-day-sep { display: flex; align-items: baseline; justify-content: space-between; margin: 6px 0 0; padding: 7px 11px; border-radius: 10px; background: hsl(var(--elevated)); font-size: 13px; }
+.nv-day-sep span { color: hsl(var(--muted-foreground)); }
 .nv-group > * + .space-y-2 { margin-top: 10px; }
 .nv-soft { background: transparent; }
 .nv-soft button[aria-pressed='true'] { background: hsl(var(--primary) / 0.16); color: hsl(var(--foreground)); }

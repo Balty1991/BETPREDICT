@@ -66,13 +66,13 @@ const MUSE: Analyst = {
 const CLAUDE: Analyst = {
   name: 'Claude',
   url: 'api/claude.json',
-  intro: 'Bilete făcute de Claude citind meciurile unul câte unul: preț corect, formă, clasament, absențe. La fiecare meci alege cea mai bine plătită piață de goluri din oferta Superbet, la cote între 1,50 și 2,60. Motivul e pe bilet.',
+  intro: 'Bilete făcute de Claude citind meciurile unul câte unul: preț corect, formă, clasament, absențe. La fiecare meci alege cea mai bine plătită piață de goluri din oferta Superbet, la cote între 1,50 și 2,60. Motivul e pe bilet. Biletul pe 7 zile e făcut automat, cu aceeași metodă de preț: când pierde, vine altul.',
   empty: 'Biletele apar aici după ce Claude face analiza zilei.',
   robotNote: 'Robotul e numărat din aceeași zi de start ca biletele Claude.',
 };
 
 const TARGET_LABEL: Record<string, string> = {
-  m5: 'sub 5', m10: '~10', m50: '~50', m100: '~100', m500: '~500', e10: '~10', e100: '~100', e500: '~500', e1000: '~1.000',
+  week: '7 zile', m5: 'sub 5', m10: '~10', m50: '~50', m100: '~100', m500: '~500', e10: '~10', e100: '~100', e500: '~500', e1000: '~1.000',
   c10: 'clasic ~10', c100: 'clasic ~100', c500: 'clasic ~500', c1000: 'clasic ~1.000',
 };
 const robotOf = (variant?: string) => `s${(variant ?? '').slice(1)}`;
@@ -83,7 +83,7 @@ const PAGE = 8;
 const settled = (t: Ticket) => t.status === 'won' || t.status === 'lost' || t.status === 'partial' || t.status === 'void';
 const byDateDesc = (a: Ticket, b: Ticket) => String(b.date ?? '').localeCompare(String(a.date ?? ''));
 // Data apare deja pe rând („Azi”, „Ieri”…), deci titlul rămâne scurt.
-const ticketTitle = (t: Ticket) => { const l = TARGET_LABEL[t.variant ?? ''] ?? ''; return l.startsWith('clasic') ? `Clasic ${l.slice(7)}` : `Cotă ${l}`; };
+const ticketTitle = (t: Ticket) => { const l = TARGET_LABEL[t.variant ?? ''] ?? ''; return t.variant === 'week' ? 'Bilet pe 7 zile' : l.startsWith('clasic') ? `Clasic ${l.slice(7)}` : `Cotă ${l}`; };
 
 function roiTone(roi: number | null | undefined) {
   return roi == null ? '' : roi >= 0 ? 'text-win' : 'text-loss';

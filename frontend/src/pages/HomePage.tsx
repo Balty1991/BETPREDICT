@@ -44,6 +44,7 @@ export default function HomePage() {
     .filter((t) => t.kind === 'acca_super' && t.variant !== 's10' && !t.extra && !t.test && afterReset(t) && !finished(t))
     .filter((t) => { const id = String(t.id); if (seen.has(id)) return false; seen.add(id); return true; })
     .sort(byOdds);
+  const week7 = [...new Map([...(history.data ?? []), ...full].filter((t) => t.kind === 'acca_week' && !finished(t)).map((t) => [String(t.id), t])).values()].sort(byOdds);
   const week = addDays(today, -6);
   const won = (history.data ?? []).filter((t) => t.status === 'won' && (t.date ?? '') >= week).length;
   const cornere = full.filter((t) => t.kind === 'acca_corners' && !t.test && !t.extra && !finished(t)).length;
@@ -79,6 +80,7 @@ export default function HomePage() {
     long: (long.length > 0 || history.loading) && (
       <section key="long">
         <div className="nv-list">
+          {week7.length > 0 && <NavRow to="/bilete?fila=zile" mark={<SecMark id="zile" />} name="Bilete pe 7 zile" hint={`${week7.length} în joc, cote ${week7.map((t) => fo(t.total_odds)).join(' și ')}`} />}
           <More title="Bilete mari în joc" hint={history.loading ? 'Se încarcă…' : `${long.length} bilete, cote ${fo(long[0]?.total_odds)} – ${Math.round(long[long.length - 1]?.total_odds ?? 0).toLocaleString('ro-RO')}`}>
             <div className="space-y-2">{long.map((t) => <TicketRow key={t.id} t={t} title={rowTitle(t)} />)}</div>
           </More>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Ticket as TicketIcon, Rocket, Target, Flag, Dices, Trophy } from 'lucide-react';
+import { CalendarRange, Ticket as TicketIcon, Rocket, Target, Flag, Dices, Trophy } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadTicketsHistory, loadTicketsHistoryLite } from '@/lib/data';
 import { useNow, usePersistMySettlement, useSettledTickets, useTodayBoard } from '@/lib/hooks';
@@ -25,8 +25,8 @@ import {
 } from '@/components/tickets/shared';
 import type { Ticket } from '@/lib/types';
 
-type Tab = 'top' | 'robot' | 'cornere' | 'test' | 'claude' | 'muse' | 'mele' | 'istoric' | 'limita';
-const TABS: Tab[] = ['top', 'robot', 'cornere', 'test', 'claude', 'muse', 'mele', 'istoric', 'limita'];
+type Tab = 'top' | 'robot' | 'cornere' | 'zile' | 'test' | 'claude' | 'muse' | 'mele' | 'istoric' | 'limita';
+const TABS: Tab[] = ['top', 'robot', 'cornere', 'zile', 'test', 'claude', 'muse', 'mele', 'istoric', 'limita'];
 
 const byLiveThenP = (a: Ticket, b: Ticket) => Number(finished(a)) - Number(finished(b)) || (b.p_ticket ?? 0) - (a.p_ticket ?? 0);
 
@@ -60,7 +60,7 @@ export default function TicketsPage() {
   const robotIds = new Set([...todayAll, ...robotPast].map((t) => String(t.id)));
   const own = mineSettled.filter((t) => !robotIds.has(String(t.id)));
   const all = [...todayAll, ...robotPast, ...own]
-    .filter((t) => (t.kind === 'acca_corners' || t.kind === 'acca_super' || mine(t)) && afterReset(t));
+    .filter((t) => (t.kind === 'acca_corners' || t.kind === 'acca_super' || t.kind === 'acca_week' || mine(t)) && afterReset(t));
 
   // Robot
   const todayShort = all.filter((t) => isShort(t) && dayOf(t) === today).sort(byLiveThenP);
@@ -76,13 +76,15 @@ export default function TicketsPage() {
   const c10Other = cActive.filter((t) => t.variant === '10').sort(byKick);
   const c50 = cActive.filter((t) => t.variant === '50').sort(byKick);
   const cBig = cActive.filter((t) => !cornerDay(t)).sort(byOdds);
+  // 7 zile
+  const weekT = active.filter((t) => t.kind === 'acca_week').sort(byOdds);
   // Test: în joc din tablou; rezultatele direct din istoric (tabloul zilei nu păstrează biletele Test decontate din zilele trecute)
   const testTix = active.filter((t) => t.test && t.variant !== 'r43' && (isLong(t) || isCorner(t)));
   const testDone = (history.data ?? []).filter((t) => t.test && finished(t) && afterReset(t)).sort(byNewest);
   // Ale mele
   const now = useNow();
   // R4-3 nu mai are rubrică (oprit pe 28.12): un bilet marcat „Îl joc” rămâne vizibil aici
-  const myLeft = active.filter((t) => (t.kind !== 'acca_super' || t.variant === 'r43') && !isCorner(t) && mine(t)).sort(byKick);
+  const myLeft = active.filter((t) => (t.kind !== 'acca_super' || t.variant === 'r43') && t.kind !== 'acca_week' && !isCorner(t) && mine(t)).sort(byKick);
   const myActive = myLeft.filter((t) => !noResult(t, now));
   const myLost = myLeft.filter((t) => noResult(t, now));
   const myDone = all.filter((t) => mine(t) && finished(t)).sort(byNewest);
@@ -96,6 +98,7 @@ export default function TicketsPage() {
     : focusT.test ? 'test'
     : finished(focusT) && !shownTop.has(focus) ? 'istoric'
     : isCorner(focusT) ? 'cornere'
+    : focusT.kind === 'acca_week' ? 'zile'
     : mine(focusT) && focusT.kind !== 'acca_super' ? 'mele' : 'robot';
   const tab: Tab = tabParam && TABS.includes(tabParam) ? tabParam : autoTab;
   const setTab = (t: Tab) => { const p = new URLSearchParams(params); p.set('fila', t); for (const k of ['bilet', 'produs', 'rezultat']) p.delete(k); setParams(p, { replace: true }); };
@@ -112,8 +115,8 @@ export default function TicketsPage() {
   const cBigAgg = sumAgg((ctrack.data?.tiers ?? []).filter((x) => x.variant !== '10' && x.variant !== '50'));
   const robotLive = todayShort.filter((t) => !finished(t)).length + shortOther.length + mids.length + longs.length;
   const cornerLive = todayC10.filter((t) => !finished(t)).length + cActive.length;
-  const live = { robot: robotLive, cornere: cornerLive, claude: ana.claude, muse: ana.muse, test: testTix.length, mele: myActive.length };
-  const pick: SectionId[] = ['robot', 'cornere', 'claude', 'muse', 'test', 'mele'];
+  const live = { robot: robotLive, cornere: cornerLive, zile: weekT.length, claude: ana.claude, muse: ana.muse, test: testTix.length, mele: myActive.length };
+  const pick: SectionId[] = ['robot', 'cornere', 'zile', 'claude', 'muse', 'test', 'mele'];
   const mode: Mode = tab === 'top' ? 'azi' : tab === 'istoric' ? 'gata' : tab === 'limita' ? 'limita' : 'rubrici';
   const total = busy ? '…' : Object.values(live).reduce<number>((a, x) => a + (x ?? 0), 0);
 
@@ -207,6 +210,23 @@ export default function TicketsPage() {
             <Rows list={cBig} busy={busy} empty="Niciun bilet mare de cornere în joc. Robotul ține 2 × 100+, 1 × 500+, 1 × 1.000+ și 1 × 10.000+." />
           </Group>
           <StatsLink id="cornere" />
+        </div>
+      )}
+
+      {tab === 'zile' && (
+        <div className="space-y-5">
+          <Group icon={<CalendarRange className="h-5 w-5" />} tone="sec-zile" title="Pe 7 zile" count={busy ? undefined : weekT.length}
+            sub={<>
+              <b>Cotă mică</b>: 20 de meciuri la cote mici, cota totală pe la 50; iese cam 1 din 70. <b>SuperBonus</b>: 16 meciuri la 1,35–1,50, cota pe la 270 și încă +55% din câștig; iese cam 1 din 320.
+              Pe fiecare zi intră cele mai bune meciuri găsite, cel mult 6. Sunt mereu două în joc: când unul pierde, Robotul face altul la următoarea rulare. Joacă-le cu miză mică și mereu aceeași; un bilet pierdut e regula, nu excepția.
+            </>}>
+            <Rows list={weekT} busy={busy} title={rowTitle} empty="Biletele apar la următoarea rulare a Robotului, dacă sunt destule meciuri în ofertă." />
+          </Group>
+          <div className="nv-list">
+            <NavRow to="/bilete?fila=claude" mark={<SecMark id="claude" size="sm" />} name="Biletul pe 7 zile al lui Claude" hint="Alt bilet, cu alte meciuri" />
+            <NavRow to="/bilete?fila=istoric&produs=zile" mark={<span className="nv-ico nv-ico-sm"><CalendarRange /></span>} name="Biletele terminate" hint="Câștigate și pierdute, pe zile" />
+          </div>
+          <StatsLink id="zile" />
         </div>
       )}
 

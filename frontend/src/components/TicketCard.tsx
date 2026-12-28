@@ -1,7 +1,7 @@
 import { PlayOnSuperbet, legWebUrl } from './PlayOnSuperbet';
 import { isBigTicket } from '@/lib/fun';
 import { SuperbetLink } from './SuperbetLink';
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Trash2, Copy, CheckCircle2, XCircle, Clock, MinusCircle, Ticket as TicketIcon, Triangle, ChevronDown, ChevronUp, User, ShieldCheck, AlertTriangle, Share2, HelpCircle, Plus, ExternalLink } from 'lucide-react';
 import type { Ticket } from '@/lib/types';
@@ -14,7 +14,8 @@ import { HELP } from '@/lib/ui';
 import { toast } from 'sonner';
 import { isSafeTicket, settledOdds } from '@/lib/robot';
 import { stakePct, suggestedLei, budgetLei, weekSpent, daySpent, dailyCapLei } from '@/lib/stake';
-import { SECTIONS } from '@/lib/sections';
+import { SECTIONS, paid, sectionTitle } from '@/lib/sections';
+import { isWeek } from '@/lib/board';
 import { useNow } from '@/lib/clock';
 import { InsurePanel } from './InsurePanel';
 
@@ -82,6 +83,8 @@ function legTally(t: Ticket): string | null {
   return `${won}/${t.legs.length} intrate${lost ? ` · ${lost} ${lost === 1 ? 'pierdută' : 'pierdute'}` : ''}`;
 }
 
+const legDay = (l?: Ticket['legs'][number]) => (l?.kickoff_utc ? roDay(l.kickoff_utc) : '');
+
 /** Pentru biletele cu meciuri din mai multe zile: „Azi–Dum”. */
 function legSpan(t: Ticket): string | null {
   const ds = [...new Set(t.legs.map((l) => (l.kickoff_utc ? roDay(l.kickoff_utc) : '')).filter(Boolean))].sort();
@@ -112,6 +115,7 @@ export function ticketTitle(t: Ticket) {
     return names[t.variant ?? ''] ?? (v ? `Cornere ${v.toLocaleString('ro-RO')}+` : 'Cornere');
   }
   if (t.created_by === 'user') return 'Biletul meu';
+  if (isWeek(t)) return t.kind === 'claude' ? 'Bilet Claude pe 7 zile' : sectionTitle(t) ?? '7 zile';
   if (t.kind === 'claude') return `Bilet Claude ~${(t.target_odds ?? Math.round(t.total_odds)).toLocaleString('ro-RO')}${t.variant?.startsWith('c') ? ' · clasic' : ''}`;
   if (t.kind === 'acca_value') return `Bilet de valoare · ${t.legs.length} selecții`;
   if (t.kind === 'acca_double') return 'Dublu de valoare';
@@ -197,7 +201,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
   const exper = !ticketPlayable && (t.paper === true || ['acca_test', 'acca_stil', 'acca_mono'].includes(t.kind ?? '') || t.variant === 'stil_supersocial');
   const hasBoost = t.kind !== 'acca_boost' && t.legs.some((l) => l.market === 'boost');
   const chip = t.variant === 't100' || t.variant === 't1000' || t.variant === 't10000' ? (t.bucket ?? '') : t.lottery ? 'Loterie' : t.kind === 'acca_stil' || t.variant === 'stil_supersocial' ? '' : (t.bucket ?? '').replace(/\(vechi\)/i, '').trim();
-  const variantNote = t.kind !== 'pyramid' && t.kind !== 'claude' && t.kind !== 'acca_stil' && t.variant !== 'stil_supersocial' && !safe && t.variant_label && t.target_odds && /[a-z0-9]/i.test(t.variant_label) && !t.variant_label.includes('_') ? t.variant_label.replace(/[\s·]+$/, '') : null;
+  const variantNote = !isWeek(t) && t.kind !== 'pyramid' && t.kind !== 'claude' && t.kind !== 'acca_stil' && t.variant !== 'stil_supersocial' && !safe && t.variant_label && t.target_odds && /[a-z0-9]/i.test(t.variant_label) && !t.variant_label.includes('_') ? t.variant_label.replace(/[\s·]+$/, '') : null;
   return (
     <article id={`bilet-${t.id}`} data-product={t.kind === 'pyramid' ? 'pyr' : t.kind === 'acca_corners' ? 'corners' : 'other'} className={cn('card card-hover flex flex-col overflow-hidden scroll-mt-24', wanted && 'bilet-focus', t.status === 'won' && 'border-[hsl(var(--win)/0.5)]', t.status === 'lost' && 'opacity-85')}>
       <header className={cn('flex items-center gap-2.5 px-4 pb-2.5 pt-3.5', t.kind === 'pyramid' ? 'ticket-top-pyr' : safe ? 'ticket-top-safe' : 'ticket-top')}>
@@ -234,7 +238,11 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
           <span><b>{(t as { calea_tier_label?: string }).calea_tier_label ?? 'Calea 100+'} · șansă onestă ~{(t.p_ticket * 100).toFixed(2)}% (1 din {Math.round(1 / t.p_ticket)}).</b> EV cu SuperBonus {((t.ev ?? 0) * 100).toFixed(0)}%. Miză {Math.round((Number(t.stake_units ?? t.stake) || 0.1) * 10)} lei; reguli înghețate, bilanț separat pe trepte.</span>
         </p>
       ) : null}
-      {t.kind === 'claude' && t.status === 'pending' && t.p_ticket ? (
+      {isWeek(t) && t.status === 'pending' && t.p_ticket ? (
+        <p className="mx-4 mb-1 rounded-lg bg-primary/10 px-3 py-2 text-[12.5px] leading-snug">
+          <b>2 lei aduc {Math.round(2 * paid(t)).toLocaleString('ro-RO')} lei</b> dacă intră tot{t.superbonus ? ', cu SuperBonus' : ''}. Intră cam 1 din {Math.round(1 / t.p_ticket).toLocaleString('ro-RO')} de astfel de bilete.
+        </p>
+      ) : t.kind === 'claude' && t.status === 'pending' && t.p_ticket ? (
         <p className="mx-4 mb-1 flex items-start gap-1.5 rounded-lg bg-primary/10 px-2.5 py-1.5 text-[11px] font-medium">
           <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0 text-warn" aria-hidden />
           <span><b>Intră cam 1 din {Math.round(1 / t.p_ticket).toLocaleString('ro-RO')}.</b> Pe termen lung tot casa câștigă ({((t.ev ?? 0) * 100).toFixed(0)}% din miză, cu SuperBonus): miză mică.</span>
@@ -257,7 +265,9 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
 
       <ul className="px-4">
         {t.legs.slice(0, maxLegs).map((l, i) => (
-          <li key={`${l.match_id}-${i}`} className="flex items-center gap-3 border-t border-dashed py-2.5 first:border-t-0">
+          <Fragment key={`${l.match_id}-${i}`}>
+          {isWeek(t) && legDay(l) !== legDay(t.legs[i - 1]) && <li className="nv-day-sep"><b>{dayLabel(legDay(l))}</b><span className="num">{t.legs.filter((x) => legDay(x) === legDay(l)).length} {t.legs.filter((x) => legDay(x) === legDay(l)).length === 1 ? 'meci' : 'meciuri'}</span></li>}
+          <li className="flex items-center gap-3 border-t border-dashed py-2.5 first:border-t-0">
             <LegIcon r={l.result} />
             <div className="min-w-0 flex-1">
               <div className="break-words text-[15px] font-extrabold leading-tight">{plainPick(l.market, l.line, l.selection, l.label)}
@@ -290,6 +300,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
               {l.odds_source !== 'superbet' && <BookmakerTag source={l.odds_source} />}
             </span>
           </li>
+          </Fragment>
         ))}
       </ul>
       {t.legs.length > 3 && (
