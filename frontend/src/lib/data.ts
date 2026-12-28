@@ -129,12 +129,6 @@ export async function loadSsResults(): Promise<Record<string, Record<string, 'w'
   return r?.results ?? {};
 }
 
-export async function loadPyramid(): Promise<PyramidState | null> {
-  const p = await getJSON<PyramidState>('api/pyramid/state.json');
-  // folosim starea oficială doar când pipeline-ul a generat ceva (altfel calculăm local)
-  if (p && p.rules && (p.today?.main || (p.history?.length ?? 0) > 0)) return { ...p, _source: 'api' };
-  return null;
-}
 export async function loadPyramid140(): Promise<PyramidState | null> {
   const p = await getJSON<PyramidState>('api/pyramid/state_140.json');
   return p && p.rules ? { ...p, _source: 'api' } : null;
@@ -143,10 +137,6 @@ export async function loadPyramid140(): Promise<PyramidState | null> {
 export async function loadPyramidSafe(track: '1.20' | '1.55' | '1.60' | 'boost' | 'sa'): Promise<PyramidState | null> {
   const p = await getJSON<PyramidState>(`api/pyramid/state_${track.replace('.', '')}.json`);
   return p && p.rules ? { ...p, _source: 'api' } : null;
-}
-export async function loadPyramidGrid(): Promise<unknown> {
-  const p = await getJSON<{ grid?: unknown }>('api/pyramid/state.json');
-  return p?.grid ?? null;
 }
 export async function loadPyramidMici(): Promise<PyramidState | null> {
   const p = await getJSON<PyramidState>('api/pyramid/state_mici.json');

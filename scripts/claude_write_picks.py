@@ -4,7 +4,7 @@ Intrare: {"day": "AAAA-LL-ZZ", "note": "...", "reasons": {"<match_id>|SB:<piaț�
           "tickets": [{"variant": "c10", "why": "...", "legs": ["<cheie>", ...]}]}
 Cheile „SB:” sunt cele din dosar (rândurile „*”, orice piață de goluri); merge și forma veche „<match_id>|<piață>|<linie>|<selecție>”.
 Biletele zilei deja scrise la alte variante rămân. Refuză selecțiile fără preț corect, din afara regulilor de structură sau folosite de mai mult de 2 ori.
-Un meci apare pe cel mult 2 bilete ale zilei, socotind și variantele scrise mai devreme, iar meciurile de pe biletul ~10 nu se repetă:
+Refuză și meciurile cu oferta Superbet citită acum mai mult de ``OFFER_MAX_H`` ore. Un meci apare pe cel mult 2 bilete ale zilei, socotind și variantele scrise mai devreme, iar meciurile de pe biletul ~10 nu se repetă:
 pe 27.12.2026 un singur egal (Arezzo - Vicenza) era pe 4 din 8 bilete.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from betpredict.builder.claude_markets import price_pick  # noqa: E402
-from betpredict.builder.claude_tickets import PICKS_PATH, TARGETS, _load_picks, fair_board  # noqa: E402
+from betpredict.builder.claude_tickets import OFFER_MAX_H, PICKS_PATH, TARGETS, _load_picks, fair_board, offer_age_h  # noqa: E402
 from betpredict.timeutil import canon_utc  # noqa: E402
 
 
@@ -46,6 +46,8 @@ def main(db: str, src: str) -> None:
         for key in t["legs"]:
             mid, rest = key.split("|", 1)
             m = conn.execute("SELECT home_name, away_name, kickoff_utc FROM match WHERE id=?", (int(mid),)).fetchone()
+            age = offer_age_h(conn, int(mid), now)
+            assert age is not None and age <= OFFER_MAX_H, f"{key}: oferta Superbet nu e citită în ultimele {OFFER_MAX_H} ore"
             if rest.startswith("SB:"):
                 mk, ln, sel = "sb", 0, rest
                 b = price_pick(conn, int(mid), rest, canon_utc((now - timedelta(hours=8)).isoformat()), canon_utc(now.isoformat()))

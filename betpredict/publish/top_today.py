@@ -77,8 +77,7 @@ def rank_day(conn: sqlite3.Connection, day: str, n: int = TOP_N) -> Tuple[List[D
     return top, [r for r in rows if r["row"]["id"] not in ids]
 
 
-LABELS = {"pyramid:psa": "Piramida SuperAvantaj · pasul zilei", "pyramid:p120": "Piramida 1,45 · pasul zilei",
-          "pyramid:pv200": "Piramida Value 2.00 · pasul zilei"}
+LABELS = {"pyramid:psa": "Piramida SuperAvantaj · pasul zilei", "pyramid:p120": "Piramida 1,45 · pasul zilei"}
 
 
 def _label(t: sqlite3.Row) -> str:

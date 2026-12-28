@@ -1,5 +1,5 @@
 import { useAsync } from '@/lib/fetcher';
-import { loadPyramid, loadPyramid140, loadPyramidGoal130, loadPyramidMici, loadPyramidMix, loadPyramidRisk, loadPyramidSafe } from '@/lib/data';
+import { loadPyramid140, loadPyramidGoal130, loadPyramidMici, loadPyramidMix, loadPyramidRisk, loadPyramidSafe } from '@/lib/data';
 import { odds as fo, pct, lei } from '@/lib/format';
 import { Card, Loading, Stat, Badge, Notice, PriceNote } from '@/components/kit';
 import { HeroTicket } from '@/components/TicketCard';
@@ -8,9 +8,9 @@ import { cn } from '@/lib/utils';
 import { More } from '@/components/nova/ui';
 import { PyrMine } from '@/components/PyrMine';
 
-export type Track = '2.00' | '1.20' | '1.40' | '1.55' | '1.60' | 'boost' | 'mici' | 'r5' | 'r10' | 'r100' | 'mix140' | 'mix25' | 'goal130' | 'sa';
+export type Track = '1.20' | '1.40' | '1.55' | '1.60' | 'boost' | 'mici' | 'r5' | 'r10' | 'r100' | 'mix140' | 'mix25' | 'goal130' | 'sa';
 export function useP140(track: Track = '1.40') {
-  return useAsync(() => (track === '2.00' ? loadPyramid() : track === 'goal130' ? loadPyramidGoal130() : track === 'mici' ? loadPyramidMici() : track === 'mix140' || track === 'mix25' ? loadPyramidMix(track) : track === 'r5' || track === 'r10' || track === 'r100' ? loadPyramidRisk(track)
+  return useAsync(() => (track === 'goal130' ? loadPyramidGoal130() : track === 'mici' ? loadPyramidMici() : track === 'mix140' || track === 'mix25' ? loadPyramidMix(track) : track === 'r5' || track === 'r10' || track === 'r100' ? loadPyramidRisk(track)
     : track === '1.20' || track === '1.55' || track === '1.60' || track === 'boost' || track === 'sa' ? loadPyramidSafe(track) : loadPyramid140()), [track]);
 }
 type RiskBt = { tickets: number; won: number; hit: number | null; expected_hit: number | null; avg_odds: number | null; flat_roi: number | null; invested_lei: number; returned_lei: number; from: string; to: string; note?: string };
@@ -29,9 +29,6 @@ function RiskBacktest({ bt }: { bt?: RiskBt | null }) {
   );
 }
 const COPY: Record<Track, { eyebrow: string; title: string; text: string; lost: string }> = {
-  '2.00': { eyebrow: 'Value · cotă 1.85–2.20', title: 'Piramida Value 2.00',
-    text: 'Începe cu piețele standard 1X2, peste/sub goluri, GG/NG, șansă dublă și egal returnat din ligi non-top; dacă nu există combinație eligibilă, extinde la toate ligile fără să relaxeze filtrele. Maximum 4 evenimente, cel puțin 1.40 pe selecție, cotă totală 1.85–2.20, praguri de șansă și EV, maximum 10 pași. Piețele experimentale rămân pe hârtie. Retragerea orientativă este 50% din profit; nu creștem miza după pierdere.',
-    lost: 'Mâine Piramida Value 2.00 reîncepe de la treapta 1.' },
   '1.20': { eyebrow: 'Un bilet pe zi, cotă ~1,45', title: 'Piramida 1,45',
     text: 'O selecție sigură de 1,38–1,55 sau două mici de 1,15–1,25 din ligi diferite, din predicțiile recomandate pentru meciurile de azi (10–24, doar cluburi). Le luăm pe cele cu șansa cea mai mare (~65–70% pe pas). Până pe 11.12 piramida era la cota ~2: un pas ieșea cam o dată din două, iar seriile nu treceau de 2 pași. La ~1,45 seriile merg mai departe (la 70% pe pas, 3 la rând în ~1 din 3 serii). Pui jumătate din bancă. La treptele 3, 6 și 9 se retrage automat jumătate din bancă. Fără selecții potrivite, ziua e pauză.',
     lost: 'S-a pierdut jumătatea pusă. Seria continuă cu ce a rămas.' },
@@ -180,7 +177,7 @@ export default function Pyramid140View({ track = '1.40' }: { track?: Track }) {
   const picks = (d.history ?? []).filter((h) => h.status === 'pick');
   const lastPick = picks.reduce((a, h) => (h.date > a ? h.date : a), '');
   const idle = !main && lastPick && Date.parse(d.date) - Date.parse(lastPick) > 14 * 864e5;
-  const chance = main?.p_ticket ?? (d.backtest as PyramidBacktest | undefined)?.win_rate ?? (track === '2.00' ? 0.52 : track === 'sa' || track === '1.20' ? 0.68 : 0.95 / plan);
+  const chance = main?.p_ticket ?? (d.backtest as PyramidBacktest | undefined)?.win_rate ?? (track === 'sa' || track === '1.20' ? 0.68 : 0.95 / plan);
   return (
     <PyrMine track={track} title={cp.title} sub={cp.eyebrow} history={d.history ?? []} today={d.date} era={ERA_START[track]} plan={plan}
       maxSteps={Math.min(31, Number(rules?.max_steps) || 20)} ticketOdds={main?.total_odds ?? null} chance={Math.min(0.97, Math.max(0.05, chance))}

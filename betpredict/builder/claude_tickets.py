@@ -27,6 +27,7 @@ PICKS_PATH = Path(__file__).resolve().parent.parent / "claude_picks.json"
 # c… = prima serie (doar 1X2 și total goluri); e… = seria extinsă: cea mai bună piață de goluri a fiecărui meci
 TARGETS = (("e10", 10), ("e100", 100), ("e500", 500), ("e1000", 1000), ("c10", 10), ("c100", 100), ("c500", 500), ("c1000", 1000))
 SINCE = "2026-12-27"
+OFFER_MAX_H = 6       # oferta Superbet a meciului trebuie recitită în ultimele 6 ore: la analiză, la scriere și la publicare
 MAX_DRIFT = 0.12      # cota Superbet scăzută cu peste 12% față de analiză: biletul nu mai e cel analizat, nu se publică
 
 
@@ -76,6 +77,13 @@ def _load_picks() -> Dict[str, Any]:
         return json.loads(PICKS_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+
+
+def offer_age_h(conn: sqlite3.Connection, match_id: int, now: datetime) -> Optional[float]:
+    """De câte ore e ultima citire a ofertei Superbet la meci (None = nicio citire)."""
+    at = [r[0] for r in (conn.execute("SELECT MAX(observed_at) FROM sb_offer WHERE match_id=?", (match_id,)).fetchone(),
+                         conn.execute("SELECT MAX(observed_at) FROM odds_snapshot WHERE match_id=? AND source='superbet'", (match_id,)).fetchone()) if r[0]]
+    return (now - datetime.fromisoformat(max(canon_utc(x) for x in at).replace("Z", "+00:00"))).total_seconds() / 3600 if at else None
 
 
 def _price_now(conn: sqlite3.Connection, leg: Dict[str, Any]) -> Optional[float]:
@@ -128,12 +136,14 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
         legs, bad = [], None
         for leg in t["legs"]:
             m = conn.execute("SELECT home_name, away_name, kickoff_utc FROM match WHERE id=?", (leg["match_id"],)).fetchone()
-            price = _price_now(conn, leg)
+            price, age = _price_now(conn, leg), offer_age_h(conn, leg["match_id"], now)
             name = f"{leg.get('home')} - {leg.get('away')}"
             if not m or (m[0], m[1]) != (leg.get("home"), leg.get("away")):
                 bad = f"{name}: meciul nu se potrivește cu baza"
             elif canon_utc(m[2]) <= canon_utc(now.isoformat()):
                 bad = f"{name}: a început"
+            elif age is None or age > OFFER_MAX_H:  # se încearcă din nou la rularea următoare, după ce oferta e recitită
+                bad = f"{name}: oferta Superbet e veche ({'necitită' if age is None else f'{age:.0f} h'})"
             elif not price or price < float(leg["odds"]) * (1 - MAX_DRIFT):
                 bad = f"{name}: cota {leg['odds']} → {price}"
             if bad:

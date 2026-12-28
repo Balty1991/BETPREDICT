@@ -301,9 +301,11 @@ def _copy(shape: str, n: int, total: float) -> Tuple[str, str, str]:
 # Biletele de cornere în joc (cerut 21.11): 5 în joc, până la 7 când oferta e bogată; un bilet nou doar când se termină unul.
 # Praguri ca la biletele lungi: 100, 500, 1.000, 5.000, 10.000 — întâi cele care lipsesc din joc.
 # 26.11 (cerut): componența fixă în joc: 2 × 100+, 1 × 500+, 1 × 1.000+, 1 × 10.000+; plus setul „variante în plus” (buton în aplicație)
-COMP = {"100": 2, "500": 1, "1000": 1, "10000": 1}
+# 28.12 (cerut): doar două bilete mari, 100+ și 500+, iar subcategoria „Test” de la cornere nu mai face bilete. În ultimele 30 de
+# zile s-au terminat 232 de bilete mari, niciunul câștigat (de așteptat 0,5). Cele în joc rămân până se termină.
+COMP = {"100": 1, "500": 1}
 EXTRA_COMP: Dict[str, int] = {}  # 10.12 (cerut): fără variante în plus noi; cele în joc rămân până se termină
-TEST_COMP = {"100": 5, "500": 4, "1000": 3, "5000": 2, "10000": 1}  # 13.12 (cerut): subcategoria „Test” — doar cote 100+, ~15 în joc, separată (notes.test), cu urmărirea ei
+TEST_COMP: Dict[str, int] = {}  # 13.12–28.12: subcategoria „Test” (100+, ~15 în joc, notes.test), oprită
 # 10.12 (cerut): ca la Robot, biletele zilei: până la 2 de ~10 (doar meciurile de azi) și până la 3 de ~50 (următoarele
 # 48 de ore). Se numără pe zi; unul pierdut nu se înlocuiește în aceeași zi. Între ele, cel mult DAY_SHARE meciuri comune.
 DAILY_COMP = {"10": 2, "50": 3}  # cerut 10.12: la cornere 1–2 de ~10 pe zi

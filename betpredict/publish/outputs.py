@@ -721,13 +721,11 @@ def leg_results_doc(hist_json: list, today: date, days: int = 90) -> dict:
     return {"schema": "betpredict.leg_results.v1", "since": since, "legs": list(seen.values())}
 
 def publish_pyramid(conn: sqlite3.Connection, out_root: Path, today: date) -> None:
-    """Publică separat Streak 1.20 și Value 2.00, cu bănci/istorice independente."""
-    from betpredict.builder.pyramid import KEY_120, KEY_VALUE_200, RULES, RULES_145, RULES_VALUE_200, ensure_track_tables
+    """Publică separat piramida 1,45 și SuperAvantaj, cu bănci/istorice independente. Value 2.00 s-a oprit (28.12, cerut)."""
+    from betpredict.builder.pyramid import KEY_120, RULES_145, ensure_track_tables
 
     ensure_track_tables(conn, "pyramid120")
     ensure_track_tables(conn, "pyramidvalue200")
-    _publish_pyramid_track(conn, out_root, today, KEY_VALUE_200, "pyramidvalue200_run", "pyramidvalue200_step", RULES_VALUE_200,
-                           "state.json", "pyramid.json", "2.00")
     _publish_pyramid_track(conn, out_root, today, KEY_120, "pyramid120_run", "pyramid120_step", RULES_145,
                            "state_120.json", "pyramid_120.json", "1.20")
     try:  # Piramida SuperAvantaj

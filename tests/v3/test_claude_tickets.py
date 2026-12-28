@@ -54,6 +54,18 @@ def test_build_skips_whole_ticket(monkeypatch, tmp_path):
     assert c.execute("SELECT COUNT(*) FROM ticket").fetchone()[0] == 0
 
 
+def test_old_superbet_offer_is_refused_until_reread(monkeypatch, tmp_path):
+    """28.12 (cerut): fără cote vechi pe biletele Claude; biletul intră abia după ce oferta e recitită."""
+    c = _setup(monkeypatch, tmp_path, [GOOD])
+    late = datetime(2026, 12, 27, 14, tzinfo=timezone.utc)  # ofertele sunt de la 07:00
+    rep = C.build(c, DAY, late)
+    assert rep["tickets"] == 0 and "oferta Superbet e veche (7 h)" in rep["skipped"][0]
+    for i in (1, 2):
+        c.execute("INSERT INTO sb_offer (match_id, market_name, outcome, price, observed_at) VALUES (?,'Final','1',2.0,'2026-12-27T13:30:00Z')", (i,))
+    assert C.offer_age_h(c, 1, late) == 0.5 and C.offer_age_h(c, 99, late) is None
+    assert C.build(c, DAY, late) == {"tickets": 1}
+
+
 def test_fair_board_and_doc(monkeypatch, tmp_path):
     c = _setup(monkeypatch, tmp_path, [GOOD])
     b = {(x["market"], x["selection"]): x for x in C.fair_board(c, 1, NOW)}

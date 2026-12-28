@@ -19,7 +19,7 @@ const PLACES: Item[] = [
   { to: '/predictii?mod=exp', name: 'Predicții pe hârtie', hint: 'Experimente, nu intră pe bilete', words: 'experimental hartie', icon: FileText },
   { to: '/piramida?pista=sa', name: 'Piramida SuperAvantaj', hint: 'Un favorit pe zi', words: 'pas treapta serie', icon: Layers },
   { to: '/piramida?pista=145', name: 'Piramida 1,45', hint: 'Jumătate din bancă pe pas', words: 'pas treapta serie', icon: Layers },
-  { to: '/piramida?pista=alte', name: 'Alte piramide', hint: 'Value 2.00 și piramida ta', words: 'manuala', icon: Layers },
+  { to: '/piramida?pista=alte', name: 'Piramida ta', hint: 'Alegi tu biletele și treptele', words: 'manuala alte piramide', icon: Layers },
   { to: '/generator', name: 'Generator', hint: 'Fă-ți propriul bilet', words: 'bilet manual bet builder', icon: Calculator },
   { to: '/statistici', name: 'Statistici', hint: 'Pe rubrici', words: 'cifre roi rezultate', icon: BarChart3 },
   { to: '/statistici?rubrica=banca', name: 'Banca și simulare', hint: 'Profit pe zile', words: 'bani profit simulator', icon: LineChart },

@@ -172,7 +172,7 @@ def test_full_daily_then_settle(env, monkeypatch):
     days = sorted({json.loads((out / "api/days/index.json").read_text())["days"][i] for i in range(3)})
     assert days
     # fișierele din contract există
-    for f in ["api/meta.json", "api/tickets/today.json", "api/tickets/history.json", "api/pyramid/state.json",
+    for f in ["api/meta.json", "api/tickets/today.json", "api/tickets/history.json", "api/pyramid/state_120.json",
               "api/stats/summary.json", "api/stats/daily.json", "api/stats/monthly.json", "api/stats/calibration.json",
               "api/stats/learning.json", "api/stats/journal.json"]:
         assert (out / f).exists(), f
@@ -190,11 +190,12 @@ def test_full_daily_then_settle(env, monkeypatch):
     match0 = json.loads(next((out / "api/days").glob("????-??-??.json")).read_text())
     # bilete
     tk = json.loads((out / "api/tickets/today.json").read_text())
-    pyr = json.loads((out / "api/pyramid/state.json").read_text())
+    pyr = json.loads((out / "api/pyramid/state_120.json").read_text())
     assert pyr["today"]["status"] in ("pick", "no_bet")
     if pyr["today"]["status"] == "pick":
-        assert 1.85 <= pyr["today"]["main"]["total_odds"] <= 2.2
-        assert 1 <= pyr["today"]["main"]["legs_count"] <= 4
+        assert 1.3 <= pyr["today"]["main"]["total_odds"] <= 1.7
+        assert 1 <= pyr["today"]["main"]["legs_count"] <= 2
+    assert not (out / "api/pyramid/state.json").exists()  # Value 2.00 e oprită din 28.12
     for t in tk["tickets"]:
         target = t["target_odds"]
         assert target * 0.84 <= t["total_odds"] <= target * 1.26

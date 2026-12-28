@@ -24,7 +24,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from betpredict.builder.claude_markets import best_markets  # noqa: E402
-from betpredict.builder.claude_tickets import fair_board  # noqa: E402
+from betpredict.builder.claude_tickets import OFFER_MAX_H, fair_board, offer_age_h  # noqa: E402
 from betpredict.timeutil import canon_utc  # noqa: E402
 
 
@@ -87,7 +87,12 @@ def main() -> None:
     rows = conn.execute("""SELECT m.*, l.name AS league, x.context_json FROM match m LEFT JOIN league l ON l.id=m.league_id
                            LEFT JOIN match_context x ON x.match_id=m.id WHERE m.kickoff_utc>? AND m.kickoff_utc<? AND m.status='notstarted'
                            ORDER BY m.kickoff_utc""", (lo.strftime("%Y-%m-%dT%H:%M"), hi.strftime("%Y-%m-%dT%H:%M"))).fetchall()
+    old = []
     for m in rows:
+        age = offer_age_h(conn, m["id"], now)
+        if age is None or age > OFFER_MAX_H:  # cote vechi: nu intră în analiză
+            old.append(m["id"])
+            continue
         board = fair_board(conn, m["id"], now, a.max_age)
         opts = [b for b in board if 1.60 <= b["odds"] <= 2.45 and 0.925 <= b["q"] < 0.98]
         best = best_markets(conn, m["id"], canon_utc((now - timedelta(hours=a.max_age)).isoformat()), canon_utc(now.isoformat()))
@@ -100,6 +105,7 @@ def main() -> None:
         print(f"\n#{m['id']} {ko:%a %d %H:%M} {m['league']} — {m['home_name']} v {m['away_name']}  "
               f"[1 {f.get(('1x2', 0, 'HOME'), 0):.0%} X {f.get(('1x2', 0, 'DRAW'), 0):.0%} 2 {f.get(('1x2', 0, 'AWAY'), 0):.0%}"
               f" | peste 2.5 {f.get(('over_under', 2.5, 'OVER'), 0):.0%}]")
+        print(f"  ofertă Superbet citită acum {age:.1f} h")
         print("  G", side(ctx, "home"))
         print("  O", side(ctx, "away"))
         print("  G", recent(conn, m["home_id"], m["kickoff_utc"], True))
@@ -117,6 +123,7 @@ def main() -> None:
             print(f"  * {b['key'][3:]} @{b['odds']:.2f} p{b['p']:.0%}" + (f" ramb{b['refund']:.0%}" if b["refund"] > .005 else "") + f" q{b['q']:.3f}")
         for n, i, pr, ev in conn.execute("SELECT name, info, price, ev FROM sb_boost WHERE match_id=? AND last_seen>=? AND ev>0", (m["id"], canon_utc((now - timedelta(hours=3)).isoformat()))):
             print(f"  + cotă mărită: {n} {i or ''} @{pr:.2f} ev{ev:+.1%}")
+    print(f"\nSărite, cu oferta Superbet necitită în ultimele {OFFER_MAX_H} ore: {len(old)}")
 
 
 if __name__ == "__main__":

@@ -1171,10 +1171,6 @@ button:not(:disabled):active, a:active, [role=button]:active, .card-hover:active
 .page-hero h1.flex { position: relative; padding-bottom: 10px; }
 .page-hero h1.flex::after { position: absolute; left: 0; bottom: 0; }
 /* v18: selector piramide */
-.pyr-strip { display: grid; grid-auto-flow: column; grid-auto-columns: 138px; gap: .5rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 2px; }
-.pyr-strip::-webkit-scrollbar { display: none; }
-.pyr-card { scroll-snap-align: start; text-align: left; border-radius: 1.1rem; padding: .7rem .8rem; background: hsl(var(--card)); box-shadow: inset 0 0 0 1px hsl(var(--glass-border)); }
-.pyr-card-on { box-shadow: inset 0 0 0 2px #22d3ee, 0 8px 24px -12px #22d3ee; background: linear-gradient(135deg, hsl(var(--primary) / .14), hsl(265 80% 70% / .08)), hsl(var(--card)); }
 
 /* ───────── v19: interfață sobră. Un accent, fără neon, pe toate paginile. ───────── */
 :root, :root:not(.dark) {
@@ -1289,7 +1285,6 @@ a.card:hover, a.hot-ticket:hover { transform: none !important; box-shadow: none 
   box-shadow: none !important; border-radius: 10px !important;
 }
 .value-badge { background: hsl(var(--primary)) !important; color: hsl(var(--primary-foreground)) !important; }
-.pyr-card-on { box-shadow: inset 0 0 0 1.5px hsl(var(--primary)) !important; background: hsl(var(--card)) !important; }
 .home-hero {
   background: hsl(var(--card)) !important; border: 1px solid hsl(var(--border)) !important;
   box-shadow: none !important; border-radius: 16px !important;
@@ -1365,8 +1360,6 @@ html:not(.dark) .odd-chip, html:not(.dark) .mcard .odds-btn, html:not(.dark) .mc
 }
 
 
-.pyr-card-info:not(.pyr-card-on) { opacity: .8; }
-.pyr-card { overflow: hidden; min-width: 0; }
 
 /* ───────── v21: glow. Cyan și violet, viu, pe toate paginile. ───────── */
 .dark {
