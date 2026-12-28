@@ -52,3 +52,37 @@ def test_displayed_chance_stays_near_market(monkeypatch):
     for x in out:
         if (x["odds_shown"] or 0) < 1.8:
             assert abs(x["p_calibrated"] - x["p_market_novig"]) <= E.MARKET_BAND + 1e-3
+
+
+def test_dropped_selection_is_refreshed_and_hidden():
+    """Cota scade sub 1,15: rândul vechi primește cifrele de acum și nu mai ajunge pe pagină sau în bazinul biletelor."""
+    from datetime import date, datetime, timezone
+
+    from betpredict.builder.pool import load_pool
+    from betpredict.publish.day import build_day
+    from betpredict.store.db import connect, init_db
+
+    conn = connect(":memory:")
+    init_db(conn)
+    now = datetime(2026, 12, 28, 12, tzinfo=timezone.utc)
+    conn.execute("INSERT INTO league(id, name) VALUES (1,'L')")
+    conn.execute("INSERT INTO match(id, league_id, kickoff_utc, home_id, away_id, home_name, away_name, status) "
+                 "VALUES (1,1,'2026-12-29T19:00:00Z',NULL,NULL,'A','B','notstarted')")
+    conn.commit()
+    r = E.Robot(conn, now, train_if_missing=False)
+
+    def row(off):
+        return {"match_id": 1, "market": "over_under", "line": 4.5, "period": "FT", "selection": "UNDER", "p_model": 0.9, "p_calibrated": 0.9 if off else 0.8,
+                "p_market_novig": 0.89, "p_bsd": None, "odds_shown": 1.09 if off else 1.3, "odds_source": "superbet", "edge": 0.0, "ev": -0.02,
+                "confidence": 80, "grade": "A", "reasons": [], "healthy": True, "p_pre": 0.9, "p_cal0": 0.9, "p_core": None}
+
+    def run(off):
+        r.predict_match = lambda *a, **k: ([] if off else [row(False)], {"off": [row(True)] if off else []})
+        r.run(date(2026, 12, 28), date(2026, 12, 30))
+        return (len(build_day(conn, date(2026, 12, 29))["matches"][0]["predictions"]), len(load_pool(conn, date(2026, 12, 29), now, min_odds=1.0)),
+                [tuple(x) for x in conn.execute("SELECT p_calibrated, odds_shown FROM prediction")])
+
+    assert run(True) == (0, 0, [])  # niciodată publicată: nu se scrie nimic
+    assert run(False) == (1, 1, [(0.8, 1.3)])
+    assert run(True) == (0, 0, [(0.9, 1.09)])
+    assert run(False)[:2] == (1, 1)

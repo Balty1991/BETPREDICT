@@ -138,9 +138,12 @@ def load_pool(conn: sqlite3.Connection, day: date, now: Optional[datetime] = Non
     out = []
     for r in rows:
         try:
-            healthy = bool(json.loads(r["reasons_json"] or "{}").get("healthy", True))
+            ex = json.loads(r["reasons_json"] or "{}")
         except ValueError:
-            healthy = True
+            ex = {}
+        if ex.get("off"):  # Robotul n-o mai publică
+            continue
+        healthy = bool(ex.get("healthy", True))
         out.append(Cand(r["id"], r["match_id"], r["league_id"], r["league_name"], r["kickoff_utc"], r["home_name"],
                         r["away_name"], r["market"], r["line"] or 0.0, r["selection"], r["odds_shown"],
                         r["p_calibrated"], r["ev"] if r["ev"] is not None else r["p_calibrated"] * r["odds_shown"] - 1,

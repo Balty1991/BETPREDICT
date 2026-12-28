@@ -654,8 +654,7 @@ class Robot:
                 sa_bonus = self._superavantaj(m, info).get("home" if sel[2] == "HOME" else "away", 0.0)
                 # SuperAvantaj plătește și la „conduce cu 2”, dar nu avem minutele golurilor:
                 # decontarea e doar pe scorul final, deci bonusul NU intră în EV și nici la „recomandat”.
-            if not should_publish(p, o, ev):
-                continue
+            off = not should_publish(p, o, ev)  # nu se (mai) afișează; dacă era deja în tabel, primește totuși cifrele de acum
             srcs = [v for v in (p_model, p_bsd, p_mkt) if v is not None]
             agreement = max(0.0, 1 - 2 * max(abs(v - p) for v in srcs)) if srcs else 0.5
             # piață sănătoasă = calibrare OK + pragul adaptiv (EV minim pe piață, ligi blocate) învățat din rezultate
@@ -684,7 +683,10 @@ class Robot:
                 + ([f"SuperAvantaj Superbet: +{sa_bonus * 100:.1f} pp dacă echipa conduce cu 2 goluri oricând — nu intră în EV (decontarea e la scorul final)"] if sa_bonus > 0 else []),
                 "healthy": healthy, "p_pre": round(p_pre, 4), "p_cal0": round(p_cal0, 4),
                 "p_core": round(p_core, 4) if p_core is not None else None,
+                **({"off": True} if off else {}),
             })
+        info["off"] = [x for x in out if x.get("off")]
+        out = [x for x in out if not x.get("off")]
         # predicția principală (conservator): întâi selecțiile „recomandate” (p ≥ 60%, EV > 0, cotă 1.15–2.20, A/B);
         # altfel cea mai probabilă selecție cu cotă 1.15–2.20 și EV ≥ −3% (afișată, dar NEmarcată recomandată).
         for x in out:
@@ -787,6 +789,15 @@ class Robot:
                          p["odds_shown"], p["odds_source"] if p["odds_shown"] else None, created if p["odds_shown"] else None),
                     )
                     stats["predictions"] += 1
+                for p in info.get("off") or []:  # publicate cândva, scoase acum: altfel rămâneau pe pagină și în bilete cu șansa și cota vechi
+                    stats["refreshed_off"] = stats.get("refreshed_off", 0) + self.conn.execute(
+                        """UPDATE prediction SET p_model=?, p_calibrated=?, p_market_novig=?, p_bsd=?, odds_shown=?, odds_source=?, edge=?, ev=?,
+                                  confidence=?, grade=?, is_pick=0, reasons_json=?
+                           WHERE match_id=? AND market=? AND line=? AND period=? AND selection=? AND model_version=? AND shown_on_page=? AND result IS NULL""",
+                        (p["p_model"], p["p_calibrated"], p["p_market_novig"], p["p_bsd"], p["odds_shown"], p["odds_source"], p["edge"], p["ev"],
+                         p["confidence"], p["grade"], json.dumps({"off": True, "healthy": False, "p_pre": p["p_pre"], "p_cal0": p["p_cal0"], "p_core": p["p_core"],
+                                                                  "engine": self.engine if m["id"] in self.features else MODEL_VERSION}),
+                         p["match_id"], p["market"], p["line"], p["period"], p["selection"], MODEL_VERSION, PAGE)).rowcount
                 if m["id"] in self.features:  # snapshotul exact de feature-uri folosit (pentru auto-învățare)
                     self.conn.execute(
                         "INSERT INTO feature_row(match_id, model_version, features, created_at) VALUES (?,?,?,?) "

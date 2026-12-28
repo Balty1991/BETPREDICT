@@ -151,6 +151,8 @@ def build_day(conn: sqlite3.Connection, day: date) -> Dict[str, Any]:
         f"SELECT * FROM prediction WHERE match_id IN ({q}) AND model_version=? AND shown_on_page='predictii'",
         ids + [MODEL_VERSION],
     ):
+        if '"off": true' in (r["reasons_json"] or ""):  # Robotul a scos-o (cotă prea mică sau șansă scăzută)
+            continue
         preds[r["match_id"]].append(prediction_json(r))
     matches = []
     for r in rows:
