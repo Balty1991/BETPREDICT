@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bell, BellOff, BellRing, Download, Smartphone, Ticket, Trophy, XCircle, Triangle, Star, Moon, CalendarRange, Zap, BatteryCharging, RefreshCcw } from 'lucide-react';
+import { Bell, BellOff, BellRing, Download, Smartphone, Ticket, Trophy, XCircle, Triangle, Star, Moon, CalendarRange, Zap, BatteryCharging, RefreshCcw, TrendingDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card } from '@/components/kit';
 import { APK_URL, isAndroidBrowser, isNativeApp, latestApk, nativeNotify, type NativeStatus, type NotifyPrefs, type NotifyType } from '@/lib/native';
@@ -10,6 +10,7 @@ const TYPES: Array<{ key: NotifyType; title: string; desc: string; icon: typeof 
   { key: 'tickets_lost', title: 'Bilete pierdute', desc: 'Doar cele din „Ce joc azi”.', icon: XCircle },
   { key: 'tickets_new', title: 'Bilete noi', desc: 'Când apare peste zi un bilet bun, de la 0,90 la 1 leu.', icon: Ticket },
   { key: 'pyramid', title: 'Piramida zilei', desc: 'Pasul de azi. Rezultatul vine la „câștigătoare”.', icon: Triangle },
+  { key: 'legs', title: 'Schimbări la biletele tale', desc: 'Înainte de meci, dacă șansa unei selecții jucate a scăzut mult.', icon: TrendingDown },
   { key: 'weekly', title: 'Raportul săptămânii', desc: 'Bilanțul săptămânal al Robotului.', icon: CalendarRange },
 ];
 
@@ -131,7 +132,7 @@ export function NotificationSettings() {
       )}
 
       <ul className="divide-y divide-border/60">
-        {TYPES.map(({ key, title, desc, icon: Icon }) => (
+        {TYPES.filter((t) => t.key !== 'legs' || !prefs || prefs.legs !== undefined).map(({ key, title, desc, icon: Icon }) => (
           <li key={key} className="flex items-center gap-3 py-3 first:pt-0">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-4 w-4" /></span>
             <span className="min-w-0 flex-1">

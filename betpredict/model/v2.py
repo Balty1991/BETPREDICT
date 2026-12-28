@@ -421,6 +421,13 @@ class LivePredictor:
                 "features": {n: (None if not np.isfinite(v) else round(float(v), 4)) for n, v in zip(FEATURE_NAMES, Xe[i])},
             }
 
+    @classmethod
+    def from_saved(cls, art: Dict[str, Any], out: Dict[int, Dict[str, Any]]) -> "LivePredictor":
+        """Aceleași ieșiri ca la ultima rulare completă: istoricul nu se schimbă de la o oră la alta, prețurile da."""
+        self = cls.__new__(cls)
+        self.art, self.out, self.ids, self.hist_n, self.groups = art, out, list(out), 0, {}
+        return self
+
     def get(self, match_id: int) -> Optional[Dict[str, Any]]:
         return self.out.get(int(match_id))
 

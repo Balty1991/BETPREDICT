@@ -95,6 +95,7 @@ def backfill_current_season(conn: sqlite3.Connection, client: BSDClient, today: 
 
 
 SUPERBET_AHEAD = {"daily": 6, "refresh": 6}
+BOOST_ODDS_H, BOOST_ODDS_MAX = 5, 80  # rulările de peste zi: grila de cote pentru meciurile din următoarele 5 ore, cel mult 80
 SUPERBET_CAP = {"daily": 150, "refresh": 100, "closing": 40, "boost": 40}  # refresh: și meciurile biletelor active fără id-uri Superbet
 
 
@@ -366,10 +367,35 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
         except Exception as exc:  # noqa: BLE001
             report["warnings"].append({"step": "live_scores", "error": f"{type(exc).__name__}: {exc}"})
 
+    def near_chances() -> None:
+        """Șansele meciurilor din următoarele ore, refăcute cu prețurile tocmai citite (la 1 din 3 meciuri se mută cu peste
+        2 puncte în ultimele 6 ore). O eroare aici nu oprește rularea: rămân cele de la ultima rulare completă."""
+        try:
+            from betpredict import selflearn
+
+            selflearn.activate(conn)
+            report["steps"]["robot_near"] = Robot(conn, now=now, train_if_missing=False).refresh_near()
+        except Exception as exc:  # noqa: BLE001
+            report["warnings"].append({"step": "robot_near", "error": f"{type(exc).__name__}: {exc}"})
+        tick("robot_near")
+
     if mode == "boost":
         # Cotele mărite dispar în mai puțin de o oră. Superbet + scorurile zilei + decontare + republicare din DB.
         live_scores()
+        if client is not None and getattr(getattr(client, "settings", None), "is_paid", False):
+            try:  # prețul de comparație pentru meciurile din următoarele ore (Pinnacle vine doar cu schimbările)
+                from betpredict.ingest.multibook import ingest_comparison
+
+                _step(report, "odds", ingest_odds_feed, conn, client, bookmaker="pinnacle")
+                _step(report, "multibook", ingest_comparison, conn, client, BOOST_ODDS_H, BOOST_ODDS_MAX)
+            except StopRun:
+                pass
+            finally:
+                client.save_quota()
+                report["quota"] = client.quota.summary()
+            tick("odds")
         report["steps"]["superbet"] = superbet_step(conn, now, days_ahead=1, max_requests=SUPERBET_CAP["boost"])
+        near_chances()
         try:
             from betpredict.ingest import boosts as BO
 
@@ -466,6 +492,7 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
                 report["quota"] = client.quota.summary()
         live_scores()
         report["steps"]["superbet"] = superbet_step(conn, now, closing_only=True, max_requests=SUPERBET_CAP["closing"])
+        near_chances()
         sa_settle()
         report["steps"]["settle"] = settle_all(conn, now)
         report["steps"]["settle_final"] = report["steps"]["settle"]

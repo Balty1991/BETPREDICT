@@ -16,7 +16,7 @@ from betpredict.segments import segment_action
 
 from betpredict.config import MIN_ODDS
 from betpredict.ingest.history import finished_matches
-from betpredict.robot import MODEL_VERSION, REC_MAX_ODDS, REC_MIN_ODDS, is_recommended
+from betpredict.robot import MODEL_VERSION, is_recommended
 from betpredict.robot.markets import Selection, all_selections, label_ro, market_key
 from betpredict.robot.model import GoalModel, fit_elo, fit_goal_model, match_probabilities
 from betpredict.selflearn import recal_apply
@@ -97,6 +97,28 @@ def blend_pinnacle(mkt: Dict[Selection, float], pin: Dict[Selection, float], w: 
         p = mkt.get(k)
         if 0 < q < 1:
             out[k] = q if p is None or not 0 < p < 1 else _sig(w * _logit(q) + (1 - w) * _logit(p))
+    return out
+
+
+# Când casele și Superbet nu sunt de acord, a avut dreptate mai des Superbet. 24.11–28.12.2026, prețurile cu 2 ore înainte de start,
+# 21.322 de selecții: unde piața era cu peste 4 pp mai sus, spunea 55,1%, Superbet 48,2%, au ieșit 49,8%; cu peste 4 pp mai jos,
+# 47,1 / 54,5 / 52,9. Amestecul e mai bun pe fiecare piață (în afară de „fără egal”, unde e egal) și pe ambele jumătăți.
+SUPERBET_W = 0.60
+
+
+def blend_superbet(mkt: Dict[Selection, float], sb: Dict[Selection, float], w: float = SUPERBET_W) -> Dict[Selection, float]:
+    """Prețul Superbet fără marjă intră în referința pieței, doar la selecțiile pe care le cotează și celelalte case."""
+    out = dict(mkt)
+    for k, q in sb.items():
+        p = mkt.get(k)
+        if p is not None and 0 < p < 1 and 0 < q < 1:
+            out[k] = _sig(w * _logit(q) + (1 - w) * _logit(p))
+    x3 = [("1x2", 0.0, s) for s in ("HOME", "DRAW", "AWAY")]
+    if all(k in out for k in x3):
+        t = sum(out[k] for k in x3)
+        h, d, a = (out[k] / t for k in x3)
+        out.update(zip(x3, (h, d, a)))
+        out.update({("double_chance", 0.0, "1X"): h + d, ("double_chance", 0.0, "12"): h + a, ("double_chance", 0.0, "X2"): d + a})
     return out
 
 
@@ -529,6 +551,12 @@ def load_v2_artifact(conn: sqlite3.Connection, train_if_missing: bool = True) ->
         return None
 
 
+MAIN_ODDS = (1.30, 2.20)  # cota alegerii principale
+NEAR_HOURS = 12       # rulările de peste zi: meciurile din următoarele ore
+LIVE_MAX_AGE_H = 14   # partea modelului salvată la rularea completă (de la 6 ore) mai e bună
+LIVE_SCHEMA = "CREATE TABLE IF NOT EXISTS v2_live (match_id INTEGER PRIMARY KEY, sig TEXT NOT NULL, body TEXT NOT NULL, updated_at TEXT NOT NULL)"
+
+
 class Robot:
     def __init__(self, conn: sqlite3.Connection, now: Optional[datetime] = None, train_if_missing: bool = True):
         self.conn = conn
@@ -574,6 +602,7 @@ class Robot:
                       ctx: Dict[str, Any], moves: Dict[str, Dict[str, Any]],
                       playable: Optional[Dict[str, Dict[str, float]]] = None) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         mkt = blend_pinnacle(market_probs(odds), market_probs((getattr(self, "pin_all", None) or {}).get(m["id"], {})))
+        mkt = blend_superbet(mkt, market_probs(playable or {}))
         mkt, implied, grid = fill_market(mkt, playable)
         league_mult = float(self.params.get("league_penalty", {}).get(str(m["league_id"]), 1.0))
         excluded = set(self.params.get("excluded_markets", []))
@@ -687,34 +716,55 @@ class Robot:
             })
         info["off"] = [x for x in out if x.get("off")]
         out = [x for x in out if not x.get("off")]
-        # predicția principală (conservator): întâi selecțiile „recomandate” (p ≥ 60%, EV > 0, cotă 1.15–2.20, A/B);
-        # altfel cea mai probabilă selecție cu cotă 1.15–2.20 și EV ≥ −3% (afișată, dar NEmarcată recomandată).
+        # alegerea principală: șansa cea mai mare la o cotă de la 1,30. Pe 2.226 de meciuri (24.11–28.12) a intrat 69% și 1 leu a adus 0,95;
+        # „valoarea” cea mai mare față de alte case a intrat 55% și a adus 0,93, iar cu pragul vechi (EV ≥ −3%) rămâneau 275 de meciuri cu alegere.
         for x in out:
             x["recommended"] = is_recommended(x["p_calibrated"], x["odds_shown"], x["ev"], x["grade"], x["healthy"])
-        rec = [x for x in out if x["recommended"]]
-        if rec:
-            best = max(rec, key=lambda x: (x["p_calibrated"], x["confidence"]))  # 11.12: doar șansa (EV ≥ 0 a promis prea mult)
-            best["is_pick"] = 1
-        else:
-            safe = [x for x in out if x["odds_shown"] and REC_MIN_ODDS <= x["odds_shown"] <= REC_MAX_ODDS
-                    and (x["ev"] or 0) >= -0.03 and x["healthy"] and x["grade"] in ("A", "B")]
-            if safe:
-                max(safe, key=lambda x: (x["p_calibrated"], x["confidence"]))["is_pick"] = 1
+        cand = [x for x in out if x["odds_shown"] and MAIN_ODDS[0] <= x["odds_shown"] <= MAIN_ODDS[1]]
+        if cand:
+            max(cand, key=lambda x: (x["p_calibrated"], x["confidence"]))["is_pick"] = 1
         for x in out:  # motive detaliate doar unde contează (păstrăm fișierele zilei mici)
             if not (x.get("is_pick") or x["grade"] in ("A", "B") or (x["ev"] or 0) > 0):
                 x["reasons"] = x["reasons"][:1]
         info["coverage"] = round(coverage, 2)
         return out, info
 
-    def run(self, day_from: date, day_to: date) -> Dict[str, int]:
+    def _save_live(self) -> None:
+        """Partea modelului (fără prețuri) pentru meciurile viitoare; o refolosesc rulările de peste zi (``refresh_near``)."""
+        sig, stamp = str(self.art.get("trained_at")), repo.now_iso()
+        with self.conn:
+            self.conn.execute(LIVE_SCHEMA)
+            self.conn.execute("DELETE FROM v2_live")
+            self.conn.executemany("INSERT INTO v2_live(match_id, sig, body, updated_at) VALUES (?,?,?,?)",
+                                  [(mid, sig, json.dumps(o), stamp) for mid, o in self.v2.out.items()])
+
+    def refresh_near(self, hours: float = NEAR_HOURS) -> Dict[str, Any]:
+        """Reface șansele meciurilor care încep curând, cu prețurile de acum, fără să recalculeze istoricul (~secunde în loc de ~35 s).
+
+        Doar meciurile trecute deja prin rularea completă, cu același model și cel mult ``LIVE_MAX_AGE_H`` ore vechime."""
+        self.conn.execute(LIVE_SCHEMA)
+        if self.art is None:
+            return {"matches": 0, "skipped": "fără model"}
+        old = canon_utc((self.now - timedelta(hours=LIVE_MAX_AGE_H)).isoformat())
+        saved = {r[0]: json.loads(r[1]) for r in self.conn.execute(
+            "SELECT match_id, body FROM v2_live WHERE sig=? AND updated_at>=?", (str(self.art.get("trained_at")), old))}
+        if not saved:
+            return {"matches": 0, "skipped": "nicio rulare completă recentă"}
+        until = self.now + timedelta(hours=hours)
+        return self.run(ro_date_of(self.now.isoformat()), ro_date_of(until.isoformat()) + timedelta(days=1),
+                        until=canon_utc(until.isoformat()), saved=saved)
+
+    def run(self, day_from: date, day_to: date, until: Optional[str] = None, saved: Optional[Dict[int, Dict[str, Any]]] = None) -> Dict[str, Any]:
         start, _ = ro_day_bounds_utc(day_from)
         _, end = ro_day_bounds_utc(day_to)
         now_s = canon_utc(self.now.isoformat())
         matches = self.conn.execute(
             "SELECT * FROM match WHERE kickoff_utc >= ? AND kickoff_utc < ? AND kickoff_utc > ? "
             "AND (status IS NULL OR status IN ('notstarted','upcoming','scheduled'))",
-            (max(start, now_s), end, now_s),
+            (max(start, now_s), min(end, until) if until else end, now_s),
         ).fetchall()
+        if saved is not None:
+            matches = [m for m in matches if m["id"] in saved]
         ids = [m["id"] for m in matches]
         odds_all = repo.latest_odds(self.conn, ids)
         self.pin_all = repo.latest_odds(self.conn, ids, source="bsd:pinnacle")
@@ -737,8 +787,12 @@ class Robot:
             try:
                 from betpredict.model.v2 import LivePredictor
 
+                if saved is not None:
+                    self.v2 = LivePredictor.from_saved(self.art, saved)
                 ok_m = [m for m in matches if m["home_id"] is not None and m["away_id"] is not None]
-                self.v2 = LivePredictor(self.conn, self.art, ok_m, now_t=self.now.timestamp() / 86400.0)
+                if saved is None:
+                    self.v2 = LivePredictor(self.conn, self.art, ok_m, now_t=self.now.timestamp() / 86400.0)
+                    self._save_live()
             except Exception as exc:  # noqa: BLE001 — robotul nu cade: revine la v1
                 log.warning("Robot v2 indisponibil (%s); folosesc v1", exc)
                 self.v2 = None

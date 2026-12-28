@@ -8,6 +8,7 @@ import type { Ticket } from '@/lib/types';
 import { odds as fo, pct, roDay, roKickoff, roTime, dayLabel } from '@/lib/format';
 import { plainPick } from '@/lib/markets';
 import { BookmakerTag, ClvChip, InfoTip } from './kit';
+import { LegChangesBox } from '@/components/LegChanges';
 import { cn } from '@/lib/utils';
 import { actions, getState, useStore } from '@/lib/store';
 import { HELP } from '@/lib/ui';
@@ -251,6 +252,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
         <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold', PILL[tone])}>{waitingCorners(t, now) ? (t.legs.some((l) => !l.result && /cornere/i.test(`${l.selection} ${l.label}`)) ? 'Lipsesc cornerele' : 'Nedecontat') : statusText(t.status)}{t.status === 'pending' && t.settled_legs && !waitingCorners(t, now) ? ` · ${t.settled_legs}/${t.legs_count ?? t.legs.length}` : ''}</span>
       </header>
       <PlayVerdict t={t} now={now} placed={placed} className="mx-4 mb-2" />
+      {(placed || t.followed || t.created_by === 'user') && <LegChangesBox t={t} now={now} className="mx-4 mb-2" />}
       <ValueLine t={t} />
       {overlapWarning(t) ? (
         <p className="mx-4 mb-2 flex items-start gap-1.5 rounded-lg bg-warn/20 px-2.5 py-1.5 text-[11px] font-medium text-warn">
@@ -511,6 +513,7 @@ export function HeroTicket({ t, eyebrow, stake, odd }: { t: Ticket; eyebrow?: st
         </div>
       </div>
       <PlayVerdict t={t} now={now} placed={placed} className="relative mx-4 mt-3" />
+      {(placed || t.followed || t.created_by === 'user') && <LegChangesBox t={t} now={now} className="relative mx-4 mt-3" />}
       <div className="relative mt-3"><ValueLine t={t} /></div>
       <LegBar st={pr.st} className="relative mx-4 mt-3 w-auto" />
       <ol className="relative mt-1 px-4">

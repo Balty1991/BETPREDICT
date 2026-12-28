@@ -16,9 +16,10 @@ final class NotifyPrefs {
     static final String PYRAMID = "pyramid";
     static final String DAILY = "daily";
     static final String WEEKLY = "weekly";
+    static final String LEGS = "legs";
     static final String QUIET = "quiet_hours";
 
-    static final String[] TYPES = { TICKETS_NEW, TICKETS_WON, TICKETS_LOST, PYRAMID, DAILY, WEEKLY };
+    static final String[] TYPES = { TICKETS_NEW, TICKETS_WON, TICKETS_LOST, PYRAMID, DAILY, WEEKLY, LEGS };
 
     private NotifyPrefs() {}
 
@@ -35,6 +36,7 @@ final class NotifyPrefs {
             case PYRAMID:
             case DAILY:
             case WEEKLY:
+            case LEGS:
             case QUIET:
                 return true;
             default:

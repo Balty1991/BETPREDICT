@@ -3,7 +3,7 @@ import type { Ticket, TicketLeg } from './types';
 /** Cât se întoarce în medie din 1 leu pe o selecție Superbet, după cotă: 2.000 de meciuri, ~265.000 de selecții la cotele de
  *  închidere (13.11–28.12.2026). Peste 2,20 nu am măsurat, folosim ultima treaptă. SuperAvantaj („1”/„2” plătit și la 2 goluri
  *  avans): 1.069 de meciuri, cote 1,30–2,40, 1,00 din 1 leu. */
-const back = (odds: number, sa?: boolean) => (sa && odds <= 2.4 ? 1 : odds < 1.6 ? 0.95 : odds < 1.9 ? 0.935 : 0.923);
+export const back = (odds: number, sa?: boolean) => (sa && odds <= 2.4 ? 1 : odds < 1.6 ? 0.95 : odds < 1.9 ? 0.935 : 0.923);
 
 const GRID: Record<number, number> = { 3: 0.03, 4: 0.04, 5: 0.06, 6: 0.08, 7: 0.1, 8: 0.15, 9: 0.2, 10: 0.25 };
 export const gridPct = (n: number) => (n < 3 ? 0 : GRID[n] ?? Math.min(1, 0.25 + 0.05 * (n - 10)));

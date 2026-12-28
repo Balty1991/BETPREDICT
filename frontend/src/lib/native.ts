@@ -4,7 +4,7 @@
  * Fără dependențe: în browser modulul doar raportează „indisponibil”.
  */
 
-export type NotifyType = 'tickets_new' | 'tickets_won' | 'tickets_lost' | 'pyramid' | 'daily' | 'weekly';
+export type NotifyType = 'tickets_new' | 'tickets_won' | 'tickets_lost' | 'pyramid' | 'daily' | 'weekly' | 'legs';
 export type NotifyPrefs = Record<NotifyType, boolean> & { quiet_hours: boolean };
 
 export interface NativeStatus {

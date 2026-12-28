@@ -67,6 +67,7 @@ final class Checker {
             if (seeded) valueAlerts(c, st);
             if (seeded) lateValueAlerts(c, st);
             if (seeded) segmentAlerts(c, st);
+            if (seeded) legAlerts(c, st);
 
             // 1) Anunțurile zilei, gata scrise de server (api/notify.json, câțiva KB): ce joc azi, bilete câștigate, piramida.
             Fetched h = fetch("api/notify.json", seeded ? st.getString("etag_notify", null) : null);
@@ -226,6 +227,68 @@ final class Checker {
                 lines.get(0), lines, "#/");
         } catch (Exception ignored) {
             // fișier lipsă sau rețea: următoarea verificare
+        }
+    }
+
+    /** Biletele marcate „Îl joc” (copia nativă, scrisă de aplicație) față de cotele de acum: o selecție la care șansa a scăzut
+     *  mult înainte de meci se anunță o singură dată. Aceeași regulă ca în aplicație (lib/legWatch.ts). */
+    static void legAlerts(Context c, SharedPreferences st) {
+        try {
+            if (!NotifyPrefs.get(c, NotifyPrefs.LEGS)) return;
+            String mine = c.getSharedPreferences("betpredict_mine", Context.MODE_PRIVATE).getString("payload", null);
+            if (mine == null) return;
+            JSONObject doc = new JSONObject(fetch("api/leg_watch.json", null).body), seen = parseState(st.getString("legs_seen", "{}")), next = new JSONObject();
+            List<String> lines = changed(new JSONObject(mine), doc, seen, isoNow(), System.currentTimeMillis() / 86_400_000L, next);
+            st.edit().putString("legs_seen", next.toString()).apply();
+            if (lines.isEmpty()) return;
+            Notifier.show(c, NotifyPrefs.LEGS, 7301, lines.size() == 1 ? "S-a schimbat ceva la un bilet al tău" : "S-au schimbat " + lines.size() + " selecții de pe biletele tale",
+                lines.get(0), lines, "#/");  // pe Acasă apar toate biletele atinse, cu legătură la fiecare
+        } catch (Exception ignored) {
+            // fișier lipsă sau rețea: următoarea verificare
+        }
+    }
+
+    static List<String> changed(JSONObject mine, JSONObject doc, JSONObject seen, String now, long day, JSONObject next) throws JSONException {
+        List<String> out = new ArrayList<>();
+        for (Iterator<String> it = seen.keys(); it.hasNext(); ) {
+            String k = it.next();
+            if (seen.optLong(k) >= day - 3) next.put(k, seen.optLong(k));
+        }
+        String at = doc.optString("generated_at");
+        JSONObject odds = doc.optJSONObject("odds");
+        JSONArray ts = mine.optJSONArray("tickets");
+        if (odds == null || ts == null || ageMinutes(at) > 150) return out;
+        double drop = doc.optDouble("drop", 0.05);
+        for (int i = 0; i < ts.length(); i++) {
+            JSONObject t = ts.optJSONObject(i);
+            JSONArray legs = t == null ? null : t.optJSONArray("legs");
+            if (legs == null || !"pending".equals(t.optString("status", "pending"))) continue;
+            boolean lost = false;
+            for (int j = 0; j < legs.length(); j++) lost |= "lost".equals(legs.optJSONObject(j).optString("result"));
+            for (int j = 0; !lost && j < legs.length(); j++) {
+                JSONObject l = legs.optJSONObject(j);
+                double took = l.optDouble("odds", 0), line = l.optDouble("line", 0);
+                String ln = Double.isNaN(line) || line == 0 ? "0" : line == Math.rint(line) ? String.valueOf((long) line) : String.valueOf(line);
+                String key = l.optLong("match_id") + "|" + l.optString("market") + "|" + ln + "|" + l.optString("selection");
+                double cur = odds.optDouble(key, 0);
+                if (!l.isNull("result") || l.optString("kickoff_utc", "").compareTo(now) <= 0 || !(took > 1) || !(cur > took)) continue;
+                double p = l.optDouble("p", 0), was = Math.min(0.97, p * took > 0.8 && p * took < 1.1 ? p : 0.945 / took), chance = was * took / cur;
+                if (was - chance < drop || next.has(key)) continue;
+                next.put(key, day);
+                out.add(hhmm(l.optString("kickoff_utc")) + " " + l.optString("home") + " – " + l.optString("away") + ", " + l.optString("label") + ": șansa "
+                    + Math.round(was * 100) + "% → " + Math.round(chance * 100) + "%");
+            }
+        }
+        return out;
+    }
+
+    private static long ageMinutes(String iso) {
+        try {
+            SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
+            f.setTimeZone(TimeZone.getTimeZone("UTC"));
+            return (System.currentTimeMillis() - f.parse(iso).getTime()) / 60_000L;
+        } catch (Exception e) {
+            return Long.MAX_VALUE;
         }
     }
 

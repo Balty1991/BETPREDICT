@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { MyChanges } from '@/components/LegChanges';
 import { SaAlarm } from '@/components/tickets/SaWatch';
 import { AlertTriangle, Calculator, LineChart, Search, Trophy } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -110,6 +111,7 @@ export default function HomePage() {
 
       <button type="button" className="nv-search nv-search-btn" onClick={openSearch}><Search className="h-5 w-5 text-muted-foreground" aria-hidden /><span>Caută o echipă sau o rubrică</span></button>
 
+      <MyChanges />
       {loading ? <Skeleton className="h-52 w-full rounded-3xl" /> : main ? (
         <TicketHero t={main} state={Number.isFinite(kick) && kick > now ? `începe la ${roTime(new Date(kick).toISOString())}` : finished(main) ? (main.status === 'won' ? 'câștigat' : 'terminat') : 'în joc'} />
       ) : (

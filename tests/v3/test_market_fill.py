@@ -86,3 +86,41 @@ def test_dropped_selection_is_refreshed_and_hidden():
     assert run(False) == (1, 1, [(0.8, 1.3)])
     assert run(True) == (0, 0, [(0.9, 1.09)])
     assert run(False)[:2] == (1, 1)
+
+
+def test_superbet_price_enters_reference_only_where_others_quote():
+    sb = E.market_probs({"1x2": {"HOME": 2.0, "DRAW": 3.5, "AWAY": 3.6}, "btts": {"YES": 1.8, "NO": 1.9}})
+    mk = {("1x2", 0.0, "HOME"): 0.56, ("1x2", 0.0, "DRAW"): 0.24, ("1x2", 0.0, "AWAY"): 0.20}
+    out = E.blend_superbet(mk, sb)
+    assert sb[("1x2", 0.0, "HOME")] < out[("1x2", 0.0, "HOME")] < 0.56
+    assert abs(sum(out[k] for k in mk) - 1) < 1e-9
+    assert abs(out[("double_chance", 0.0, "1X")] - 1 + out[("1x2", 0.0, "AWAY")]) < 1e-9
+    assert ("btts", 0.0, "YES") not in out  # fără alte case, rămâne completarea din scoruri
+    same = E.blend_superbet(mk, {})
+    assert all(abs(same[k] - mk[k]) < 1e-9 for k in mk)
+
+
+def test_refresh_near_reuses_saved_model_part(monkeypatch):
+    from datetime import datetime, timezone
+
+    from betpredict.store.db import connect, init_db
+
+    conn = connect(":memory:")
+    init_db(conn)
+    now = datetime(2026, 12, 28, 12, tzinfo=timezone.utc)
+    conn.execute("INSERT INTO league(id, name) VALUES (1,'L')")
+    for i, ko in ((1, "2026-12-28T18:00:00Z"), (2, "2026-12-29T18:00:00Z"), (3, "2026-12-28T19:00:00Z")):
+        conn.execute("INSERT INTO match(id, league_id, kickoff_utc, home_id, away_id, home_name, away_name, status) VALUES (?,1,?,1,2,'A','B','notstarted')", (i, ko))
+    r = E.Robot(conn, now, train_if_missing=False)
+    assert r.refresh_near()["matches"] == 0  # fără model
+    r.art = {"trained_at": "x", "engine": "robot-v2"}
+    assert r.refresh_near()["matches"] == 0  # nicio rulare completă
+    conn.executemany("INSERT INTO v2_live(match_id, sig, body, updated_at) VALUES (?,?,?,?)",
+                     [(1, "x", '{"p": 1}', "2026-12-28T10:00:00Z"), (2, "x", "{}", "2026-12-28T10:00:00Z"), (3, "vechi", "{}", "2026-12-28T10:00:00Z")])
+    conn.commit()
+    seen = []
+    monkeypatch.setattr(r, "predict_match", lambda m, *a, **k: (seen.append((m["id"], r.v2.get(m["id"]))), ([], {}))[1])
+    assert r.refresh_near()["matches"] == 1
+    assert seen == [(1, {"p": 1})]  # 2 e prea departe, 3 e făcut cu alt model
+    r.now = datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
+    assert r.refresh_near()["matches"] == 0  # partea salvată e prea veche
