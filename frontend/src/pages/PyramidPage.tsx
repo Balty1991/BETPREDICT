@@ -19,8 +19,9 @@ export default function PyramidPage() {
   return (
     <div className="nv-page product-pyr">
       <PageTop title="Piramidă" sub="Un pas pe zi, la cote mici" help={<>
-        <p>Pornești cu o sumă mică și pui mai departe din ce ai câștigat. Fiecare zi câștigată e un pas.</p>
-        <p><b>Se pune doar jumătate din bancă</b> pe pas, deci o pierdere nu șterge tot.</p>
+        <p>Pornești cu miza de start. Dacă intră, la pasul următor pui <b>tot ce ai câștigat</b>: 10 lei × 1,42 = 14,20 lei, apoi pui 14,20.</p>
+        <p>Miza de start și cota le schimbi atingând câmpurile punctate. După orice pas câștigat poți retrage o parte sau tot.</p>
+        <p>O pierdere ia tot ce e în joc, iar seria pornește din nou cu miza de start. Ce ai retras rămâne al tău.</p>
         <p>Cu cât urci mai mult, cu atât șansa să ajungi acolo e mai mică: procentele de pe trepte arată cât.</p>
       </>} />
       <Switcher<Track> label="Pista" value={track} onChange={(t) => setSp({ pista: t }, { replace: true })}

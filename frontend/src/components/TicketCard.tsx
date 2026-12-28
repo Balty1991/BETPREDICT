@@ -419,7 +419,8 @@ function statusLabel(t: Ticket, live: number, now = Date.now()): { text: string;
 }
 
 /** Biletul zilei, mare: cotă, șansă, miză sugerată, fiecare meci cu ora și cota, un buton „Deschide pe Superbet”. */
-export function HeroTicket({ t, eyebrow, stake }: { t: Ticket; eyebrow?: string; stake?: number | null }) {
+export function HeroTicket({ t, eyebrow, stake, odd }: { t: Ticket; eyebrow?: string; stake?: number | null; odd?: number }) {
+  const myOdd = odd != null && odd !== t.total_odds ? odd : null;  // cota la care am pus eu, dacă s-a schimbat
   const now = useNow();
   const { placed, sugg, markPlaced, unplace, copy, share } = useTicketPlay(t);
   const [play, setPlay] = useState(false);
@@ -447,8 +448,8 @@ export function HeroTicket({ t, eyebrow, stake }: { t: Ticket; eyebrow?: string;
       <div className="relative mx-4 mt-3 grid grid-cols-3 gap-2">
         <div className="slip-odds col-span-1 rounded-2xl px-3 py-2.5">
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-primary-foreground/75">Cotă</div>
-          <div className="big-num text-[30px] leading-none text-primary-foreground">{fo(settledOdds(t) ?? t.total_odds)}</div>
-          {settledOdds(t) != null && <div className="text-[10px] text-primary-foreground/75">recalculată · era <s>{fo(t.total_odds)}</s></div>}
+          <div className="big-num text-[30px] leading-none text-primary-foreground">{fo(myOdd ?? settledOdds(t) ?? t.total_odds)}</div>
+          {myOdd != null ? <div className="text-[10px] text-primary-foreground/75">cota ta · robot {fo(t.total_odds)}</div> : settledOdds(t) != null && <div className="text-[10px] text-primary-foreground/75">recalculată · era <s>{fo(t.total_odds)}</s></div>}
         </div>
         <div className="rounded-2xl bg-[hsl(var(--elevated))] px-2.5 py-2.5">
           <div className="flex items-center text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Șansă estimată<InfoTip text={HELP.prudent} label="Ce înseamnă șansa biletului?" /></div>
@@ -461,7 +462,7 @@ export function HeroTicket({ t, eyebrow, stake }: { t: Ticket; eyebrow?: string;
           {(() => {
             const st = stake != null ? Math.round(stake * 100) / 100 : placed || t.followed || t.created_by === 'user' ? Number(t.stake) || sugg : sugg;
             return st ? <><div className="num text-[20px] font-extrabold leading-tight text-primary">{st.toLocaleString('ro-RO')}<span className="text-[11px]"> lei</span></div>
-              <div className="text-[10px] text-muted-foreground">iese {(st * t.total_odds).toLocaleString('ro-RO', { maximumFractionDigits: 0 })} lei</div></>
+              <div className="text-[10px] text-muted-foreground">iese {(st * (myOdd ?? t.total_odds)).toLocaleString('ro-RO', { maximumFractionDigits: stake != null ? 2 : 0 })} lei</div></>
               : <div className="num text-[20px] font-extrabold leading-tight">—</div>;
           })()}
         </div>

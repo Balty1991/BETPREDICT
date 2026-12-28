@@ -8,6 +8,7 @@ import { TicketCard, HeroTicket, isLostTicket } from '@/components/TicketCard';
 import type { PyramidBacktest } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Figures, More } from '@/components/nova/ui';
+import { PyrMine } from '@/components/PyrMine';
 import { ActionCard, type PyrAction } from '@/components/PyramidAction';
 
 /** Miza mea de start pe piramidă (lei), aleasă manual; ținută pe telefon. Implicit 2 lei (minimul Superbet). */
@@ -97,12 +98,6 @@ function personalAction(a: PyrAction | null | undefined, base: { step: number } 
     text: `Seria ta: ${done} ${done === 1 ? 'pas câștigat' : 'pași câștigați'}, acum treapta ${step}. Poți încasa ${leiRo(mine)} sau continui. Robotul e la pasul ${robotStep} și nu se amestecă cu seria ta.` };
 }
 
-/** La jumătate de bancă, Robotul reia cu restul lui, dar seria mea nouă pornește cu banca mea de start: textul o spune cu sumele mele. */
-function restartAction(a: PyrAction | null | undefined, frac: number, bank: number): PyrAction | null | undefined {
-  if (!a || a.kind !== 'restart' || frac >= 1) return a;
-  return { ...a, text: `Seria s-a pierdut. Seria nouă pornește de la treapta 1 cu banca ta de start, ${leiRo(bank)}; la primul bilet pui ${leiRo(bank * frac)}.` };
-}
-
 function WithdrawField({ max, onWithdraw }: { max: number; onWithdraw: (v: number) => void }) {
   const [t, setT] = useState('');
   const n = Number(t.replace(',', '.'));
@@ -158,7 +153,7 @@ const COPY: Record<Track, { eyebrow: string; title: string; text: string; lost: 
   '2.00': { eyebrow: 'Value · cotă 1.85–2.20', title: 'Piramida Value 2.00',
     text: 'Începe cu piețele standard 1X2, peste/sub goluri, GG/NG, șansă dublă și egal returnat din ligi non-top; dacă nu există combinație eligibilă, extinde la toate ligile fără să relaxeze filtrele. Maximum 4 evenimente, cel puțin 1.40 pe selecție, cotă totală 1.85–2.20, praguri de șansă și EV, maximum 10 pași. Piețele experimentale rămân pe hârtie. Retragerea orientativă este 50% din profit; nu creștem miza după pierdere.',
     lost: 'Mâine Piramida Value 2.00 reîncepe de la treapta 1.' },
-  '1.20': { eyebrow: 'Jumătate din bancă pe pas', title: 'Piramida 1,45',
+  '1.20': { eyebrow: 'Un bilet pe zi, cotă ~1,45', title: 'Piramida 1,45',
     text: 'O selecție sigură de 1,38–1,55 sau două mici de 1,15–1,25 din ligi diferite, din predicțiile recomandate pentru meciurile de azi (10–24, doar cluburi). Le luăm pe cele cu șansa cea mai mare (~65–70% pe pas). Până pe 11.12 piramida era la cota ~2: un pas ieșea cam o dată din două, iar seriile nu treceau de 2 pași. La ~1,45 seriile merg mai departe (la 70% pe pas, 3 la rând în ~1 din 3 serii). Pui jumătate din bancă. La treptele 3, 6 și 9 se retrage automat jumătate din bancă. Fără selecții potrivite, ziua e pauză.',
     lost: 'S-a pierdut jumătatea pusă. Seria continuă cu ce a rămas.' },
   sa: { eyebrow: 'Un favorit pe zi, cotă ~1,45', title: 'Piramida SuperAvantaj',
@@ -321,13 +316,12 @@ function StepBars({ current, p, n = 8, money }: { current: number; p: number; n?
   );
 }
 
-function CornerNote({ live }: { live: boolean }) {
+function CornerNote() {
   return (
     <Card className="p-4">
       <h2 className="mb-1 font-semibold">De unde vine biletul</h2>
       <p className="text-xs text-muted-foreground">
-        Selecțiile vin din lista recomandată (Predicții → Top), verificată zilnic pe cotele de închidere Superbet: piețele pe reprize au ieșit cel mai aproape de prețul corect. Un bilet de ~1,90 iese cam 1 din 2. Seria cu jumătate de bancă nu are un backtest lung. Nu e o garanție.
-        {!live && ' Fișierul de pe site e încă piramida veche de cotă 1,20. Regula nouă intră la următoarea rulare a robotului.'}
+        Selecțiile vin din lista recomandată (Predicții → Top), verificată zilnic pe cotele de închidere Superbet: piețele pe reprize au ieșit cel mai aproape de prețul corect. Un bilet de ~1,45 iese cam 2 din 3. Seria nu are un backtest lung. Nu e o garanție.
       </p>
     </Card>
   );
@@ -354,11 +348,23 @@ export default function Pyramid140View({ track = '1.40' }: { track?: Track }) {
     </div>
   );
   const main = d.today?.status === 'pick' ? d.today.main : null;
+  if (track === 'sa' || track === '1.20') return (
+    <PyrMine track={track} title={cp.title} sub={cp.eyebrow} history={d.history ?? []} today={d.date} era={ERA_START[track]}
+      maxSteps={Number((d.rules as { max_steps?: number } | undefined)?.max_steps) || 20} ticketOdds={main?.total_odds ?? null}
+      chance={Math.min(0.97, Math.max(0.05, main?.p_ticket ?? 0.68))} reason={d.today?.reason}
+      renderTicket={(stake, odd) => main && <>{track === 'sa' && <PriceNote ev={main.ev} />}<HeroTicket t={main} eyebrow="Biletul de azi" stake={stake} odd={odd} /></>}>
+      <More title="Seriile Robotului" hint="Recordul și fiecare serie, zi cu zi">
+        <p className="nv-prose mb-3">Robotul își ține separat o bancă de test și pune la fiecare pas doar jumătate din ea. Sumele de aici sunt ale lui, nu ale tale.</p>
+        <SeriesTimeline d={d} track={track} /></More>
+      <More title="Cum funcționează" hint="Regula piramidei și probele pe istoric"><div className="space-y-3">
+        {track === '1.20' ? <CornerNote /> : <><p className="nv-prose">Un favorit pe zi la cotă 1,30–1,60, doar din meciurile cu SuperAvantaj Superbet: pariul câștigă și dacă echipa conduce oricând cu 2 goluri.</p><BacktestCard bt={d.backtest} title={track} /><GridCard grid={(d as unknown as { grid?: PyramidGrid }).grid} /></>}
+      </div></More>
+    </PyrMine>
+  );
   const paper = (d.rules as { paper?: boolean } | undefined)?.paper === true;
   // Soldul tău urmează seria Robotului proporțional cu miza personală; starea de hârtie nu modifică miza Robotului.
   const publishedFrac = (d.rules as { stake_fraction?: number } | undefined)?.stake_fraction;
-  const ruleOdds = Number((d.rules as { target_odds?: number } | undefined)?.target_odds ?? 0);
-  const stakeFrac = publishedFrac != null && publishedFrac > 0 ? Math.min(1, publishedFrac) : (track === '1.20' && ruleOdds >= 1.8 ? 0.5 : 1);
+  const stakeFrac = publishedFrac != null && publishedFrac > 0 ? Math.min(1, publishedFrac) : 1;
   // 11.12: câmpul se numește „Miza mea de start” și înseamnă exact miza pasului 1. La piramidele cu jumătate de bancă
   // banca de start e deci dublul ei (miză 10 lei → bancă 20, pui 10); înainte câmpul era banca și se punea doar 5.
   const myStart = stakeFrac < 1 ? myStartRaw / stakeFrac : myStartRaw;
@@ -419,13 +425,12 @@ export default function Pyramid140View({ track = '1.40' }: { track?: Track }) {
   const money = (k: number) => (k < shownStep ? null : mine * Math.pow(grow, k - shownStep + 1));
   const stepChance = main?.p_ticket
     ?? (track === 'goal130' ? (d.backtest as PyramidBacktest | undefined)?.avg_p ?? null : null)
-    ?? (track === '1.20' ? null : track === 'mici' ? (d.backtest as MiciBt | undefined)?.test?.win_rate : (d.backtest as PyramidBacktest | undefined)?.win_rate)
-    ?? (track === '1.20' ? 0.56 : track === 'sa' ? 0.68 : track === '2.00' ? 0.52 : track === '1.40' ? 0.7 : track === '1.60' ? 0.62 : track === 'boost' ? 0.6 : track === 'r5' ? 0.2 : track === 'r100' ? 0.48 : track === 'r10' ? 0.1 : track === 'mix140' ? 0.66 : track === 'mix25' ? 0.42 : track === 'goal130' ? 0.62 : 0.5);
+    ?? (track === 'mici' ? (d.backtest as MiciBt | undefined)?.test?.win_rate : (d.backtest as PyramidBacktest | undefined)?.win_rate)
+    ?? (track === '2.00' ? 0.52 : track === '1.40' ? 0.7 : track === '1.60' ? 0.62 : track === 'boost' ? 0.6 : track === 'r5' ? 0.2 : track === 'r100' ? 0.48 : track === 'r10' ? 0.1 : track === 'mix140' ? 0.66 : track === 'mix25' ? 0.42 : track === 'goal130' ? 0.62 : 0.5);
   const cashAt = track === 'goal130' ? Number((d.rules as { suggest_at?: number }).suggest_at ?? 4) : 0;
-  const nSteps = Math.min(31, Math.max(1, Number((d.rules as { max_steps?: number } | undefined)?.max_steps) || (track === '2.00' ? 10 : track === 'r5' || track === 'r100' ? 5 : track === 'r10' ? 4 : track === '1.20' ? 31 : track === '1.40' ? 20 : track === '1.60' ? 15 : track === 'boost' ? 10 : 9)));
+  const nSteps = Math.min(31, Math.max(1, Number((d.rules as { max_steps?: number } | undefined)?.max_steps) || (track === '2.00' ? 10 : track === 'r5' || track === 'r100' ? 5 : track === 'r10' ? 4 : track === '1.40' ? 20 : track === '1.60' ? 15 : track === 'boost' ? 10 : 9)));
   const todayTicket = !main ? <Notice tone="warn">{d.today?.reason ?? (track === 'goal130' ? 'Nicio selecție azi. Următoarea verificare este la 00:00, 06:00, 12:00 sau 18:00, ora României.' : 'Azi fără bilet. Seria stă pe loc, banii rămân în bancă.')}</Notice>
     : isLostTicket(main) ? <Notice>Biletul de azi a pierdut. {cp.lost}</Notice>
-    : track === '1.20' ? <HeroTicket t={main} eyebrow="Biletul de azi" stake={mine > 0 ? mine * stakeFrac : null} />
     : <>{track === 'r100' && d.today?.reason && <p className="mb-2 text-xs text-muted-foreground">{d.today.reason}</p>}<PriceNote ev={main.ev} /><TicketCard t={main} /></>;
   return (
     <div className="space-y-5">
@@ -452,7 +457,7 @@ export default function Pyramid140View({ track = '1.40' }: { track?: Track }) {
       <section className="space-y-2.5" aria-label="Biletul de azi">
         {todayTicket}
       </section>
-      <ActionCard a={personalAction(restartAction(d.action, stakeFrac, myStart), base, step, completedMySteps, mine, robotStep)} scale={bank > 0 ? mine / bank : myStart / ref} stepShift={base ? base.step - 1 : 0} onCashOut={saveAndRestartMyRun} onUndoCashOut={undoMyRestart} />
+      <ActionCard a={personalAction(d.action, base, step, completedMySteps, mine, robotStep)} scale={bank > 0 ? mine / bank : myStart / ref} stepShift={base ? base.step - 1 : 0} onCashOut={saveAndRestartMyRun} onUndoCashOut={undoMyRestart} />
       <div className="nv-list">
       <More title="Seriile Robotului" hint="Recordul și fiecare serie, zi cu zi"><SeriesTimeline d={d} track={track} /></More>
       <More title="Banca mea" hint="Miza de start, retrageri, seria ta. E o simulare, nu soldul contului.">
@@ -489,8 +494,8 @@ export default function Pyramid140View({ track = '1.40' }: { track?: Track }) {
         }} />}
       </More>
       <More title="Cum funcționează" hint="Regula piramidei și probele pe istoric"><div className="space-y-3">
-      {track === '1.20' ? <CornerNote live={stakeFrac < 1} /> : track === 'mici' ? <MiciBacktest bt={d.backtest as unknown as MiciBt} /> : track === 'r100' ? <P100Backtest bt={d.backtest as unknown as P100Bt} /> : track === 'r5' || track === 'r10' ? <RiskBacktest bt={d.backtest as unknown as RiskBt} /> : <BacktestCard bt={d.backtest} title={track} />}
-      {track !== '1.20' ? <GridCard grid={(d as unknown as { grid?: PyramidGrid }).grid} /> : null}
+      {track === 'mici' ? <MiciBacktest bt={d.backtest as unknown as MiciBt} /> : track === 'r100' ? <P100Backtest bt={d.backtest as unknown as P100Bt} /> : track === 'r5' || track === 'r10' ? <RiskBacktest bt={d.backtest as unknown as RiskBt} /> : <BacktestCard bt={d.backtest} title={track} />}
+      <GridCard grid={(d as unknown as { grid?: PyramidGrid }).grid} />
       </div></More>
       </div>
     </div>
