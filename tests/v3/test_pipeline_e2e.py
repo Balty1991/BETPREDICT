@@ -157,7 +157,11 @@ def env(tmp_path):
     return conn, client, sim, tmp_path
 
 
-def test_full_daily_then_settle(env):
+def test_full_daily_then_settle(env, monkeypatch):
+    from betpredict.ingest import footballdata as FD
+
+    # fără internet în test: football-data.co.uk are testele lui (test_footballdata.py)
+    monkeypatch.setattr(FD, "ingest_footballdata", lambda *a, **k: {"files": 0, "rows": 0, "missing": []})
     conn, client, sim, tmp = env
     out = tmp / "site"
     rep = run_pipeline(conn, "daily", out, client=client, now=NOW)

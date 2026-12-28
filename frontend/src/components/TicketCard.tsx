@@ -556,7 +556,7 @@ export function TicketRow({ t, title, hero, lead, near }: { t: Ticket; /** pierd
       : lost ? (near ? `${n - pr.lost}/${n} intrate` : pr.lost ? `${pr.won}/${n} intrate, ${pr.lost} ${pr.lost === 1 ? 'pierdută' : 'pierdute'}` : null)
       : started ? `${pr.won}/${n} intrate`
       : pr.next ? `de la ${roTime(pr.next)}` : null,
-    (!t.status || t.status === 'pending') && !lost && p ? `șansă ${pctTxt(p)}` : null,
+    (!t.status || t.status === 'pending') && !lost && p ? (p < 0.001 ? `șansă 1 din ${Math.round(1 / p).toLocaleString('ro-RO')}` : `șansă ${pctTxt(p)}`) : null,
     t.status === 'won' && settledOdds(t) != null ? `cota redusă de la ${fo(t.total_odds)}` : null,
   ].filter(Boolean) as string[];
   return (

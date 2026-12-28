@@ -9,7 +9,7 @@ from betpredict.store import db as DB
 NOW, DAY = datetime(2026, 12, 28, 6, 20, tzinfo=timezone.utc), date(2026, 12, 28)
 
 
-def _db(days=6, per_day=11):
+def _db(days=6, per_day=14):
     c = sqlite3.connect(":memory:")
     c.row_factory = sqlite3.Row
     DB.init_db(c)
@@ -43,27 +43,28 @@ def _patch_teams(monkeypatch):
     monkeypatch.setattr(MS, "teams", lambda raw: ("Gazde", "Oaspeti"))
 
 
-def test_always_three_live_and_refill(monkeypatch):
+def test_always_four_live_and_refill(monkeypatch):
     _patch_teams(monkeypatch)
     c = _db()
     rep = W.build(c, DAY, NOW)
-    assert rep["tickets"] == 3, rep
+    assert rep["tickets"] == 4, rep
     ts = c.execute("SELECT * FROM ticket ORDER BY id").fetchall()
-    assert [(t["kind"], t["variant"], t["created_by"]) for t in ts] == [("acca_week", "w1", "robot"), ("acca_week", "w2", "robot"), ("claude", "week", "claude")]
+    assert [(t["kind"], t["variant"], t["created_by"]) for t in ts] == [("acca_week", "w1", "robot"), ("acca_week", "w2", "robot"), ("claude", "week", "claude"), ("acca_week", "w3", "robot")]
     sets = [set(_legs(c, t["id"])) for t in ts]
-    assert [len(s) for s in sets] == [12, 16, 16]
+    assert [len(s) for s in sets] == [12, 16, 16, 25]
     assert all(len(a & b) <= W.MAX_SHARED for i, a in enumerate(sets) for b in sets[:i])
     for t in ts:
         per = [r[0] for r in c.execute("SELECT COUNT(*) FROM ticket_leg l JOIN match m ON m.id=l.match_id WHERE ticket_id=? GROUP BY substr(m.kickoff_utc,1,10)", (t["id"],))]
-        assert (per == [4, 4, 4]) if t["variant"] == "w1" else (max(per) <= W.PER_DAY and len(per) == 6)
+        assert (per == [4, 4, 4]) if t["variant"] == "w1" else (max(per) <= W.PER_DAY and len(per) == 6), (t["variant"], per)
     n2 = json.loads(ts[1]["notes"])
+    assert json.loads(ts[3]["notes"])["superbonus"] == 1.0
     assert n2["superbonus"] == 0.55 and n2["payout_bonus"] > ts[1]["total_odds"] and json.loads(ts[0]["notes"])["superbonus"] == 0.35
     assert min(r[0] for r in c.execute("SELECT odds FROM ticket_leg")) >= 1.36  # toate intră la SuperBonus
-    assert W.build(c, DAY, NOW) == {"tickets": 0, "active": 3}
+    assert W.build(c, DAY, NOW) == {"tickets": 0, "active": 4}
     # o selecție pierdută: biletul nu mai contează și vine altul; celelalte rămân neatinse
     c.execute("UPDATE ticket_leg SET result='lost' WHERE rowid=(SELECT MIN(rowid) FROM ticket_leg WHERE ticket_id=?)", (ts[2]["id"],))
     rep = W.build(c, DAY, NOW + timedelta(hours=1))
-    assert rep["tickets"] == 1 and rep["active"] == 2 and "week" in rep
+    assert rep["tickets"] == 1 and rep["active"] == 3 and "week" in rep
 
 
 def test_waits_when_too_few_matches(monkeypatch):
