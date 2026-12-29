@@ -32,6 +32,10 @@ def test_won(k, h, a, w):
     assert A.won(k, h, a) is w
 
 
+def test_league_names_without_bookmakers():
+    assert [A.league(x) for x in ("Liga Portugal Betclic", "Stoiximan Super League", "Serie A", None)] == ["Liga Portugal", "Super League", "Serie A", ""]
+
+
 def test_pick_is_frozen_at_kickoff(monkeypatch):
     conn = connect(":memory:")
     init_db(conn)

@@ -13,6 +13,7 @@ import collections
 import json
 import math
 import random
+import re
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -30,9 +31,15 @@ TARI = {"England": "Anglia", "Scotland": "Scoția", "Spain": "Spania", "Italy": 
         "Turkey": "Turcia", "Netherlands": "Olanda", "Belgium": "Belgia", "Czech Republic": "Cehia", "Austria": "Austria", "Slovakia": "Slovacia",
         "Sweden": "Suedia", "Mexico": "Mexic", "Saudi Arabia": "Arabia Saudită", "Greece": "Grecia", "Egypt": "Egipt", "Morocco": "Maroc", "Europe": "Europa",
         "International": "Internațional", "North & Central America": "America de Nord și Centrală"}
-TOP = ("Premier League", "LaLiga", "Serie A", "Bundesliga", "Ligue 1", "Liga Portugal Betclic", "Championship", "Scottish Premiership", "Segunda División",
+# case de pariuri din numele ligilor: aplicația nu arată niciuna
+CASE = re.compile(r"\s*\b(Betclic|Stoiximan|Betano|Betway|Betsson|Superbet|Unibet|Bwin|Fortuna|Tipsport)\b\s*", re.I)
+TOP = ("Premier League", "La Liga", "Serie A", "Bundesliga", "Ligue 1", "Liga Portugal", "Championship", "Scottish Premiership", "Segunda División",
        "Ligue 2", "Serie B", "Saudi Pro League", "League One", "League Two")
 KEY = {("1x2", "HOME"): "1", ("1x2", "AWAY"): "2", ("double_chance", "1X"): "1X", ("double_chance", "X2"): "X2", ("btts", "YES"): "gg", ("btts", "NO"): "ng"}
+
+
+def league(name: Optional[str]) -> str:
+    return CASE.sub(" ", name or "").strip()
 
 
 def ensure(conn: sqlite3.Connection) -> None:
@@ -108,7 +115,7 @@ def goals(q: Dict[str, float], g: Optional[List[List[float]]]) -> Optional[float
 
 
 def match_doc(m: Dict[str, Any], saved: Dict[int, Tuple[str, float]], started: bool) -> Optional[Dict[str, Any]]:
-    if m["status"] in ("postponed", "cancelled", "abandoned"):
+    if m["status"] in ("postponed", "cancelled", "canceled", "abandoned", "unresolved"):
         return None
     q, g = probs(m)
     xg = goals(q, g)
@@ -121,7 +128,7 @@ def match_doc(m: Dict[str, Any], saved: Dict[int, Tuple[str, float]], started: b
         k, p = saved[m["id"]]
     cx, lg = m.get("context") or {}, m["league"]
     x: Dict[str, Any] = {"id": m["id"], "t": canon_utc(m["kickoff_utc"]), "d": datetime.fromisoformat(canon_utc(m["kickoff_utc"]).replace("Z", "+00:00")).astimezone(RO_TZ).date().isoformat(),
-                         "l": lg["name"], "c": TARI.get(lg.get("country") or "", lg.get("country")), "h": m["home"]["name"], "a": m["away"]["name"],
+                         "l": league(lg["name"]), "c": TARI.get(lg.get("country") or "", lg.get("country")), "h": m["home"]["name"], "a": m["away"]["name"],
                          "p": {i: round(v, 3) for i, v in q.items()}, "k": k, "kp": round(p, 3), "xg": xg}
     ft = (m.get("score") or {}).get("ft") if isinstance(m.get("score"), dict) else None
     if ft and m["status"] == "finished":
@@ -208,7 +215,7 @@ def history(conn: sqlite3.Connection, live_from: str) -> List[Dict[str, Any]]:
         if r[0] in best:
             k, p = best[r[0]]
             day = datetime.fromisoformat(canon_utc(r[1]).replace("Z", "+00:00")).astimezone(RO_TZ).date().isoformat()
-            out.append({"d": day, "h": r[2], "a": r[3], "s": [r[4], r[5]], "l": r[6] or "", "k": k, "p": round(p, 3), "w": int(won(k, r[4], r[5]))})
+            out.append({"d": day, "h": r[2], "a": r[3], "s": [r[4], r[5]], "l": league(r[6]), "k": k, "p": round(p, 3), "w": int(won(k, r[4], r[5]))})
     return out
 
 
