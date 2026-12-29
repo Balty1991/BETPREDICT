@@ -195,6 +195,9 @@ function AnalystTab({ who }: { who: Analyst }) {
   const todayIds = new Set(d.today.map((t) => String(t.id)));
   const pastLive = d.history.filter((t) => !settled(t) && !todayIds.has(String(t.id))).sort(byDateDesc);
   const live = [...d.today, ...pastLive];
+  // Biletele pe 7 zile sunt până la trei deodată: numerotate, ca să nu se confunde.
+  const weeks = live.filter((t) => t.variant === 'week' && t.status === 'pending').map((t) => t.id);
+  const title = (t: Ticket) => ticketTitle(t) + (weeks.length > 1 && weeks.includes(t.id) ? ` · ${weeks.indexOf(t.id) + 1}` : '');
   const done = d.history.filter(settled).sort(byDateDesc);
 
   return (
@@ -205,7 +208,7 @@ function AnalystTab({ who }: { who: Analyst }) {
           <Empty title={`Niciun bilet ${who.name} în joc`} icon={<Sparkles className="h-8 w-8" />}>{who.empty}</Empty>
         ) : (
           <div className="space-y-2">
-            {live.map((t) => <TicketRow key={String(t.id)} t={t} title={ticketTitle(t)} />)}
+            {live.map((t) => <TicketRow key={String(t.id)} t={t} title={title(t)} />)}
           </div>
         )}
       </section>

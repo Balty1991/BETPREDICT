@@ -43,16 +43,18 @@ def _patch_teams(monkeypatch):
     monkeypatch.setattr(MS, "teams", lambda raw, home=None: ("Gazde", "Oaspeti"))
 
 
-def test_always_four_live_and_refill(monkeypatch):
+def test_always_live_and_refill(monkeypatch):
     _patch_teams(monkeypatch)
     c = _db()
     rep = W.build(c, DAY, NOW)
-    assert rep["tickets"] == 4, rep
+    assert rep["tickets"] == 6 and len(rep["week"]) == 3, rep
     ts = c.execute("SELECT * FROM ticket ORDER BY id").fetchall()
-    assert [(t["kind"], t["variant"], t["created_by"]) for t in ts] == [("acca_week", "w1", "robot"), ("acca_week", "w2", "robot"), ("claude", "week", "claude"), ("acca_week", "w3", "robot")]
+    assert [(t["kind"], t["variant"], t["created_by"]) for t in ts] == [("acca_week", "w1", "robot"), ("acca_week", "w2", "robot"), ("claude", "week", "claude"), ("acca_week", "w3", "robot"),
+                                                                           ("claude", "week", "claude"), ("claude", "week", "claude")]
+    slots = [*W.SLOTS, W.SLOTS[2], W.SLOTS[2]]
     sets = [set(_legs(c, t["id"])) for t in ts]
-    assert all(s.legs[0] <= len(x) <= s.legs[1] for s, x in zip(W.SLOTS, sets)), [len(x) for x in sets]
-    assert all(s.total[0] <= t["total_odds"] <= s.total[1] for s, t in zip(W.SLOTS, ts))
+    assert all(s.legs[0] <= len(x) <= s.legs[1] for s, x in zip(slots, sets)), [len(x) for x in sets]
+    assert all(s.total[0] <= t["total_odds"] <= s.total[1] for s, t in zip(slots, ts))
     assert all(len(a & b) <= W.MAX_SHARED for i, a in enumerate(sets) for b in sets[:i])
     for t in ts:
         per = [r[0] for r in c.execute("SELECT COUNT(*) FROM ticket_leg l JOIN match m ON m.id=l.match_id WHERE ticket_id=? GROUP BY substr(m.kickoff_utc,1,10)", (t["id"],))]
@@ -60,18 +62,18 @@ def test_always_four_live_and_refill(monkeypatch):
     n2 = json.loads(ts[1]["notes"])
     assert json.loads(ts[3]["notes"])["superbonus"] >= 0.8 and n2["superbonus"] >= 0.35 and n2["payout_bonus"] > ts[1]["total_odds"]
     assert min(r[0] for r in c.execute("SELECT odds FROM ticket_leg")) >= 1.42  # toate intră la SuperBonus
-    assert W.build(c, DAY, NOW) == {"tickets": 0, "active": 4}
+    assert W.build(c, DAY, NOW) == {"tickets": 0, "active": 6}
     # o selecție pierdută: biletul nu mai contează și vine altul; celelalte rămân neatinse
     c.execute("UPDATE ticket_leg SET result='lost' WHERE rowid=(SELECT MIN(rowid) FROM ticket_leg WHERE ticket_id=?)", (ts[2]["id"],))
     rep = W.build(c, DAY, NOW + timedelta(hours=1))
-    assert rep["tickets"] == 1 and rep["active"] == 3 and "week" in rep
+    assert rep["tickets"] == 1 and rep["active"] == 5 and "week" in rep
 
 
 def test_waits_when_too_few_matches(monkeypatch):
     _patch_teams(monkeypatch)
     c = _db(days=1)  # o singură zi: cel mult 6 meciuri pe zi, deci nu ajung
     rep = W.build(c, DAY, NOW)
-    assert rep["tickets"] == 0 and "skipped" in rep["w1"]
+    assert rep["tickets"] == 0 and "skipped" in rep["w1"][0]
 
 
 def test_upcoming_filters():
@@ -120,10 +122,10 @@ def test_superavantaj_wins_enter_with_a_common_limit(monkeypatch):
     ms = {m.match_id: m for m in W.upcoming(c, NOW)}
     monkeypatch.setattr(SA, "pool", lambda conn, now, lo=1.42: [
         {"m": ms[i], "selection": "HOME", "odds": 1.5, "p0": 0.64, "extra": 0.026, "p": 0.666, "q": 0.999, "team": "Gazde"} for i in range(1, 80, 3)])
-    assert W.build(c, DAY, NOW)["tickets"] == 4
+    assert W.build(c, DAY, NOW)["tickets"] >= 5
     sa = c.execute("SELECT ticket_id, COUNT(*) FROM ticket_leg WHERE market='1x2|0' GROUP BY 1").fetchall()
     n = dict(c.execute("SELECT ticket_id, COUNT(*) FROM ticket_leg GROUP BY 1").fetchall())
-    assert len(sa) == 4 and all(k <= (n[t] + 1) // 2 for t, k in sa)
+    assert len(sa) >= 4 and all(k <= (n[t] + 1) // 2 for t, k in sa)
     assert max(match_cap.sa_uses(c).values()) <= match_cap.MATCH_CAP
     assert "SuperAvantaj" in c.execute("SELECT notes FROM ticket WHERE variant='w1'").fetchone()[0]
 
@@ -156,3 +158,15 @@ def test_no_super_cota_tip_on_superavantaj_or_bonus_tickets():
     c.execute("UPDATE ticket SET notes='{}'")
     c.execute("INSERT INTO sb_flags (match_id, sa, observed_at) VALUES (1,1,'2026-12-28T05:00:00Z')")
     assert leg()["sa"] and "super_cota" not in leg()
+
+
+def test_big_tickets_do_not_block_the_small_ones():
+    from betpredict.builder import match_cap as MC
+
+    c = _db(days=1, per_day=3)
+    for i, (kind, v) in enumerate((("acca_super", "s1000"), ("acca_week", "w3"), ("claude", "e500"), ("claude", "e10")), 1):
+        c.execute("INSERT INTO ticket (id, kind, variant, status, total_odds, day, created_at) VALUES (?,?,?,'pending',10,'2026-12-28','2026-12-28T05:00:00Z')", (i, kind, v))
+        c.execute("INSERT INTO ticket_leg (ticket_id, match_id, market, selection, odds) VALUES (?,1,'1x2|0','HOME',1.5)", (i,))
+    big, small = MC.load(c, DAY, planned=False), MC.load(c, DAY, planned=False, small=True)
+    assert not big.free(1) and big.uses[1] == 4      # cele mari nu mai pot lua meciul
+    assert small.free(1) and small.uses[1] == 1      # cel de ~10 îl poate lua: se numără doar celelalte de ~10

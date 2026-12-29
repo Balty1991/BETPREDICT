@@ -1,5 +1,5 @@
 """Biletele pe mai multe zile (28.12.2026, cererea lui Alin): cele mai bune meciuri din fiecare zi, miză mică. Mereu în joc: trei
-la Robot (``acca_week``) și unul la Claude (``claude``/``week``). Când unul se pierde sau se termină, următoarea rulare face altul.
+la Robot (``acca_week``) și până la trei la Claude (``claude``/``week``, cerut de Alin pe 29.12: „1-3 în paralel”). Când unul se pierde sau se termină, următoarea rulare face altul.
 
 O singură selecție pe meci: piața de goluri Superbet cu marja cea mai mică față de prețul corect Pinnacle (``claude_markets``) sau, din
 28.12 seara, o victorie din oferta SuperAvantaj. Dintre toate combinațiile se ia cea care valorează cel mai mult la 1 leu (``assemble``).
@@ -55,21 +55,22 @@ class Slot:
     label: str
     per_day: int
     days: int            # primele câte zile cu meciuri
+    live: int = 1        # câte bilete de felul ăsta stau în joc deodată
 
 
 SLOTS: Tuple[Slot, ...] = (
     Slot(KIND, "w1", "robot", (8, 12), (50.0, 95.0), 70.0, "3 zile · cotă mică", 4, 3),
     Slot(KIND, "w2", "robot", (12, 16), (200.0, 400.0), 300.0, "7 zile · SuperBonus", PER_DAY, DAYS),
-    Slot("claude", CLAUDE_VARIANT, "claude", (12, 16), (200.0, 400.0), 300.0, "7 zile", PER_DAY, DAYS),
+    Slot("claude", CLAUDE_VARIANT, "claude", (12, 16), (200.0, 400.0), 300.0, "7 zile", PER_DAY, DAYS, live=3),
     Slot(KIND, "w3", "robot", (21, 23), (4000.0, 8000.0), 5000.0, "7 zile · big win", PER_DAY, DAYS),  # ultimul: celelalte aleg primele
 )
 
 
-def active(conn: sqlite3.Connection, kind: str, variant: str) -> bool:
-    """Mai e un bilet de felul ăsta în joc, fără nicio selecție pierdută?"""
-    return conn.execute("""SELECT 1 FROM ticket t WHERE t.kind=? AND t.variant=? AND t.status='pending'
-                           AND NOT EXISTS (SELECT 1 FROM ticket_leg l WHERE l.ticket_id=t.id AND l.result='lost') LIMIT 1""",
-                        (kind, variant)).fetchone() is not None
+def active(conn: sqlite3.Connection, kind: str, variant: str) -> int:
+    """Câte bilete de felul ăsta sunt în joc, fără nicio selecție pierdută."""
+    return conn.execute("""SELECT COUNT(*) FROM ticket t WHERE t.kind=? AND t.variant=? AND t.status='pending'
+                           AND NOT EXISTS (SELECT 1 FROM ticket_leg l WHERE l.ticket_id=t.id AND l.result='lost')""",
+                        (kind, variant)).fetchone()[0]
 
 
 def _live_matches(conn: sqlite3.Connection) -> List[Set[int]]:
@@ -204,24 +205,26 @@ def _insert(conn: sqlite3.Connection, slot: Slot, legs: Sequence[Dict[str, Any]]
 def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     """Completează biletele care lipsesc; dacă toate sunt în joc, nu face nimic."""
     now = now or datetime.now(timezone.utc)
-    todo = [s for s in SLOTS if not active(conn, s.kind, s.variant)]
-    rep: Dict[str, Any] = {"tickets": 0, "active": len(SLOTS) - len(todo)}
+    have = {s: active(conn, s.kind, s.variant) for s in SLOTS}
+    # întâi câte unul din fiecare fel, apoi al doilea și al treilea, din meciurile rămase
+    todo = [(s, k) for k in range(max(s.live for s in SLOTS)) for s in SLOTS if have[s] <= k < s.live]
+    rep: Dict[str, Any] = {"tickets": 0, "active": sum(have.values())}
     if not todo:
         return rep
     cap = match_cap.load(conn, today)
     matches = upcoming(conn, now)
     rep["matches"] = len(matches)
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
-    for s in todo:
-        legs, others = market_legs(conn, cap.keep(matches), now, *GOALS) + sa_legs(conn, now), _live_matches(conn)
+    for s, k in todo:  # al doilea și al treilea lasă un loc liber pe meci pentru biletele zilei
+        legs, others = market_legs(conn, cap.keep(matches, reserve=min(k, 1)), now, *GOALS) + sa_legs(conn, now), _live_matches(conn)
         near = set(sorted({x["m"].day for x in legs})[:s.days])
         pick = assemble([x for x in legs if x["m"].day in near], s.legs, s.total, others, s.per_day)
         if not pick and s.days < DAYS:  # zile sărace: se întinde pe toată săptămâna
             pick = assemble(legs, s.legs, s.total, others, s.per_day)
         if not pick:
-            rep[s.variant] = {"skipped": f"din {len(legs)} selecții nu iese un bilet de {s.legs[0]}+ meciuri"}
+            rep.setdefault(s.variant, []).append({"skipped": f"din {len(legs)} selecții nu iese un bilet de {s.legs[0]}+ meciuri"})
             continue
-        rep[s.variant] = _insert(conn, s, pick, today, created)
+        rep.setdefault(s.variant, []).append(_insert(conn, s, pick, today, created))
         cap.add(x["m"].match_id for x in pick)
         rep["tickets"] += 1
     return rep

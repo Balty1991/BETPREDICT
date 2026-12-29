@@ -422,7 +422,7 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     from betpredict.builder import match_cap
     from betpredict.timeutil import ro_day_bounds_utc
 
-    cap = match_cap.load(conn, today)
+    cap, cap10 = match_cap.load(conn, today), match_cap.load(conn, today, small=True)  # cele de ~10 au limita lor
     day_end = ro_day_bounds_utc(today)[1][:19]
     # biletele zilei: meciurile lor (pot fi și pe biletele lungi), cel mult DAY_SHARE comune între ele
     d_uses: Dict[int, int] = {}
@@ -437,7 +437,7 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
             until_d = (now + timedelta(hours=DAY_HOURS[shape])).strftime("%Y-%m-%dT%H:%M:%S") if shape in DAY_HOURS else day_end
             legs, best_p = None, -1.0
             for src, rng_legs in ([(pool, LEGS_10_BONUS), (pool10, TIER_LEGS["10"])] if shape == "10" else [(pool, TIER_LEGS[shape])]):
-                dpool = [c for c in cap.keep(src) if c["kickoff"][:19] <= until_d]
+                dpool = [c for c in (cap10 if shape == "10" else cap).keep(src) if c["kickoff"][:19] <= until_d]
                 for seed in range(12):
                     cand = _build_to(dpool, TIER_TARGET[shape], rng_legs, d_uses, d_made, random.Random(seed * 17 + i),
                                      DAY_USE_CAP, DAY_SHARE)
@@ -456,6 +456,8 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
                 d_uses[c["match_id"]] = d_uses.get(c["match_id"], 0) + 1
             d_made.append(_ids(legs))
             cap.add(_ids(legs))
+            if shape == "10":
+                cap10.add(_ids(legs))
             inserted.append({**_insert(conn, shape, legs, today, created), "extra": False})
         for i, (shape, bk) in enumerate(plan):
             uses, made = uses_by[bk], made_by[bk]
