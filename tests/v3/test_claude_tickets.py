@@ -63,6 +63,9 @@ def test_old_superbet_offer_is_refused_until_reread(monkeypatch, tmp_path):
     for i in (1, 2):
         c.execute("INSERT INTO sb_offer (match_id, market_name, outcome, price, observed_at) VALUES (?,'Final','1',2.0,'2026-12-27T13:30:00Z')", (i,))
     assert C.offer_age_h(c, 1, late) == 0.5 and C.offer_age_h(c, 99, late) is None
+    # cota 1X2 citită separat, mai târziu, nu face proaspătă oferta de goluri
+    c.execute("INSERT INTO odds_snapshot (match_id, market, outcome, source, decimal, observed_at) VALUES (1,'1x2','HOME','superbet',2.0,'2026-12-27T13:55:00Z')")
+    assert C.offer_age_h(c, 1, late) == 0.5
     assert C.build(c, DAY, late) == {"tickets": 1}
 
 

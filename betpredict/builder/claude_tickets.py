@@ -118,10 +118,13 @@ def _load_picks() -> Dict[str, Any]:
 
 
 def offer_age_h(conn: sqlite3.Connection, match_id: int, now: datetime) -> Optional[float]:
-    """De câte ore e ultima citire a ofertei Superbet la meci (None = nicio citire)."""
-    at = [r[0] for r in (conn.execute("SELECT MAX(observed_at) FROM sb_offer WHERE match_id=?", (match_id,)).fetchone(),
-                         conn.execute("SELECT MAX(observed_at) FROM odds_snapshot WHERE match_id=? AND source='superbet'", (match_id,)).fetchone()) if r[0]]
-    return (now - datetime.fromisoformat(max(canon_utc(x) for x in at).replace("Z", "+00:00"))).total_seconds() / 3600 if at else None
+    """De câte ore e ultima citire a ofertei Superbet la meci (None = nicio citire).
+
+    Contează oferta întreagă (``sb_offer``), de unde vin prețurile piețelor „SB:”; cota simplă 1X2 se citește separat și mai des
+    (pe 29.12.2026 făcea să pară proaspete piețe de goluri vechi de 12 ore)."""
+    at = conn.execute("SELECT MAX(observed_at) FROM sb_offer WHERE match_id=?", (match_id,)).fetchone()[0] or conn.execute(
+        "SELECT MAX(observed_at) FROM odds_snapshot WHERE match_id=? AND source='superbet'", (match_id,)).fetchone()[0]
+    return (now - datetime.fromisoformat(canon_utc(at).replace("Z", "+00:00"))).total_seconds() / 3600 if at else None
 
 
 def _price_now(conn: sqlite3.Connection, leg: Dict[str, Any]) -> Optional[float]:
