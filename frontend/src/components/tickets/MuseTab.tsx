@@ -7,6 +7,7 @@ import { TicketRow } from '@/components/TicketCard';
 import type { Ticket } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Head, More } from '@/components/nova/ui';
+import { numbered } from './shared';
 
 /** Statistici pe o țintă de cotă (api/muse.json → stats.tiers / stats.total). `n` = bilete decontate. */
 interface MuseTier {
@@ -194,10 +195,10 @@ function AnalystTab({ who }: { who: Analyst }) {
 
   const todayIds = new Set(d.today.map((t) => String(t.id)));
   const pastLive = d.history.filter((t) => !settled(t) && !todayIds.has(String(t.id))).sort(byDateDesc);
-  const live = [...d.today, ...pastLive];
-  // Biletele pe 7 zile sunt până la trei deodată: numerotate, ca să nu se confunde.
-  const weeks = live.filter((t) => t.variant === 'week' && t.status === 'pending').map((t) => t.id);
-  const title = (t: Ticket) => ticketTitle(t) + (weeks.length > 1 && weeks.includes(t.id) ? ` · ${weeks.indexOf(t.id) + 1}` : '');
+  // Biletele pe 7 zile stau unul lângă altul, după cele ale zilei.
+  const all = [...d.today, ...pastLive];
+  const live = [...all.filter((t) => t.variant !== 'week'), ...all.filter((t) => t.variant === 'week')];
+  const title = numbered(live, ticketTitle);
   const done = d.history.filter(settled).sort(byDateDesc);
 
   return (

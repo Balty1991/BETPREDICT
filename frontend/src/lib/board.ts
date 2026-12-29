@@ -15,7 +15,7 @@ const LOW_ODDS = 50;
 /** Regulile de cotă (minim 20, un singur bilet sub 50) se aplică de la această zi; istoricul rămâne cum a fost afișat. */
 const RULES_FROM = '2026-10-16';
 
-/** Biletele „7 zile”: cele două ale Robotului și cel al lui Claude. */
+/** Biletele pe mai multe zile: ale Robotului și ale lui Claude. */
 export const isWeek = (t: Pick<Ticket, 'kind' | 'variant'>) => t.kind === 'acca_week' || (t.kind === 'claude' && t.variant === 'week');
 
 function candidate(t: Ticket, day: string): boolean {

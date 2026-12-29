@@ -20,6 +20,11 @@ export const isCorner = (t: Ticket) => t.kind === 'acca_corners';
 export const cornerDay = (t: Ticket) => isCorner(t) && (t.variant === '10' || t.variant === '50');
 export const mine = (t: Ticket) => t.created_by === 'user' || !!t.followed;
 export const dayOf = (t: Ticket) => t.date ?? t.created_at?.slice(0, 10) ?? '';
+/** Mai multe bilete de același fel deodată (până la trei „pe 7 zile”): numerotate, ca să nu se confunde. */
+export const numbered = (list: Ticket[], title: (t: Ticket) => string | undefined) => (t: Ticket) => {
+  const same = list.filter((x) => x.kind === t.kind && x.variant === t.variant);
+  return same.length > 1 && (t.kind === 'acca_week' || t.variant === 'week') ? `${title(t) ?? 'Bilet'} · ${same.indexOf(t) + 1}` : title(t);
+};
 export const rowTitle = (t: Ticket) => (t.kind === 'acca_super' ? `Cotă ${tierLabel(t)}` : t.kind === 'acca_week' || t.kind === 'acca_sa' || t.kind === 'acca_r2' ? sectionTitle(t) : undefined);
 export const byOdds = (a: Ticket, b: Ticket) => (a.total_odds ?? 0) - (b.total_odds ?? 0);
 export const byKick = (a: Ticket, b: Ticket) => firstKick(a) - firstKick(b);

@@ -50,6 +50,9 @@ export default function HomePage() {
     .filter((t) => { const id = String(t.id); if (seen.has(id)) return false; seen.add(id); return true; })
     .sort(byOdds);
   const week7 = [...new Map([...(history.data ?? []), ...full, ...(claude.data?.today ?? [])].filter((t) => isWeek(t) && !finished(t)).map((t) => [String(t.id), t])).values()].sort(byOdds);
+  // Sunt până la 9 deodată: aici câte unul din fiecare fel, cel cu cele mai multe selecții intrate.
+  const hits = (t: Ticket) => t.legs.filter((l) => l.result === 'won').length;
+  const week1 = week7.filter((t) => !week7.some((x) => x !== t && x.kind === t.kind && x.variant === t.variant && (hits(x) > hits(t) || (hits(x) === hits(t) && week7.indexOf(x) < week7.indexOf(t)))));
   const week = addDays(today, -6);
   const won = (history.data ?? []).filter((t) => t.status === 'won' && (t.date ?? '') >= week).length;
   const cornere = full.filter((t) => t.kind === 'acca_corners' && !t.test && !t.extra && !finished(t)).length;
@@ -63,8 +66,8 @@ export default function HomePage() {
   const blocks: Record<HomeSection, ReactNode> = {
     zile: week7.length > 0 && (
       <section key="zile">
-        <Head title="Bilete pe zile" to="/bilete?fila=zile" link="Rubrica" />
-        <div className="space-y-2">{week7.map((t) => <TicketRow key={t.id} t={t} title={rowTitle(t)} />)}</div>
+        <Head title="Bilete pe zile" to="/bilete?fila=zile" link={week7.length > week1.length ? 'Toate' : 'Rubrica'} />
+        <div className="space-y-2">{week1.map((t) => <TicketRow key={t.id} t={t} title={rowTitle(t)} />)}</div>
       </section>
     ),
     s10: s10.length > 1 && (

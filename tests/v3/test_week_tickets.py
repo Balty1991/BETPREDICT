@@ -47,11 +47,10 @@ def test_always_live_and_refill(monkeypatch):
     _patch_teams(monkeypatch)
     c = _db()
     rep = W.build(c, DAY, NOW)
-    assert rep["tickets"] == 6 and len(rep["week"]) == 3, rep
+    assert rep["tickets"] == 9 and [len(rep[v]) for v in ("w1", "w2", "week", "w3")] == [2, 3, 3, 1], rep
     ts = c.execute("SELECT * FROM ticket ORDER BY id").fetchall()
-    assert [(t["kind"], t["variant"], t["created_by"]) for t in ts] == [("acca_week", "w1", "robot"), ("acca_week", "w2", "robot"), ("claude", "week", "claude"), ("acca_week", "w3", "robot"),
-                                                                           ("claude", "week", "claude"), ("claude", "week", "claude")]
-    slots = [*W.SLOTS, W.SLOTS[2], W.SLOTS[2]]
+    slots = [*W.SLOTS, *W.SLOTS[:3], *W.SLOTS[1:3]]
+    assert [(t["kind"], t["variant"], t["created_by"]) for t in ts] == [(s.kind, s.variant, s.by) for s in slots]
     sets = [set(_legs(c, t["id"])) for t in ts]
     assert all(s.legs[0] <= len(x) <= s.legs[1] for s, x in zip(slots, sets)), [len(x) for x in sets]
     assert all(s.total[0] <= t["total_odds"] <= s.total[1] for s, t in zip(slots, ts))
@@ -62,11 +61,11 @@ def test_always_live_and_refill(monkeypatch):
     n2 = json.loads(ts[1]["notes"])
     assert json.loads(ts[3]["notes"])["superbonus"] >= 0.8 and n2["superbonus"] >= 0.35 and n2["payout_bonus"] > ts[1]["total_odds"]
     assert min(r[0] for r in c.execute("SELECT odds FROM ticket_leg")) >= 1.42  # toate intră la SuperBonus
-    assert W.build(c, DAY, NOW) == {"tickets": 0, "active": 6}
+    assert W.build(c, DAY, NOW) == {"tickets": 0, "active": 9}
     # o selecție pierdută: biletul nu mai contează și vine altul; celelalte rămân neatinse
     c.execute("UPDATE ticket_leg SET result='lost' WHERE rowid=(SELECT MIN(rowid) FROM ticket_leg WHERE ticket_id=?)", (ts[2]["id"],))
     rep = W.build(c, DAY, NOW + timedelta(hours=1))
-    assert rep["tickets"] == 1 and rep["active"] == 5 and "week" in rep
+    assert rep["tickets"] == 1 and rep["active"] == 8 and "week" in rep
 
 
 def test_waits_when_too_few_matches(monkeypatch):

@@ -22,7 +22,7 @@ import { TopTab } from '@/components/tickets/TopTab';
 import { ExtraSet } from '@/components/tickets/ExtraSet';
 import { Group, Heroes, Ladder, Rows } from '@/components/tickets/parts';
 import {
-  afterReset, bigLbl, byKick, byNewest, byOdds, cornerDay, dayOf, finished, isCorner, isLong, isMid, isShort, mine, noResult, rowTitle,
+  afterReset, bigLbl, byKick, byNewest, byOdds, cornerDay, dayOf, finished, isCorner, isLong, isMid, isShort, mine, noResult, numbered, rowTitle,
   type CornerDoc, type TrackDoc,
 } from '@/components/tickets/shared';
 import type { Ticket } from '@/lib/types';
@@ -234,12 +234,12 @@ export default function TicketsPage() {
           <Group icon={<CalendarRange className="h-5 w-5" />} tone="sec-zile" title="Pe mai multe zile" count={busy ? undefined : weekT.length}
             sub={<>
               <b>3 zile</b>: 8–12 meciuri, cel mult 4 pe zi, cota între 50 și 95; iese cam 1 din 95. <b>7 zile</b>: 12–16 meciuri, cota între 200 și 400; iese cam 1 din 400. <b>Big win</b>: cel puțin 21 de meciuri, cota între 4.000 și 8.000 și încă +80% SuperBonus; iese cam 1 din 10.000, deci e loterie curată.
-              Toate cotele sunt de la 1,42 în sus, ca să intre la SuperBonus. Robotul ia combinația care valorează cel mai mult: piețe de goluri la preț bun și victorii din SuperAvantaj, cel mult jumătate, câte 6 meciuri pe zi cel mult. Sunt mereu trei în joc: când unul pierde, Robotul face altul la următoarea rulare. Joacă-le cu miză mică și mereu aceeași; un bilet pierdut e regula, nu excepția.
+              Toate cotele sunt de la 1,42 în sus, ca să intre la SuperBonus. Robotul ia combinația care valorează cel mai mult: piețe de goluri la preț bun și victorii din SuperAvantaj, cel mult jumătate, câte 6 meciuri pe zi cel mult. În joc stau până la două pe 3 zile, trei pe 7 zile și un big win, cu cel mult 3 meciuri comune: când unul pierde, Robotul face altul la următoarea rulare. Joacă-le cu miză mică și mereu aceeași; un bilet pierdut e regula, nu excepția.
             </>}>
-            <Rows list={weekT} busy={busy} title={rowTitle} empty="Biletele apar la următoarea rulare a Robotului, dacă sunt destule meciuri în ofertă." />
+            <Rows list={weekT} busy={busy} title={numbered(weekT, rowTitle)} empty="Biletele apar la următoarea rulare a Robotului, dacă sunt destule meciuri în ofertă." />
           </Group>
           <div className="nv-list">
-            <NavRow to="/bilete?fila=claude" mark={<SecMark id="claude" size="sm" />} name="Biletul pe 7 zile al lui Claude" hint="Alt bilet, cu alte meciuri" />
+            <NavRow to="/bilete?fila=claude" mark={<SecMark id="claude" size="sm" />} name="Biletele pe 7 zile ale lui Claude" hint="Până la trei, cu alte meciuri" />
             <NavRow to="/bilete?fila=istoric&produs=zile" mark={<span className="nv-ico nv-ico-sm"><CalendarRange /></span>} name="Biletele terminate" hint="Câștigate și pierdute, pe zile" />
           </div>
           <StatsLink id="zile" />

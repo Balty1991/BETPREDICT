@@ -1,5 +1,5 @@
-"""Biletele pe mai multe zile (28.12.2026, cererea lui Alin): cele mai bune meciuri din fiecare zi, miză mică. Mereu în joc: trei
-la Robot (``acca_week``) și până la trei la Claude (``claude``/``week``, cerut de Alin pe 29.12: „1-3 în paralel”). Când unul se pierde sau se termină, următoarea rulare face altul.
+"""Biletele pe mai multe zile (28.12.2026, cererea lui Alin): cele mai bune meciuri din fiecare zi, miză mică. Mereu în joc, cerut de Alin
+pe 29.12 („1-3 în paralel”): la Robot (``acca_week``) până la 2 pe 3 zile, 3 pe 7 zile și un big win; la Claude (``claude``/``week``) până la 3. Când unul se pierde sau se termină, următoarea rulare face altul.
 
 O singură selecție pe meci: piața de goluri Superbet cu marja cea mai mică față de prețul corect Pinnacle (``claude_markets``) sau, din
 28.12 seara, o victorie din oferta SuperAvantaj. Dintre toate combinațiile se ia cea care valorează cel mai mult la 1 leu (``assemble``).
@@ -59,8 +59,8 @@ class Slot:
 
 
 SLOTS: Tuple[Slot, ...] = (
-    Slot(KIND, "w1", "robot", (8, 12), (50.0, 95.0), 70.0, "3 zile · cotă mică", 4, 3),
-    Slot(KIND, "w2", "robot", (12, 16), (200.0, 400.0), 300.0, "7 zile · SuperBonus", PER_DAY, DAYS),
+    Slot(KIND, "w1", "robot", (8, 12), (50.0, 95.0), 70.0, "3 zile · cotă mică", 4, 3, live=2),
+    Slot(KIND, "w2", "robot", (12, 16), (200.0, 400.0), 300.0, "7 zile · SuperBonus", PER_DAY, DAYS, live=3),
     Slot("claude", CLAUDE_VARIANT, "claude", (12, 16), (200.0, 400.0), 300.0, "7 zile", PER_DAY, DAYS, live=3),
     Slot(KIND, "w3", "robot", (21, 23), (4000.0, 8000.0), 5000.0, "7 zile · big win", PER_DAY, DAYS),  # ultimul: celelalte aleg primele
 )
@@ -217,9 +217,13 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
     for s, k in todo:  # al doilea și al treilea lasă un loc liber pe meci pentru biletele zilei
         legs, others = market_legs(conn, cap.keep(matches, reserve=min(k, 1)), now, *GOALS) + sa_legs(conn, now), _live_matches(conn)
-        near = set(sorted({x["m"].day for x in legs})[:s.days])
-        pick = assemble([x for x in legs if x["m"].day in near], s.legs, s.total, others, s.per_day)
-        if not pick and s.days < DAYS:  # zile sărace: se întinde pe toată săptămâna
+        days = sorted({x["m"].day for x in legs})
+        pick: List[Dict[str, Any]] = []
+        for i in range(max(1, len(days) - s.days + 1)):  # primele zile cu meciuri; dacă nu iese, următoarele la rând
+            pick = assemble([x for x in legs if x["m"].day in days[i:i + s.days]], s.legs, s.total, others, s.per_day)
+            if pick:
+                break
+        if not pick and s.days < DAYS and not k:  # zile sărace: primul se întinde pe toată săptămâna
             pick = assemble(legs, s.legs, s.total, others, s.per_day)
         if not pick:
             rep.setdefault(s.variant, []).append({"skipped": f"din {len(legs)} selecții nu iese un bilet de {s.legs[0]}+ meciuri"})
