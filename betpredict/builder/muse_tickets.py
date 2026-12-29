@@ -89,7 +89,12 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
     for t in day_doc.get("tickets") or []:
         variant = t.get("variant")
-        if variant not in dict(TARGETS):
+        # Variante extra (29.12.2026): în afara țintelor duelului, dar cu „label” explicit
+        # (ex. biletele „Contra” pentru un bilet real al lui Alin) — se construiesc cu
+        # identitatea lor și NU intră în statistica duelului (vezi _agg).
+        label = t.get("label")
+        extra = variant not in dict(TARGETS) and isinstance(label, str) and bool(label.strip())
+        if variant not in dict(TARGETS) and not extra:
             continue
         if conn.execute("SELECT 1 FROM ticket WHERE kind=? AND variant=? AND day=?",
                         (KIND, variant, today.isoformat())).fetchone():
@@ -110,14 +115,20 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
         for _m, leg in legs:
             total *= float(leg["odds"])
             p *= 1.0 / float(leg["odds"])
-        notes = {"muse": True, "duel": True,
-                 "leg_reasons": [{"m": leg["market"], "s": leg["selection"], "r": [leg["reason"]]}
-                                 for _m, leg in legs if leg.get("reason")]}
+        leg_reasons = [{"m": leg["market"], "s": leg["selection"], "r": [leg["reason"]]}
+                       for _m, leg in legs if leg.get("reason")]
+        if extra:
+            notes = {"muse": True, "duel": False, "contra": True, "label": label, "tier": "contra",
+                     "informational": True, "paper": True, "leg_reasons": leg_reasons}
+            target_odds = int(t.get("target") or round(total))
+        else:
+            notes = {"muse": True, "duel": True, "leg_reasons": leg_reasons}
+            target_odds = int(t.get("target") or dict(TARGETS)[variant])
         with conn:
             cur = conn.execute(
                 """INSERT INTO ticket (kind, variant, created_by, target_odds, total_odds, p_ticket, ev, stake, status, created_at, notes, day)
                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (KIND, variant, "muse", int(t.get("target") or dict(TARGETS)[variant]), round(total, 2),
+                (KIND, variant, "muse", target_odds, round(total, 2),
                  round(p, 8), 0.0, 1.0, "pending", created, json.dumps(notes, ensure_ascii=False), today.isoformat()))
             tid = cur.lastrowid
             for m, leg in legs:
@@ -129,9 +140,18 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     return {"tickets": made}
 
 
+def _is_contra(notes_raw: Any) -> bool:
+    """Biletele „Contra” (variante extra, cu label) sunt asigurări urmărite, nu bilete de duel:
+    nu intră în statistica din stats_doc, oricare ar fi cota lor."""
+    try:
+        return bool((json.loads(notes_raw or "{}") or {}).get("contra"))
+    except (ValueError, TypeError):
+        return False
+
+
 def _agg(conn: sqlite3.Connection, variant: Optional[str], kind: str = KIND, since: Optional[str] = None,
          lo: Optional[float] = None, hi: Optional[float] = None) -> Dict[str, Any]:
-    q = "SELECT id, status, total_odds FROM ticket WHERE kind=? AND status!='replaced'"
+    q = "SELECT id, status, total_odds, notes FROM ticket WHERE kind=? AND status!='replaced'"
     args: List[Any] = [kind]
     if since:
         q += " AND day>=?"
@@ -145,7 +165,7 @@ def _agg(conn: sqlite3.Connection, variant: Optional[str], kind: str = KIND, sin
     if hi is not None:
         q += " AND total_odds<?"
         args.append(hi)
-    rows = conn.execute(q, args).fetchall()
+    rows = [r for r in conn.execute(q, args).fetchall() if not _is_contra(r["notes"])]
     done = [r for r in rows if r["status"] in ("won", "lost")]
     won = [r for r in done if r["status"] == "won"]
     roi = None
@@ -181,7 +201,8 @@ def muse_doc(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
     def tj(rows) -> List[Dict[str, Any]]:
         out = [x for x in (ticket_json(conn, t) for t in rows) if not x.get("below_label")]
         for x in out:  # titlul și istoricul arată treapta cotei reale
-            x["variant"] = real_tier(x.get("total_odds"))
+            if x.get("variant") in dict(TARGETS):  # variantele extra își păstrează identitatea (label-ul)
+                x["variant"] = real_tier(x.get("total_odds"))
         return out
 
     # Biletele de azi PLUS cele încă în joc din zilele trecute: un bilet pe

@@ -84,7 +84,7 @@ const PAGE = 8;
 const settled = (t: Ticket) => t.status === 'won' || t.status === 'lost' || t.status === 'partial' || t.status === 'void';
 const byDateDesc = (a: Ticket, b: Ticket) => String(b.date ?? '').localeCompare(String(a.date ?? ''));
 // Data apare deja pe rând („Azi”, „Ieri”…), deci titlul rămâne scurt.
-const ticketTitle = (t: Ticket) => { const l = TARGET_LABEL[t.variant ?? ''] ?? ''; return t.variant === 'week' ? 'Bilet pe 7 zile' : l.startsWith('clasic') ? `Clasic ${l.slice(7)}` : `Cotă ${l}`; };
+const ticketTitle = (t: Ticket) => { const l = TARGET_LABEL[t.variant ?? ''] ?? ''; if (!l && t.variant_label) return t.variant_label; return t.variant === 'week' ? 'Bilet pe 7 zile' : l.startsWith('clasic') ? `Clasic ${l.slice(7)}` : `Cotă ${l}`; };
 
 function roiTone(roi: number | null | undefined) {
   return roi == null ? '' : roi >= 0 ? 'text-win' : 'text-loss';

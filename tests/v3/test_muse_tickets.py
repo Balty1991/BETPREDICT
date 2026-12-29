@@ -92,6 +92,40 @@ def test_real_tier_uses_actual_odds():
     assert [M.real_tier(x) for x in (2.85, 8.97, 25.99, 34.97, 36.68, 96.39, 242.9, 536)] == ["m5", "m10", "m50", "m50", "m50", "m100", "m500", "m500"]
 
 
+def test_muse_extra_variant_with_label_built_but_not_counted(monkeypatch, tmp_path):
+    # Variante extra (29.12.2026, ex. biletele „Contra”): au „label”, se construiesc și se
+    # publică cu identitatea lor, dar NU intră în statistica duelului. Fără label → sărite.
+    picks = {"days": {"2026-11-14": {"tickets": [
+        {"variant": "m10", "target": 10, "legs": [
+            {"home": "Alpha", "away": "Beta", "market": "1x2", "selection": "HOME", "line": 0, "odds": 2.0, "reason": "formă bună"}]},
+        {"variant": "contra1", "label": "Contra · Test", "target": 999, "legs": [
+            {"home": "Gamma", "away": "Delta", "market": "over_under", "selection": "UNDER", "line": 0.5, "odds": 9.0, "reason": "contra"}]},
+        {"variant": "necunoscut", "legs": [
+            {"home": "Alpha", "away": "Beta", "market": "1x2", "selection": "HOME", "line": 0, "odds": 2.0, "reason": "fără label"}]},
+    ]}}}
+    p = tmp_path / "picks.json"
+    p.write_text(json.dumps(picks), encoding="utf-8")
+    monkeypatch.setattr(M, "PICKS_PATH", p)
+    c = _db()
+    now = datetime(2026, 11, 14, 8, tzinfo=timezone.utc)
+    assert M.build(c, date(2026, 11, 14), now)["tickets"] == 2  # m10 + contra1; „necunoscut” e sărit
+    assert M.build(c, date(2026, 11, 14), now)["tickets"] == 0  # idempotent și pe variantele extra
+    row = c.execute("SELECT target_odds, notes FROM ticket WHERE kind='muse' AND variant='contra1'").fetchone()
+    notes = json.loads(row["notes"])
+    assert row["target_odds"] == 999
+    assert notes["contra"] is True and notes["duel"] is False and notes["label"] == "Contra · Test"
+    doc = M.muse_doc(c, date(2026, 11, 14))
+    extra = next(x for x in doc["today"] if x["variant"] == "contra1")  # variant-ul NU e rescris pe trepte
+    assert extra["variant_label"] == "Contra · Test"
+    # nici după decontare biletul contra nu intră în statistica duelului
+    c.execute("UPDATE ticket SET status='lost'")
+    c.execute("UPDATE ticket_leg SET result='lost'")
+    c.commit()
+    s = M.stats_doc(c, now)
+    assert s["total"]["n"] == 1 and s["total"]["lost"] == 1  # doar m10
+    assert sum(t["n"] for t in s["tiers"]) == 1
+
+
 def test_started_match_is_not_put_on_a_ticket(tmp_path, monkeypatch):
     import sqlite3
     from datetime import date, datetime, timezone

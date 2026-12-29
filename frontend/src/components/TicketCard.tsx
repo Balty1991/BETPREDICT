@@ -139,6 +139,7 @@ export function ticketTitle(t: Ticket) {
   }
   if (t.lottery || t.variant === 'loterie') return `Loterie ~${t.target_odds ?? Math.round(t.total_odds)}`;
   if (isSafeTicket(t)) return `Bilet sigur ~${t.target_odds ?? Math.round(t.total_odds)}`;
+  if (t.kind === 'muse' && t.variant && !['m5', 'm10', 'm50', 'm100', 'm500'].includes(t.variant)) return t.variant_label ?? 'Bilet Muse';
   if (t.target_odds) return `Bilet cotă ~${t.target_odds}`;
   return t.variant_label ?? 'Bilet';
 }
