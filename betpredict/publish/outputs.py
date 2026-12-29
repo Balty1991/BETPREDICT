@@ -722,6 +722,12 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
         write_json(out_root / "api" / "leg_watch.json", leg_watch_doc(conn))
     except Exception as exc:  # noqa: BLE001
         _soft("urmărirea biletelor jucate", exc)
+    try:  # datele celei de-a doua aplicații (informativă, fără cote)
+        from betpredict.publish.app2 import publish as publish_app2
+
+        publish_app2(conn, out_root)
+    except Exception as exc:  # noqa: BLE001
+        _soft("a doua aplicație", exc)
     try:  # analiza pe meci: api/match/<id>.json (ofertă Superbet, următoarele 3 zile)
         from betpredict.publish.match_analysis import publish_match_analysis
 
