@@ -126,6 +126,36 @@ def test_muse_extra_variant_with_label_built_but_not_counted(monkeypatch, tmp_pa
     assert sum(t["n"] for t in s["tiers"]) == 1
 
 
+def test_muse_contra_withdrawn_when_removed_from_picks(monkeypatch, tmp_path):
+    # 29.12.2026: Alin a cerut ștergerea biletelor „Contra” din aplicație. Scoase din picks,
+    # la următorul build biletul pending devine 'replaced' și dispare din muse_doc;
+    # biletul de duel din aceeași zi NU e atins de retragere.
+    picks = {"days": {"2026-11-14": {"tickets": [
+        {"variant": "m10", "target": 10, "legs": [
+            {"home": "Alpha", "away": "Beta", "market": "1x2", "selection": "HOME", "line": 0, "odds": 2.0, "reason": "formă bună"}]},
+        {"variant": "contra1", "label": "Contra · Test", "target": 999, "legs": [
+            {"home": "Gamma", "away": "Delta", "market": "over_under", "selection": "UNDER", "line": 0.5, "odds": 9.0, "reason": "contra"}]},
+    ]}}}
+    p = tmp_path / "picks.json"
+    p.write_text(json.dumps(picks), encoding="utf-8")
+    monkeypatch.setattr(M, "PICKS_PATH", p)
+    c = _db()
+    now = datetime(2026, 11, 14, 8, tzinfo=timezone.utc)
+    assert M.build(c, date(2026, 11, 14), now)["tickets"] == 2
+    # varianta contra dispare din picks → următorul build o retrage
+    picks["days"]["2026-11-14"]["tickets"] = picks["days"]["2026-11-14"]["tickets"][:1]
+    p.write_text(json.dumps(picks), encoding="utf-8")
+    rep = M.build(c, date(2026, 11, 14), now)
+    assert rep["withdrawn"] == 1 and rep["tickets"] == 0
+    st = {r["variant"]: r["status"] for r in c.execute("SELECT variant, status FROM ticket WHERE kind='muse'")}
+    assert st == {"m10": "pending", "contra1": "replaced"}  # duelul rămâne neatins
+    doc = M.muse_doc(c, date(2026, 11, 14))
+    assert len(doc["today"]) == 1 and all(x["variant"] != "contra1" for x in doc["today"])
+    assert all(x["variant"] != "contra1" for x in doc["history"])  # 'replaced' nu intră nici în istoric
+    # idempotent: a doua rulare nu mai retrage nimic
+    assert M.build(c, date(2026, 11, 14), now)["withdrawn"] == 0
+
+
 def test_started_match_is_not_put_on_a_ticket(tmp_path, monkeypatch):
     import sqlite3
     from datetime import date, datetime, timezone

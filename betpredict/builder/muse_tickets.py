@@ -83,8 +83,13 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
 
     now = now or datetime.now(timezone.utc)
     day_doc = (_load_picks().get("days") or {}).get(today.isoformat())
+    # Retragerea biletelor „Contra” (29.12.2026): o variantă extra scoasă din picks nu mai are
+    # ce căuta în aplicație — biletul ei încă în joc devine 'replaced' (mecanismul casei: iese
+    # din listări și din statistici). Se ating DOAR biletele cu contra=true, niciodată duelul.
+    present = {t.get("variant") for t in (day_doc or {}).get("tickets") or []}
+    withdrawn = _withdraw_contra(conn, today, present)
     if not day_doc:
-        return {"tickets": 0}
+        return {"tickets": 0, "withdrawn": withdrawn}
     made = 0
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
     for t in day_doc.get("tickets") or []:
@@ -137,7 +142,7 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
                     (tid, None, m["id"], f"{leg['market']}|{float(leg.get('line') or 0):g}", leg["selection"],
                      float(leg["odds"]), "superbet"))
         made += 1
-    return {"tickets": made}
+    return {"tickets": made, "withdrawn": withdrawn}
 
 
 def _is_contra(notes_raw: Any) -> bool:
@@ -147,6 +152,23 @@ def _is_contra(notes_raw: Any) -> bool:
         return bool((json.loads(notes_raw or "{}") or {}).get("contra"))
     except (ValueError, TypeError):
         return False
+
+
+def _withdraw_contra(conn: sqlite3.Connection, today: date, present: set) -> int:
+    """Marchează 'replaced' biletele „Contra” încă în joc ale zilei al căror variant nu mai e în picks.
+
+    Se aplică DOAR biletelor cu notes.contra=true (variantele extra cu label); variantele
+    duelului (m10/m50/m100/m500) nu au contra în notes, deci nu sunt atinse niciodată.
+    Idempotent: după retragere statusul nu mai e 'pending', deci rulările următoare nu-l mai văd.
+    """
+    rows = conn.execute(
+        "SELECT id, variant, notes FROM ticket WHERE kind=? AND day=? AND status='pending'",
+        (KIND, today.isoformat())).fetchall()
+    gone = [r["id"] for r in rows if _is_contra(r["notes"]) and r["variant"] not in present]
+    if gone:
+        with conn:
+            conn.executemany("UPDATE ticket SET status='replaced' WHERE id=?", [(i,) for i in gone])
+    return len(gone)
 
 
 def _agg(conn: sqlite3.Connection, variant: Optional[str], kind: str = KIND, since: Optional[str] = None,
@@ -208,7 +230,7 @@ def muse_doc(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
     # Biletele de azi PLUS cele încă în joc din zilele trecute: un bilet pe
     # orizont de 2–7 zile nu are voie să dispară din rubrică a doua zi.
     today_rows = conn.execute(
-        "SELECT * FROM ticket WHERE kind=? AND (day=? OR status='pending') "
+        "SELECT * FROM ticket WHERE kind=? AND (day=? OR status='pending') AND status!='replaced' "
         "ORDER BY day DESC, target_odds, id",
         (KIND, today.isoformat())).fetchall()
     hist_rows = conn.execute(
