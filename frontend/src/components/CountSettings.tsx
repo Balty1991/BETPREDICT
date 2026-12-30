@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { isNativeApp, nativeNotify } from '@/lib/native';
 import { useStore, actions } from '@/lib/store';
 import { dailyCapLei } from '@/lib/stake';
 import { COUNT_GROUPS, FEW, countSummary, wanted, type Counts } from '@/lib/counts';
@@ -14,6 +17,9 @@ export function CountSettings() {
   const cap = useStore((s) => dailyCapLei(s.settings));
   const set = (c: Counts) => actions.setSettings({ ticketCounts: c });
   const sum = countSummary(counts, budget);
+  // aplicația Android veche nu știe să țină cont de alegere la notificări
+  const [old, setOld] = useState(false);
+  useEffect(() => { if (isNativeApp()) nativeNotify.status().then((s) => setOld(!s.prefs.ticket_counts), () => {}); }, []);
   const over = cap > 0 && sum.lei > cap;
   return (
     <div className="space-y-4">
@@ -43,7 +49,8 @@ export function CountSettings() {
           })}
         </section>
       ))}
-      <p className="text-[13px] leading-snug text-muted-foreground">Cel mai mare număr e cât face Robotul acum. Unele zile au mai puține meciuri bune, deci pot fi și mai puține bilete. 0 ascunde treapta. Biletele marcate „Îl joc” se văd mereu, iar statisticile numără în continuare toate biletele.</p>
+      <p className="text-[13px] leading-snug text-muted-foreground">Cel mai mare număr e cât face Robotul acum. Unele zile au mai puține meciuri bune, deci pot fi și mai puține bilete. 0 ascunde treapta. Biletele marcate „Îl joc” se văd mereu, iar statisticile numără în continuare toate biletele. Notificările din aplicația Android urmează aceeași alegere.</p>
+      {old && <p className="text-[14px] text-warn">Notificările tale încă vin pentru toate biletele. <Link to="/setari?grup=notificari" className="font-semibold underline">Actualizează aplicația</Link> ca să țină cont de alegere.</p>}
     </div>
   );
 }

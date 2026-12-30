@@ -89,7 +89,7 @@ export default function TicketsPage() {
   // 7 zile
   const weekT = active.filter((t) => t.kind === 'acca_week').sort(byOdds);
   // Test: în joc din tablou; rezultatele direct din istoric (tabloul zilei nu păstrează biletele Test decontate din zilele trecute)
-  const testTix = active.filter((t) => t.test && t.variant !== 'r43' && (isLong(t) || isCorner(t)));
+  const testTix = all.filter((t) => !finished(t) && !shownTop.has(String(t.id)) && t.test && t.variant !== 'r43' && (isLong(t) || isCorner(t)));
   const testDone = (history.data ?? []).filter((t) => t.test && t.kind !== 'acca_sa' && finished(t) && afterReset(t)).sort(byNewest);
   // Ale mele
   const now = useNow();

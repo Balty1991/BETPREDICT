@@ -18,6 +18,8 @@ final class NotifyPrefs {
     static final String WEEKLY = "weekly";
     static final String LEGS = "legs";
     static final String QUIET = "quiet_hours";
+    /** „Câte bilete vrei”: doar treptele limitate, ca {"acca_super:s50": 1}. Lipsa unei trepte = toate. */
+    static final String COUNTS = "ticket_counts";
 
     static final String[] TYPES = { TICKETS_NEW, TICKETS_WON, TICKETS_LOST, PYRAMID, DAILY, WEEKLY, LEGS };
 
@@ -57,13 +59,19 @@ final class NotifyPrefs {
         JSONObject o = new JSONObject();
         for (String t : TYPES) o.put(t, get(c, t));
         o.put(QUIET, get(c, QUIET));
+        o.put(COUNTS, counts(c));
         return o;
+    }
+
+    static JSONObject counts(Context c) {
+        try { return new JSONObject(sp(c).getString(COUNTS, "{}")); } catch (JSONException e) { return new JSONObject(); }
     }
 
     static void apply(Context c, JSONObject in) {
         SharedPreferences.Editor e = sp(c).edit();
         for (String t : TYPES) if (in.has(t)) e.putBoolean(t, in.optBoolean(t, defaultFor(t)));
         if (in.has(QUIET)) e.putBoolean(QUIET, in.optBoolean(QUIET, true));
+        if (in.optJSONObject(COUNTS) != null) e.putString(COUNTS, in.optJSONObject(COUNTS).toString());
         e.apply();
     }
 }

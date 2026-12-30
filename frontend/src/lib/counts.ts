@@ -3,9 +3,9 @@ import { getJSON, useAsync } from './fetcher';
 import { loadTickets, loadTicketsHistoryLite } from './data';
 import { addDays, todayRo } from './format';
 import { isLostTicket } from './board';
-import { useStore } from './store';
+import { getState, subscribeState, useStore } from './store';
+import { isNativeApp, nativeNotify } from './native';
 import { budgetBase } from './stake';
-import { ticketValue } from './value';
 import type { SectionId } from './sections';
 import type { Ticket } from './types';
 
@@ -48,7 +48,11 @@ const limited = (counts: Counts | undefined, key: string) => wanted(counts, key)
 
 /** Treapta unui bilet; `null` la cele fără limită (piramide, cote mărite, Test, variante în plus). */
 export function tierKey(t: Ticket): string | null {
-  if (t.extra || (t.test && t.kind !== 'acca_sa' && t.kind !== 'acca_r2')) return null;
+  return t.extra || isTrial(t) ? null : keyOf(t);
+}
+/** Biletele de probă ale Robotului și ale cornerelor: nu ocupă locuri, dar nu apar nici pe o cotă limitată de tine. */
+const isTrial = (t: Ticket) => !!t.test && t.kind !== 'acca_sa' && t.kind !== 'acca_r2';
+function keyOf(t: Ticket): string | null {
   const v = String(t.variant ?? '');
   // biletele de peste 500 stau pe treapta „500+”
   const k = t.kind === 'acca_super' && /^s1000+$/.test(v) ? 's500' : t.kind === 'acca_corners' && /^1000+$/.test(v) ? '500' : v;
@@ -60,13 +64,19 @@ const open = (t: Ticket) => (!t.status || t.status === 'pending') && !isLostTick
 
 /** Biletele care nu se arată după alegerea din Setări.
  *  Pe zi: primele N ale zilei, chiar dacă s-au terminat. În joc deodată: primele N neterminate, iar când unul se termină vine următorul.
- *  Ordinea e cea în care au apărut (la aceeași rulare, întâi cel mai valoros), ca lista să nu se schimbe de la o oră la alta.
+ *  Ordinea e cea în care au apărut, ca lista să nu se schimbe de la o oră la alta. Aceeași regulă o au notificările:
+ *  serverul grupează biletele (publish/notify.py), telefonul alege (mobile/…/Choice.java).
  *  Un bilet marcat „Îl joc” se vede mereu și își ocupă locul. */
 export function hiddenTickets(tickets: Ticket[], counts: Counts | undefined, mine: ReadonlySet<string>): Set<string> {
   const hidden = new Set<string>();
   if (!counts || ![...TIER.keys()].some((k) => limited(counts, k))) return hidden;
   const groups = new Map<string, Map<string, Ticket>>();
   for (const t of tickets) {
+    if (isTrial(t)) {
+      const k = keyOf(t);
+      if (k && limited(counts, k) && !mine.has(String(t.id))) hidden.add(String(t.id));
+      continue;
+    }
     const key = tierKey(t);
     if (!key || !limited(counts, key)) continue;
     const daily = TIER.get(key)!.daily;
@@ -78,7 +88,6 @@ export function hiddenTickets(tickets: Ticket[], counts: Counts | undefined, min
   for (const [g, list] of groups) {
     const n = wanted(counts, g.split('|')[0]);
     const order = [...list.values()].sort((a, b) => Number(mine.has(String(b.id))) - Number(mine.has(String(a.id)))
-      || (a.created_at ?? '').localeCompare(b.created_at ?? '') || (ticketValue(b) ?? 0) - (ticketValue(a) ?? 0)
       || String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
     for (const t of order.slice(n)) if (!mine.has(String(t.id))) hidden.add(String(t.id));
   }
@@ -114,7 +123,9 @@ export function useTicketLimit() {
     const doc = (who: string) => getJSON<Doc>(`api/${who}.json`).catch(() => null);
     const [day, lite, claude, muse] = await Promise.all([loadTickets(today), loadTicketsHistoryLite(), doc('claude'), doc('muse')]);
     const from = addDays(today, -21); // un bilet lung nu stă în joc mai mult
-    return [...lite, ...(day?.tickets ?? []), ...[claude, muse].flatMap((d) => [...(d?.history ?? []), ...(d?.today ?? [])])].filter((t) => (t.date ?? '') >= from);
+    // un bilet apare în mai multe fișiere: rămâne varianta din fișierul rubricii (la Muse treapta e pusă după cota reală)
+    const list = [...lite, ...(day?.tickets ?? []), ...[claude, muse].flatMap((d) => [...(d?.history ?? []), ...(d?.today ?? [])])].filter((t) => (t.date ?? '') >= from);
+    return [...new Map(list.map((t) => [String(t.id), t])).values()];
   }, [on, today]);
   const hidden = useMemo(() => hiddenTickets(all.data ?? NONE, counts, new Set(my.filter((t) => t.followed).map((t) => String(t.id)))), [all.data, counts, my]);
   return useMemo(() => ({
@@ -124,6 +135,22 @@ export function useTicketLimit() {
     off: (key: string) => wanted(counts, key) === 0,
     want: (key: string) => wanted(counts, key),
     /** Câte bilete în joc ale rubricii sunt ascunse de alegere. */
-    hiddenIn: (kind: string) => (all.data ?? NONE).filter((t, i, a) => t.kind === kind && open(t) && hidden.has(String(t.id)) && a.findIndex((x) => x.id === t.id) === i).length,
+    hiddenIn: (kind: string) => (all.data ?? NONE).filter((t) => t.kind === kind && !!tierKey(t) && open(t) && hidden.has(String(t.id))).length,
   }), [on, all.loading, all.data, hidden, counts]);
+}
+
+/** Alegerea ajunge și la notificările aplicației Android, care verifică biletele în fundal, fără site. Doar treptele limitate. */
+export function startCountSync() {
+  if (!isNativeApp()) return;
+  let last = '';
+  const send = () => {
+    const c = getState().settings.ticketCounts;
+    const out = Object.fromEntries([...TIER.keys()].filter((k) => limited(c, k)).map((k) => [k, wanted(c, k)]));
+    const sig = JSON.stringify(out);
+    if (sig === last) return;
+    last = sig;
+    nativeNotify.setPrefs({ ticket_counts: out }).catch(() => { last = ''; });
+  };
+  send();
+  subscribeState(send);
 }

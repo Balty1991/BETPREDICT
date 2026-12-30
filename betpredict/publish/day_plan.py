@@ -9,7 +9,7 @@ import math
 import sqlite3
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Sequence, Set
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from betpredict.timeutil import RO_TZ, canon_utc
 
@@ -60,8 +60,8 @@ def first_kick(t: Dict[str, Any]) -> str:
     return min((canon_utc(l["kickoff_utc"]) if l.get("kickoff_utc") else "" for l in t.get("legs") or [{}]), default="")
 
 
-def choose(tickets: Sequence[Dict[str, Any]], left: float, now: datetime, busy: Sequence[Set[int]] = ()) -> List[Dict[str, Any]]:
-    """Cel mult trei bilete cu cota până la 25, unul de 25–150 și unul mare, după valoare, fără meciuri comune cu altele din plan sau din ``busy``."""
+def ranked(tickets: Sequence[Dict[str, Any]], now: datetime) -> List[Dict[str, Any]]:
+    """Biletele care se mai pot pune întregi și trec de prag, cele mai valoroase întâi."""
     start, pool = canon_utc((now + timedelta(minutes=MARGIN_MIN)).isoformat()), []
     for t in tickets:
         if t.get("kind") not in KINDS or t.get("extra") or t.get("variant") == "r43" or t.get("status") not in (None, "pending") or first_kick(t) <= start:
@@ -69,7 +69,12 @@ def choose(tickets: Sequence[Dict[str, Any]], left: float, now: datetime, busy: 
         v = value(t)
         if v is not None and v >= FLOOR:
             pool.append({"t": t, "lei": stake(t["total_odds"]), "value": v})
-    pool.sort(key=lambda x: (-x["value"], -(x["t"].get("p_ticket") or 0)))
+    return sorted(pool, key=lambda x: (-x["value"], -(x["t"].get("p_ticket") or 0)))
+
+
+def choose(tickets: Sequence[Dict[str, Any]], left: float, now: datetime, busy: Sequence[Set[int]] = ()) -> List[Dict[str, Any]]:
+    """Cel mult trei bilete cu cota până la 25, unul de 25–150 și unul mare, după valoare, fără meciuri comune cu altele din plan sau din ``busy``."""
+    pool = ranked(tickets, now)
     out, sets = [], [set(b) for b in busy]
     for i, (_, n) in enumerate(SLOTS):
         for x in pool:
@@ -85,27 +90,34 @@ def choose(tickets: Sequence[Dict[str, Any]], left: float, now: datetime, busy: 
     return out
 
 
-def save(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Optional[int]:
-    """Planul de azi, o singură dată; întoarce câte bilete are (None = nu e ora sau e deja salvat)."""
+def options(conn: sqlite3.Connection, now: datetime) -> Tuple[List[Dict[str, Any]], float, List[Set[int]]]:
+    """Din ce se alege planul zilei: biletele în joc care n-au fost în planul altei zile, lei rămași și meciurile deja puse."""
     from betpredict.publish.outputs import ticket_json
 
+    ro = now.astimezone(RO_TZ).date()
+    day, monday = ro.isoformat(), (ro - timedelta(days=ro.weekday())).isoformat()
+    spent = conn.execute("SELECT COALESCE(SUM(lei),0) FROM plan_ticket WHERE day>=? AND day<?", (monday, day)).fetchone()[0]
+    old = {r[0] for r in conn.execute("SELECT ticket_id FROM plan_ticket WHERE day<?", (day,))}
+    busy: Dict[int, Set[int]] = defaultdict(set)
+    for tid, mid in conn.execute("""SELECT t.id, l.match_id FROM plan_ticket p JOIN ticket t ON t.id=p.ticket_id JOIN ticket_leg l ON l.ticket_id=t.id
+                                    WHERE t.status='pending' AND p.day<?""", (day,)):
+        busy[tid].add(mid)
+    cur = conn.cursor()
+    cur.row_factory = sqlite3.Row
+    rows = cur.execute(f"SELECT * FROM ticket WHERE status='pending' AND kind IN ({','.join('?' * len(KINDS))}) ORDER BY id", KINDS).fetchall()
+    return [ticket_json(conn, r, with_reasons=False) for r in rows if r["id"] not in old], min(DAY_CAP, max(0, BUDGET - spent)), list(busy.values())
+
+
+def save(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Optional[int]:
+    """Planul de azi, o singură dată; întoarce câte bilete are (None = nu e ora sau e deja salvat)."""
     now = now or datetime.now(timezone.utc)
     ro = now.astimezone(RO_TZ)
     day = ro.date().isoformat()
     ensure(conn)
     if day < SINCE or not HOURS[0] <= ro.hour < HOURS[1] or conn.execute("SELECT 1 FROM plan_day WHERE day=?", (day,)).fetchone():
         return None
-    monday = (ro.date() - timedelta(days=ro.weekday())).isoformat()
-    spent = conn.execute("SELECT COALESCE(SUM(lei),0) FROM plan_ticket WHERE day>=?", (monday,)).fetchone()[0]
-    old = {r[0] for r in conn.execute("SELECT ticket_id FROM plan_ticket")}
-    busy: Dict[int, Set[int]] = defaultdict(set)
-    for tid, mid in conn.execute("""SELECT t.id, l.match_id FROM plan_ticket p JOIN ticket t ON t.id=p.ticket_id JOIN ticket_leg l ON l.ticket_id=t.id
-                                    WHERE t.status='pending'"""):
-        busy[tid].add(mid)
-    cur = conn.cursor()
-    cur.row_factory = sqlite3.Row
-    rows = cur.execute(f"SELECT * FROM ticket WHERE status='pending' AND kind IN ({','.join('?' * len(KINDS))}) ORDER BY id", KINDS).fetchall()
-    got = choose([ticket_json(conn, r, with_reasons=False) for r in rows if r["id"] not in old], min(DAY_CAP, max(0, BUDGET - spent)), now, list(busy.values()))
+    tickets, left, busy = options(conn, now)
+    got = choose(tickets, left, now, busy)
     with conn:
         conn.execute("INSERT INTO plan_day VALUES (?,?)", (day, now.isoformat(timespec="seconds").replace("+00:00", "Z")))
         for i, x in enumerate(got):

@@ -2,14 +2,20 @@
 
 Până acum aplicația Android descărca tot istoricul de bilete și hotăra singură ce anunță, după feluri de bilete scoase între timp: de la cele
 de acum nu mai anunța nimic. Acum serverul scrie anunțurile, iar aplicația doar arată ce n-a mai arătat: ``ch`` = comutatorul din Setări,
-``from``/``until`` = cât timp are rost. Un fel nou de anunț nu mai cere o versiune nouă a aplicației."""
+``until`` = cât timp are rost. Un fel nou de anunț nu mai cere o versiune nouă a aplicației.
+
+30.12: anunțurile țin cont de „Câte bilete vrei” din Setări. Alegerea stă doar în telefon, deci serverul trimite treapta biletului (``tier``)
+și biletele cu care își împarte locurile (``group``), iar telefonul hotărăște (``Choice.java``), cu aceeași regulă ca ``frontend/src/lib/counts.ts``.
+La „Ce joc azi” trimite și toate biletele din care se poate alege (``pool``), ca planul să se refacă doar din cele alese."""
 from __future__ import annotations
 
+import json
+import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
-from betpredict.publish.day_plan import KINDS, first_kick, value
+from betpredict.publish.day_plan import KINDS, SLOTS, first_kick, options, ranked, slot, value
 from betpredict.timeutil import canon_utc
 
 FRESH_H = 24            # un bilet terminat se anunță cel mult o zi mai târziu
@@ -18,6 +24,59 @@ NEW_VALUE = 0.90        # bilet apărut după planul de dimineață: se anunță
 ONE_LEFT_ODDS = 10.0
 PYRAMIDS = ("p120", "psa")
 MAX_ITEMS = 40
+POOL_MAX = 40
+# treptele din Setări → „Câte bilete vrei”: True = se numără pe zi, False = câte stau în joc deodată (la fel ca în counts.ts)
+TIERS = {"acca_super:s10": True, "acca_super:s50": True, "acca_super:s100": False, "acca_super:s500": False,
+         "acca_corners:10": True, "acca_corners:50": True, "acca_corners:100": False, "acca_corners:500": False,
+         "acca_sa:sa10": True, "acca_sa:sa50": False, "acca_sa:sa100": False,
+         "acca_week:w1": False, "acca_week:w2": False, "acca_week:w3": False,
+         "claude:e10": True, "claude:e100": True, "claude:e500": True, "claude:e1000": True, "claude:week": False,
+         "muse:m10": True, "muse:m50": True, "muse:m100": True, "muse:m500": True,
+         "acca_r2:r2_10": True, "acca_r2:r2_50": False, "acca_r2:r2_100": False}
+
+
+def _trial(t: Mapping[str, Any]) -> bool:
+    return bool(json.loads(t["notes"] or "{}").get("test")) and t["kind"] not in ("acca_sa", "acca_r2")
+
+
+def tier(t: Mapping[str, Any]) -> Optional[str]:
+    """Treapta din Setări; None = fără limită (piramide, variante în plus)."""
+    kind, v = t["kind"], str(t["variant"] or "")
+    if json.loads(t["notes"] or "{}").get("extra"):
+        return None
+    if kind in ("acca_super", "acca_corners") and re.fullmatch(r"s?1000+", v):
+        v = "s500" if kind == "acca_super" else "500"
+    return key if (key := f"{kind}:{v}") in TIERS else None
+
+
+class Groups:
+    """Pentru fiecare bilet, biletele cu care își împarte locurile treptei: cele din aceeași zi sau cele în joc în același timp."""
+
+    def __init__(self, conn: sqlite3.Connection, now: str) -> None:
+        cur = conn.cursor()
+        cur.row_factory = sqlite3.Row
+        since = (datetime.fromisoformat(now.replace("Z", "+00:00")) - timedelta(days=21)).date().isoformat()
+        rows = cur.execute(f"""SELECT id, kind, variant, notes, day, status, created_at, settled_at,
+                                      EXISTS (SELECT 1 FROM ticket_leg l WHERE l.ticket_id=ticket.id AND l.result='lost') AS lost
+                               FROM ticket WHERE day>=? AND status!='replaced' AND kind IN ({','.join('?' * len(KINDS))}) ORDER BY id""", (since, *KINDS)).fetchall()
+        self.now, self.rows, self.by = now, rows, {}
+        for r in rows:
+            if (k := tier(r)) and not _trial(r):
+                self.by.setdefault(k, []).append(r)
+
+    def of(self, r: Mapping[str, Any]) -> Dict[str, Any]:
+        k = tier(r)
+        if not k:
+            return {}
+        if _trial(r):  # biletele de probă nu ocupă locuri, dar nu se anunță pe o cotă limitată
+            return {"tid": r["id"], "tier": k, "test": True}
+        if TIERS[k]:
+            ids = [x["id"] for x in self.by.get(k, []) if x["day"] == r["day"]]
+        else:
+            at = canon_utc(r["settled_at"]) if r["settled_at"] and r["status"] != "pending" else self.now
+            ids = [x["id"] for x in self.by.get(k, []) if canon_utc(x["created_at"]) <= at
+                   and (not x["lost"] if x["status"] == "pending" else bool(x["settled_at"]) and canon_utc(x["settled_at"]) >= at)]
+        return {"tid": r["id"], "tier": k, "group": ids}
 
 
 def _odds(x: float) -> str:
@@ -46,8 +105,17 @@ def name(t: Dict[str, Any]) -> str:
     return f"{base} {around}"
 
 
+def _label(l: Dict[str, Any]) -> str:
+    """Combinațiile vin ca „bb A; B|A; B”: pe telefon rămâne „A + B”."""
+    return re.sub(r"^bb ", "", str(l["label"]).split("|")[0]).replace("; ", " + ")
+
+
+def _plan_line(t: Dict[str, Any], odds: float, lei: float) -> str:
+    return f"{name(t)} · cota {_odds(odds)} · {_lei(lei)}"
+
+
 def _legs(t: Dict[str, Any]) -> List[str]:
-    return [f"{l['home']} – {l['away']}: {l['label']} @{_odds(l['odds'] or 0)}" for l in t["legs"]]
+    return [f"{l['home']} – {l['away']}: {_label(l)} @{_odds(l['odds'] or 0)}" for l in t["legs"]]
 
 
 def doc(conn: sqlite3.Connection, plan: Dict[str, Any], now: Optional[datetime] = None) -> Dict[str, Any]:
@@ -57,17 +125,25 @@ def doc(conn: sqlite3.Connection, plan: Dict[str, Any], now: Optional[datetime] 
     iso = lambda d: canon_utc(d.isoformat())  # noqa: E731
     t0, items = iso(now), []
 
-    def add(id_: str, ch: str, title: str, text: str, url: str, until: str, lines: Optional[List[str]] = None) -> None:
+    def add(id_: str, ch: str, title: str, text: str, url: str, until: str, lines: Optional[List[str]] = None,
+            more: Optional[Dict[str, Any]] = None) -> None:
         if until > t0:
-            items.append({"id": id_, "ch": ch, "title": title, "text": text, "url": url, "until": until, **({"lines": lines} if lines else {})})
+            items.append({"id": id_, "ch": ch, "title": title, "text": text, "url": url, "until": until, **({"lines": lines} if lines else {}), **(more or {})})
 
     today, planned = plan.get("today"), {x["id"] for d in plan.get("days") or [] for x in d["tickets"]}
+    groups = Groups(conn, t0)
     if today is not None:
-        if today:
+        if today and min(x["first_kick"] for x in today) > t0:
+            free, left, busy = options(conn, now)
+            pool = [x for x in ranked(free, now) if not any(b & {l["match_id"] for l in x["t"]["legs"]} for b in busy)][:POOL_MAX]
+            rows = {r["id"]: r for r in groups.rows}
             add(f"plan-{plan['day']}", "daily", f"Ce joc azi: {_n(len(today), 'bilet', 'bilete')}, {_lei(sum(x['lei'] for x in today))}",
                 "Alese după valoarea la 1 leu, fără meciuri comune.", "#/bilete?fila=top", min(x["first_kick"] for x in today),
-                [f"{name(x)} · cota {_odds(x['odds'])} · {_lei(x['lei'])}" for x in today])
-        else:
+                [_plan_line(x, x["odds"], x["lei"]) for x in today],
+                {"left": left, "slots": [n for _, n in SLOTS], "pool": [
+                    {"line": _plan_line(x["t"], x["t"]["total_odds"], x["lei"]), "lei": x["lei"], "slot": slot(x["t"]["total_odds"]),
+                     "m": [l["match_id"] for l in x["t"]["legs"]], **(groups.of(rows[x["t"]["id"]]) if x["t"]["id"] in rows else {})} for x in pool]})
+        elif not today:
             noon = datetime.fromisoformat(f"{plan['day']}T14:00:00+00:00")
             add(f"plan-{plan['day']}", "daily", "Azi mai bine sari peste", "Niciun bilet nu trece de pragul de valoare. Banii rămân pentru altă zi.",
                 "#/bilete?fila=top", iso(noon))
@@ -87,11 +163,12 @@ def doc(conn: sqlite3.Connection, plan: Dict[str, Any], now: Optional[datetime] 
         o = t.get("settled_odds") or t["total_odds"] or 0
         url = "#/piramida" if r["kind"] == "pyramid" else "#/bilete?fila=istoric"
         if r["status"] == "won":
-            add(f"won-{r['id']}", "tickets_won", f"Bilet câștigat: {name(t)}", f"Cota {_odds(o)}, {_n(t['legs_count'], 'meci', 'meciuri')}.", url, stop(r["settled_at"]))
+            add(f"won-{r['id']}", "tickets_won", f"Bilet câștigat: {name(t)}", f"Cota {_odds(o)}, {_n(t['legs_count'], 'meci', 'meciuri')}.", url, stop(r["settled_at"]), more=groups.of(r))
         else:
             miss = next((l for l in t["legs"] if l["result"] == "lost"), None)
             add(f"lost-{r['id']}", "tickets_lost", f"Bilet pierdut: {name(t)}",
-                f"Cota {_odds(o)}." + (f" A căzut {miss['home']} – {miss['away']} ({miss['label']})." if miss else ""), url, stop(r["settled_at"]))
+                f"Cota {_odds(o)}." + (f" A căzut {miss['home']} – {miss['away']} ({_label(miss)})." if miss else ""), url, stop(r["settled_at"]),
+                more=groups.of(r))
 
     for r in cur.execute(f"""SELECT * FROM ticket WHERE status='pending' AND COALESCE(variant,'')!='r43' AND (kind IN ({q}) OR kind='pyramid' AND variant IN ({','.join('?' * len(PYRAMIDS))}))
                              AND created_by IN ('robot','claude','muse') ORDER BY id DESC""", (*KINDS, *PYRAMIDS)).fetchall():
@@ -106,10 +183,10 @@ def doc(conn: sqlite3.Connection, plan: Dict[str, Any], now: Optional[datetime] 
             l = open_[0]
             end = iso(datetime.fromisoformat(canon_utc(l["kickoff_utc"]).replace("Z", "+00:00")) + timedelta(minutes=100))
             add(f"one-{r['id']}", "tickets_won", f"Mai lipsește un meci: {name(t)}, cota {_odds(t['total_odds'])}",
-                f"Rămâne {l['home']} – {l['away']}: {l['label']}. Vezi pe Superbet dacă ai cash-out.", "#/bilete", end)
+                f"Rămâne {l['home']} – {l['away']}: {_label(l)}. Vezi pe Superbet dacă ai cash-out.", "#/bilete", end, more=groups.of(r))
         elif today is not None and r["id"] not in planned and len(open_) == len(legs) and canon_utc(r["created_at"]) >= iso(now - timedelta(hours=NEW_H)):
             v = value(t)
             if v is not None and v >= NEW_VALUE and canon_utc(r["created_at"]) > canon_utc(plan["saved_at"]):
                 add(f"new-{r['id']}", "tickets_new", f"Bilet nou: {name(t)}, cota {_odds(t['total_odds'])}",
-                    f"{_n(len(legs), 'meci', 'meciuri')}. 1 leu valorează {_odds(v)}.", "#/bilete", first_kick(t))
+                    f"{_n(len(legs), 'meci', 'meciuri')}. 1 leu valorează {_odds(v)}.", "#/bilete", first_kick(t), more=groups.of(r))
     return {"schema": "betpredict.notify.v1", "generated_at": t0, "items": items[:MAX_ITEMS]}

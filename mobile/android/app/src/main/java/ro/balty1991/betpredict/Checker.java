@@ -16,6 +16,7 @@ import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -78,7 +79,11 @@ final class Checker {
                 JSONObject next = new JSONObject();
                 List<JSONObject> fresh = unseen(new JSONObject(h.body), parseState(st.getString("notify_seen", "{}")), isoNow(),
                     System.currentTimeMillis() / 86_400_000L, next);
-                if (seeded) for (JSONObject i : fresh) announce(c, r, i);
+                if (seeded && !fresh.isEmpty()) {
+                    JSONObject counts = NotifyPrefs.counts(c);
+                    Set<String> played = Choice.played(c.getSharedPreferences("betpredict_mine", Context.MODE_PRIVATE).getString("payload", "{}"));
+                    for (JSONObject i : fresh) if (!Choice.hidden(i, counts, played)) announce(c, r, Choice.plan(i, counts, played));
+                }
                 ed.putString("notify_seen", next.toString());
                 if (h.etag != null) ed.putString("etag_notify", h.etag); else ed.remove("etag_notify");
             }

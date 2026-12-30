@@ -90,3 +90,43 @@ def test_announcements(conn):
     near = NOW + timedelta(hours=6)
     assert N.doc(conn, P.doc(conn, near), near)["items"][-1]["id"] == f"one-{c_}"
     assert not [i for i in N.doc(conn, P.doc(conn, night + timedelta(days=2)), night + timedelta(days=2))["items"]]
+
+
+def test_announcements_carry_the_tier_and_its_group(conn):
+    """„Câte bilete vrei” se aplică în telefon: serverul trimite treapta, biletele care împart locurile și din ce se alege planul."""
+    a, b, c_ = (ticket(conn, "acca_super", "s10", 10, [k, k + 1, k + 2, k + 3], 1.8, 0.04) for k in (1, 5, 9))
+    old, big = (ticket(conn, "acca_corners", v, 100, [k, k + 1, k + 2, k + 3], 3.2) for v, k in (("100", 20), ("1000", 24)))
+    big2 = ticket(conn, "acca_corners", "500", 500, [28, 29, 30, 31], 4.8)
+    P.save(conn, NOW)
+    plan = next(i for i in N.doc(conn, P.doc(conn, NOW), NOW)["items"] if i["id"].startswith("plan-"))
+    assert {x["tid"] for x in plan["pool"][:3]} == {a, b, c_} and plan["slots"] == [3, 1, 1] and plan["left"] == P.DAY_CAP
+    assert plan["pool"][0]["tier"] == "acca_super:s10" and plan["pool"][0]["group"] == [a, b, c_] and plan["pool"][0]["m"] == [1, 2, 3, 4]
+    assert plan["pool"][0]["line"] == plan["lines"][0] and [x["line"] for x in plan["pool"][:3]] == plan["lines"][:3]
+    night = NOW + timedelta(hours=14)
+    settle(conn, a, "lost", night, lost=1)
+    settle(conn, old, "lost", night, lost=20)
+    settle(conn, big, "won", night)
+    late = ticket(conn, "acca_corners", "500", 500, [32, 33, 34, 35], 4.8, created=night + timedelta(minutes=5))
+    now = night + timedelta(hours=1)
+    items = {i["id"]: i for i in N.doc(conn, P.doc(conn, now), now)["items"]}
+    # pe zi se numără și cele terminate; „în joc deodată” doar cele neterminate când s-a decis biletul
+    assert items[f"lost-{a}"]["group"] == [a, b, c_] and (items[f"won-{big}"]["tier"], items[f"won-{big}"]["group"]) == ("acca_corners:500", [big, big2])
+    row = conn.execute("SELECT * FROM ticket WHERE id=?", (late,)).fetchone()
+    assert N.Groups(conn, now.strftime("%Y-%m-%dT%H:%M:%SZ")).of(row)["group"] == [big2, late]
+    trial = {"id": 9, "kind": "acca_super", "variant": "s100", "notes": '{"test": true}'}
+    assert N.Groups(conn, "2026-12-30T00:00:00Z").of(trial) == {"tid": 9, "tier": "acca_super:s100", "test": True}
+    assert N.tier({"kind": "pyramid", "variant": "psa", "notes": None}) is None
+
+
+def test_tiers_match_the_app():
+    import re
+    from pathlib import Path
+
+    src = (Path(__file__).parents[2] / "frontend/src/lib/counts.ts").read_text(encoding="utf-8")
+    got = {f"{kind}:{v}": day == "true" for kind, body in re.findall(r"tiers\('(\w+)', (\[\[.*?\]\])\)", src) for v, day in re.findall(r"\['(\w+)', '[^']*', \d+, (true|false)", body)}
+    assert got == N.TIERS
+
+
+def test_label_of_a_combination_is_readable():
+    lab = "bb Peste 0.5 goluri; Peste 7.5 cornere|Peste 0.5 goluri; Peste 7.5 cornere"
+    assert N._label({"label": lab}) == "Peste 0.5 goluri + Peste 7.5 cornere" and N._label({"label": "1"}) == "1"
