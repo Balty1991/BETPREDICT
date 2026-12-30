@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { CalendarRange, Goal, Ticket as TicketIcon, Rocket, Target, Flag, Dices, Trophy } from 'lucide-react';
+import { CalendarRange, Goal, SlidersHorizontal, Ticket as TicketIcon, Rocket, Target, Flag, Dices, Trophy } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadTicketsHistory, loadTicketsHistoryLite } from '@/lib/data';
 import { useNow, usePersistMySettlement, useSettledTickets, useStuck, useTodayBoard } from '@/lib/hooks';
@@ -19,6 +19,8 @@ import { TestTab } from '@/components/tickets/TestTab';
 import { Robot2, isR2 } from '@/components/tickets/Robot2';
 import { SaAlarm, SaWatch } from '@/components/tickets/SaWatch';
 import { TopTab } from '@/components/tickets/TopTab';
+import { LimitNote } from '@/components/tickets/LimitNote';
+import { useTicketLimit } from '@/lib/counts';
 import { ExtraSet } from '@/components/tickets/ExtraSet';
 import { Group, Heroes, Ladder, Rows } from '@/components/tickets/parts';
 import {
@@ -49,7 +51,8 @@ export default function TicketsPage() {
   const history = { data: historyFull.data ?? historyLite.data, loading: historyLite.loading && !historyFull.data };
   const track = useAsync(() => getJSON<TrackDoc>('api/stats/super_tickets.json').catch(() => null), []);
   const ctrack = useAsync(() => getJSON<CornerDoc>('api/stats/corner_tickets.json').catch(() => null), []);
-  const ana = useAnalysts();
+  const limit = useTicketLimit();
+  const ana = useAnalysts(limit.show);
   const showExtra = useStore((s) => !!s.settings.showExtra);
   const showTest = useStore((s) => !!s.settings.showTest);
 
@@ -66,14 +69,15 @@ export default function TicketsPage() {
     .filter((t) => (t.kind === 'acca_corners' || t.kind === 'acca_super' || t.kind === 'acca_week' || t.kind === 'acca_sa' || isR2(t) || mine(t)) && afterReset(t));
 
   // Robot
-  const todayShort = all.filter((t) => isShort(t) && dayOf(t) === today).sort(byLiveThenP);
-  const todayC10 = all.filter((t) => isCorner(t) && t.variant === '10' && !t.extra && !t.test && dayOf(t) === today).sort(byLiveThenP);
+  const todayShort = all.filter((t) => isShort(t) && dayOf(t) === today && limit.show(t)).sort(byLiveThenP);
+  const todayC10 = all.filter((t) => isCorner(t) && t.variant === '10' && !t.extra && !t.test && dayOf(t) === today && limit.show(t)).sort(byLiveThenP);
   const shownTop = new Set([...todayShort, ...todayC10].map((t) => String(t.id)));
-  const active = all.filter((t) => !finished(t) && !shownTop.has(String(t.id)));
+  const active = all.filter((t) => !finished(t) && !shownTop.has(String(t.id)) && limit.show(t));
   const shortOther = active.filter(isShort).sort(byKick);
   const mids = active.filter(isMid).sort(byKick);
   const longs = active.filter((t) => isLong(t) && !t.extra && !t.test).sort(byOdds);
   const extras = active.filter((t) => t.extra && (isLong(t) || isCorner(t))).sort((a, b) => Number(isCorner(a)) - Number(isCorner(b)) || byOdds(a, b));
+  const r2live = active.filter(isR2);
   // Cornere
   const cActive = active.filter((t) => isCorner(t) && !t.extra && !t.test);
   const c10Other = cActive.filter((t) => t.variant === '10').sort(byKick);
@@ -98,7 +102,9 @@ export default function TicketsPage() {
   // Istoric: toate biletele încheiate (Variante în plus / Test doar dacă sunt pornite)
   const done = all.filter((t) => finished(t) && !shownTop.has(String(t.id)) && (!t.extra || showExtra) && (!t.test || t.kind === 'acca_sa' || showTest)).sort(byNewest);
 
-  const busy = loading || history.loading;
+  const busy = loading || history.loading || limit.loading;
+  /** Treapta oprită din Setări dispare cu tot cu titlu, dacă n-are un bilet jucat de mine. */
+  const off = (key: string, list: Ticket[]) => !list.length && limit.off(key);
   const focusT = focus ? (all.find((t) => String(t.id) === focus) ?? testDone.find((t) => String(t.id) === focus)) : undefined;
   const autoTab: Tab = !focusT ? 'robot'
     : isR2(focusT) && !finished(focusT) ? 'robot'
@@ -117,6 +123,7 @@ export default function TicketsPage() {
     document.getElementById(`bilet-${focus}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [focus, busy, tab]);
 
+  const slots = (x: [string, string][]) => x.map(([v, key]): [string, number] => [v, limit.want(key)]).filter(([, n]) => n > 0);
   const ts = track.data?.today_short;
   const tl = track.data?.last ?? [];
   const cl = ctrack.data?.last ?? [];
@@ -132,6 +139,7 @@ export default function TicketsPage() {
   return (
     <div className="nv-page">
       <PageTop title={tab === 'test' ? 'Test' : tab === 'extra' ? 'Variante în plus' : 'Bilete'} back={tab === 'test' || tab === 'extra' ? { to: '/statistici', label: 'Statistici' } : undefined} sub={<><b className="num text-foreground">{total}</b> în joc · <BudgetLine /></>}
+        right={tab !== 'test' && tab !== 'extra' && <Link to="/setari?grup=bilete" className="nv-help" aria-label="Câte bilete vrei"><SlidersHorizontal className="h-[18px] w-[18px]" aria-hidden /></Link>}
         help={<>
           <p><b>Rubrici</b>: toate biletele în joc, după cine le face.</p>
           <p><b>Ce joc azi</b>: câteva bilete alese pentru bugetul tău, cu miza fiecăruia, și primele trei după șansă.</p>
@@ -152,83 +160,86 @@ export default function TicketsPage() {
 
       {tab === 'robot' && (
         <div className="space-y-5">
-          <Group icon={<Target className="h-5 w-5" />} tone="sec-robot" title="Azi · cotă ~10" count={busy ? undefined : todayShort.filter((t) => !finished(t)).length}
+          <LimitNote section="robot" shown={live.robot + r2live.length} />
+          {!off('acca_super:s10', todayShort) && <Group icon={<Target className="h-5 w-5" />} tone="sec-robot" title="Azi · cotă ~10" count={busy ? undefined : todayShort.filter((t) => !finished(t)).length}
             agg={track.data?.short} last={tl.filter((x) => x.variant === 's10')}
             sub="Biletul principal al zilei: 1–4 bilete din meciurile de azi, cotă între 10 și 24. Iese cam 1 din 8.">
-            <Heroes list={todayShort} busy={loading} label="Cotă ~10"
+            <Heroes list={todayShort} busy={loading || limit.loading} label="Cotă ~10"
               empty={<Empty title="Azi fără bilet de ~10" icon={<TicketIcon className="h-8 w-8" />}>
                 {ts && ts.made === 0
                   ? `${ts.matches === 0 ? 'Nu e niciun meci de cluburi' : `Doar ${ts.matches} ${ts.matches === 1 ? 'meci' : 'meciuri'} de cluburi`} cu piețe recomandate între 10 și 24. Nu forțăm biletul; mâine e din nou.`
                   : 'Biletele de ~10 (până la 4 pe zi) apar aici după rularea de dimineață a Robotului.'}
               </Empty>} />
-          </Group>
+          </Group>}
           {shortOther.length > 0 && (
             <Group icon={<Target className="h-5 w-5" />} tone="sec-robot" title="Cotă ~10 · alte zile" count={shortOther.length} sub="Bilete de ~10 făcute în zilele trecute, încă în joc.">
               <Rows list={shortOther} busy={false} empty="" title={rowTitle} />
             </Group>
           )}
-          <Group icon={<Dices className="h-5 w-5" />} tone="sec-robot" title="Cotă ~50" count={busy ? undefined : mids.length}
+          {!off('acca_super:s50', mids) && <Group icon={<Dices className="h-5 w-5" />} tone="sec-robot" title="Cotă ~50" count={busy ? undefined : mids.length}
             agg={track.data?.mid} last={tl.filter((x) => x.variant === 's50')}
             sub="2–3 pe zi, din meciurile următoarelor 48 de ore, cu SuperBonus. Iese cam 1 din 60.">
             <Rows list={mids} busy={busy} title={rowTitle} empty="Niciun bilet de ~50 în joc. Robotul face 2–3 pe zi, din meciurile următoarelor 48 de ore, cu selecții diferite între ele." />
-          </Group>
-          <Group icon={<Rocket className="h-5 w-5" />} tone="sec-robot" title="Bilete mari" count={busy ? undefined : longs.length}
+          </Group>}
+          {!(off('acca_super:s100', longs) && limit.off('acca_super:s500')) && <Group icon={<Rocket className="h-5 w-5" />} tone="sec-robot" title="Bilete mari" count={busy ? undefined : longs.length}
             agg={track.data?.long} last={tl.filter((x) => x.variant !== 's10' && x.variant !== 's50')}
             sub={<><b className="text-warn">Doar de distracție</b>: ies foarte rar. În joc e cel mult unul de 500+; altul vine după ce se termină.</>}>
-            <Ladder tickets={longs.map((t) => (t.variant === 's100' ? t : { ...t, variant: 's500' }))} slots={[['s100', 2], ['s500', 1]]} label={(v) => (v === 's500' ? '500+' : bigLbl(v))} />
+            <Ladder tickets={longs.map((t) => (t.variant === 's100' ? t : { ...t, variant: 's500' }))} slots={slots([['s100', 'acca_super:s100'], ['s500', 'acca_super:s500']])} label={(v) => (v === 's500' ? '500+' : bigLbl(v))} />
             <Rows list={longs} busy={busy} title={rowTitle} empty="Niciun bilet mare în joc. Robotul ține 2 × 100+ și 1 × 500+; unul terminat se înlocuiește la următoarea rulare." />
-          </Group>
-          <Robot2 live={active.filter(isR2)} done={(history.data ?? []).filter((t) => isR2(t) && finished(t))} busy={busy} />
+          </Group>}
+          {!(off('acca_r2:r2_10', r2live) && limit.off('acca_r2:r2_50') && limit.off('acca_r2:r2_100')) && <Robot2 live={r2live} done={(history.data ?? []).filter((t) => isR2(t) && finished(t))} busy={busy} />}
           <StatsLink id="robot" />
         </div>
       )}
 
       {tab === 'cornere' && (
         <div className="space-y-5">
-          <Group icon={<Flag className="h-5 w-5" />} tone="sec-cornere" title="Azi · cornere ~10" count={busy ? undefined : todayC10.filter((t) => !finished(t)).length}
+          <LimitNote section="cornere" shown={live.cornere} />
+          {!off('acca_corners:10', todayC10) && <Group icon={<Flag className="h-5 w-5" />} tone="sec-cornere" title="Azi · cornere ~10" count={busy ? undefined : todayC10.filter((t) => !finished(t)).length}
             agg={ctier('10')} last={cl.filter((x) => x.variant === '10')}
             sub="Până la 4 bilete pe zi, doar din meciurile de azi, câte ajung.">
-            <Heroes list={todayC10} busy={loading} label="Cornere ~10"
+            <Heroes list={todayC10} busy={loading || limit.loading} label="Cornere ~10"
               empty={<p className="nv-none">Azi încă fără bilet de cornere ~10. Apare după rularea Robotului, dacă sunt destule meciuri de azi cu combinația în ofertă.</p>} />
-          </Group>
+          </Group>}
           {c10Other.length > 0 && (
             <Group icon={<Flag className="h-5 w-5" />} tone="sec-cornere" title="Cornere ~10 · alte zile" count={c10Other.length} sub="Bilete de cornere ~10 din zilele trecute, încă în joc.">
               <Rows list={c10Other} busy={false} empty="" />
             </Group>
           )}
-          <Group icon={<Dices className="h-5 w-5" />} tone="sec-cornere" title="Cornere ~50" count={busy ? undefined : c50.length}
+          {!off('acca_corners:50', c50) && <Group icon={<Dices className="h-5 w-5" />} tone="sec-cornere" title="Cornere ~50" count={busy ? undefined : c50.length}
             agg={ctier('50')} last={cl.filter((x) => x.variant === '50')}
             sub="Până la 3 pe zi, din meciurile următoarelor 48 de ore. Prețul e slab: 1 leu jucat valorează cam 54 de bani, deci miză mică.">
             <Rows list={c50} busy={busy} empty="Niciun bilet de cornere ~50 în joc. Robotul face până la 3 pe zi, când sunt destule meciuri cu combinația în ofertă." />
-          </Group>
-          <Group icon={<Rocket className="h-5 w-5" />} tone="sec-cornere" title="Cornere mari" count={busy ? undefined : cBig.length}
+          </Group>}
+          {!(off('acca_corners:100', cBig) && limit.off('acca_corners:500')) && <Group icon={<Rocket className="h-5 w-5" />} tone="sec-cornere" title="Cornere mari" count={busy ? undefined : cBig.length}
             agg={cBigAgg} last={cl.filter((x) => x.variant !== '10' && x.variant !== '50')}
             sub={<><b className="text-warn">Doar de distracție</b>: ies foarte rar, iar 1 leu jucat valorează cam 48 de bani. Când se termină unul, Robotul face altul.</>}>
-            <Ladder tickets={cBig} slots={[['100', 2], ['500', 1]]} label={bigLbl} />
+            <Ladder tickets={cBig} slots={slots([['100', 'acca_corners:100'], ['500', 'acca_corners:500']])} label={bigLbl} />
             <Rows list={cBig} busy={busy} empty="Niciun bilet mare de cornere în joc. Robotul ține 2 × 100+ și 1 × 500+, când sunt destule meciuri." />
-          </Group>
+          </Group>}
           <StatsLink id="cornere" />
         </div>
       )}
 
       {tab === 'sa' && (
         <div className="space-y-5">
-          <Group icon={<Goal className="h-5 w-5" />} tone="sec-sa" title="Cotă ~10" count={busy ? undefined : saT.filter((t) => t.variant === 'sa10').length} agg={saAgg('sa10')}
+          <LimitNote section="sa" shown={live.sa} />
+          {!off('acca_sa:sa10', saT.filter((t) => t.variant === 'sa10')) && <Group icon={<Goal className="h-5 w-5" />} tone="sec-sa" title="Cotă ~10" count={busy ? undefined : saT.filter((t) => t.variant === 'sa10').length} agg={saAgg('sa10')}
             sub={<>
               Doar „1” sau „2” la meciurile unde Superbet plătește pariul și dacă echipa conduce <b>oricând cu 2 goluri</b>, chiar dacă la final nu câștigă. Pariul trebuie pus înainte de meci, la „Final”, nu la Super Cota.
               Pe 1.069 de meciuri, din 1 leu s-au întors 1,00 lei pe selecție, față de 0,96 după scorul final. Pe bilete întregi e prea devreme să știm. Dacă o selecție e salvată de cele 2 goluri, biletul se plătește fără SuperBonus.
             </>}>
             <Heroes list={saT.filter((t) => t.variant === 'sa10')} busy={busy} label="SuperAvantaj ~10"
               empty={<p className="nv-none">Niciun bilet de ~10 în joc. Robotul face unul pe zi, când sunt destule meciuri în ofertă la un preț bun.</p>} />
-          </Group>
-          <Group icon={<Dices className="h-5 w-5" />} tone="sec-sa" title="Cotă ~50" count={busy ? undefined : saT.filter((t) => t.variant === 'sa50').length} agg={saAgg('sa50')}
+          </Group>}
+          {!off('acca_sa:sa50', saT.filter((t) => t.variant === 'sa50')) && <Group icon={<Dices className="h-5 w-5" />} tone="sec-sa" title="Cotă ~50" count={busy ? undefined : saT.filter((t) => t.variant === 'sa50').length} agg={saAgg('sa50')}
             sub="Mereu unul în joc, din meciurile următoarelor 2–3 zile. Iese cam 1 din 60.">
             <Rows list={saT.filter((t) => t.variant === 'sa50')} busy={busy} title={rowTitle} empty="Niciun bilet de ~50 în joc. Apare când sunt destule meciuri în ofertă." />
-          </Group>
-          <Group icon={<Rocket className="h-5 w-5" />} tone="sec-sa" title="Cotă ~100" count={busy ? undefined : saT.filter((t) => t.variant === 'sa100').length} agg={saAgg('sa100')}
+          </Group>}
+          {!off('acca_sa:sa100', saT.filter((t) => t.variant === 'sa100')) && <Group icon={<Rocket className="h-5 w-5" />} tone="sec-sa" title="Cotă ~100" count={busy ? undefined : saT.filter((t) => t.variant === 'sa100').length} agg={saAgg('sa100')}
             sub="Mereu unul în joc, din meciurile următoarelor 2–4 zile. Iese cam 1 din 130.">
             <Rows list={saT.filter((t) => t.variant === 'sa100')} busy={busy} title={rowTitle} empty="Niciun bilet de ~100 în joc. Apare când sunt destule meciuri în ofertă." />
-          </Group>
+          </Group>}
           <SaWatch />
           <StatsLink id="sa" />
         </div>
@@ -236,14 +247,15 @@ export default function TicketsPage() {
 
       {tab === 'zile' && (
         <div className="space-y-5">
+          <LimitNote section="zile" shown={live.zile} />
           <SaAlarm />
-          <Group icon={<CalendarRange className="h-5 w-5" />} tone="sec-zile" title="Pe mai multe zile" count={busy ? undefined : weekT.length}
+          {!(off('acca_week:w1', weekT) && limit.off('acca_week:w2') && limit.off('acca_week:w3')) && <Group icon={<CalendarRange className="h-5 w-5" />} tone="sec-zile" title="Pe mai multe zile" count={busy ? undefined : weekT.length}
             sub={<>
               <b>3 zile</b>: 8–12 meciuri, cel mult 4 pe zi, cota între 50 și 95; iese cam 1 din 95. <b>7 zile</b>: 12–16 meciuri, cota între 200 și 400; iese cam 1 din 400. <b>Big win</b>: cel puțin 21 de meciuri, cota între 4.000 și 8.000 și încă +80% SuperBonus; iese cam 1 din 10.000, deci e loterie curată.
               Toate cotele sunt de la 1,42 în sus, ca să intre la SuperBonus. Robotul ia combinația care valorează cel mai mult: piețe de goluri la preț bun și victorii din SuperAvantaj, cel mult jumătate, câte 6 meciuri pe zi cel mult. În joc stau până la două pe 3 zile, trei pe 7 zile și un big win, cu cel mult 3 meciuri comune: când unul pierde, Robotul face altul la următoarea rulare. Joacă-le cu miză mică și mereu aceeași; un bilet pierdut e regula, nu excepția.
             </>}>
             <Rows list={weekT} busy={busy} title={numbered(weekT, rowTitle)} empty="Biletele apar la următoarea rulare a Robotului, dacă sunt destule meciuri în ofertă." />
-          </Group>
+          </Group>}
           <div className="nv-list">
             <NavRow to="/bilete?fila=claude" mark={<SecMark id="claude" size="sm" />} name="Biletele pe 7 zile ale lui Claude" hint="Până la trei, cu alte meciuri" />
             <NavRow to="/bilete?fila=istoric&produs=zile" mark={<span className="nv-ico nv-ico-sm"><CalendarRange /></span>} name="Biletele terminate" hint="Câștigate și pierdute, pe zile" />
@@ -288,16 +300,16 @@ export default function TicketsPage() {
 }
 
 type Mode = 'limita' | 'azi' | 'rubrici' | 'gata';
-const countLive = (d: { today?: Ticket[]; history?: Ticket[] } | null | undefined) => {
+const countLive = (d: { today?: Ticket[]; history?: Ticket[] } | null | undefined, show: (t: Ticket) => boolean) => {
   if (!d) return undefined;
   const all = new Map([...(d.history ?? []), ...(d.today ?? [])].map((t) => [String(t.id), t]));
-  return [...all.values()].filter((t) => !finished(t) && t.status !== 'partial').length;
+  return [...all.values()].filter((t) => !finished(t) && t.status !== 'partial' && show(t)).length;
 };
 /** Câte bilete Claude și Muse sunt în joc (fișierele lor sunt deja în cache când deschizi fila). */
-function useAnalysts() {
+function useAnalysts(show: (t: Ticket) => boolean) {
   const c = useAsync(() => getJSON<{ today?: Ticket[]; history?: Ticket[] }>('api/claude.json').catch(() => null), []);
   const m = useAsync(() => getJSON<{ today?: Ticket[]; history?: Ticket[] }>('api/muse.json').catch(() => null), []);
-  return { claude: countLive(c.data), muse: countLive(m.data) };
+  return { claude: countLive(c.data, show), muse: countLive(m.data, show) };
 }
 
 /** Rubricile pe un singur rând, derulat lateral: primul bilet se vede fără să cobori. */

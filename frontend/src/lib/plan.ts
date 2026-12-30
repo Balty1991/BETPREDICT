@@ -3,6 +3,7 @@ import type { Ticket } from './types';
 import { getJSON, useAsync } from './fetcher';
 import { loadTicketsHistoryLite } from './data';
 import { useNow, useTodayBoard } from './hooks';
+import { useTicketLimit } from './counts';
 import { useStore } from './store';
 import { budgetBase, dailyCapLei, daySpent, PLAY_KINDS, weekSpent, weekStart } from './stake';
 import { ticketValue } from './value';
@@ -64,19 +65,20 @@ export function usePlan() {
   const lite = useAsync(loadTicketsHistoryLite, []);
   const claude = useAsync(() => analyst('claude'), []);
   const muse = useAsync(() => analyst('muse'), []);
+  const limit = useTicketLimit();
   const mine = useStore((s) => s.myTickets);
   const settings = useStore((s) => s.settings);
   const now = useNow();
-  const loading = board.loading || lite.loading;
+  const loading = board.loading || lite.loading || limit.loading;
   const budget = settings.weeklyBudget ?? 50;
   return useMemo(() => {
     const at = new Date(now), played = mine.filter((t) => t.followed);
     const spent = daySpent(mine, at, budget), weekLeft = Math.max(0, budget - weekSpent(mine, at, budget));
     const left = Math.max(0, Math.min(dailyCapLei(settings) - spent, weekLeft));
     const today = played.filter((t) => roDay((t as { played_at?: string }).played_at ?? t.date ?? t.created_at ?? '') === roDay(at));
-    const plan = makePlan([...board.full, ...(lite.data ?? []), ...(claude.data ?? []), ...(muse.data ?? [])],
+    const plan = makePlan([...board.full, ...(lite.data ?? []), ...(claude.data ?? []), ...(muse.data ?? [])].filter(limit.show),
       { left, budget, now, mine: played.filter((t) => !t.status || t.status === 'pending'), today });
     const days = 7 - Math.round((Date.parse(`${roDay(at)}T12:00:00Z`) - Date.parse(`${weekStart(at)}T12:00:00Z`)) / 86_400_000);
     return { plan, left, spent, weekLeft, days, budget, count: today.length, loading };
-  }, [board.full, lite.data, claude.data, muse.data, mine, settings, now, budget, loading]);
+  }, [board.full, lite.data, claude.data, muse.data, mine, settings, now, budget, loading, limit]);
 }

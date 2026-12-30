@@ -408,3 +408,17 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 .pk-link { display: flex; align-items: center; gap: 4px; min-height: 42px; font-weight: 600; color: hsl(var(--primary)); }
 @media (max-width: 350px) { .pk-main { gap: 10px; } .pk-ring { width: 46px; height: 46px; font-size: 15px; } .pk-odd { width: 66px; } }
 .pk-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -10px 0 -8px; min-height: 40px; font-size: 13.5px; color: hsl(var(--muted-foreground)); }
+
+/* „Câte bilete vrei” (Setări) și nota din rubrici */
+.nv-count-sum { font-size: 15px; line-height: 1.45; }
+.nv-count-sum p + p { margin-top: 4px; font-size: 14px; }
+.nv-count { padding-top: 14px; border-top: 1px solid hsl(var(--nv-line)); }
+.nv-count h3 { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; font-size: 16px; font-weight: 700; }
+.nv-count-row { display: flex; align-items: center; gap: 12px; min-height: 52px; font-size: 15px; }
+.nv-count-row small { display: block; font-size: 13px; color: hsl(var(--muted-foreground)); }
+.nv-count-pick { display: inline-flex; gap: 4px; }
+.nv-count-pick button { width: 40px; height: 44px; border: 1px solid hsl(var(--nv-line)); border-radius: 12px; font-size: 16px; font-weight: 600; color: hsl(var(--muted-foreground)); }
+.nv-count-pick button[aria-pressed='true'] { border-color: hsl(var(--acc)); background: hsl(var(--acc) / 0.22); color: hsl(var(--foreground)); }
+.nv-limit { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 10px; padding: 0 14px; border: 1px solid hsl(var(--nv-line)); border-radius: 14px; font-size: 14px; color: hsl(var(--muted-foreground)); }
+.nv-limit svg { flex: none; width: 16px; height: 16px; }
+.nv-limit b { color: hsl(var(--foreground)); }

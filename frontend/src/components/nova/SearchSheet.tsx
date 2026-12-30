@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { Activity, Archive, BarChart3, Bell, Calculator, FileText, Flag, Layers, LibraryBig, LineChart, Palette, RefreshCcw, Search, Settings, Star, Ticket, Trophy, Wallet, type LucideIcon } from 'lucide-react';
+import { Activity, Archive, BarChart3, Bell, Calculator, FileText, Flag, Layers, LibraryBig, LineChart, Palette, RefreshCcw, Search, Settings, Star, Ticket, Trophy, Wallet, type LucideIcon, SlidersHorizontal } from 'lucide-react';
 import { Sheet } from '@/components/kit';
 import { useDays } from '@/lib/hooks';
 import { addDays, dayLabel, roDay, roTime, todayRo } from '@/lib/format';
@@ -26,6 +26,7 @@ const PLACES: Item[] = [
   { to: '/statistici?rubrica=banca', name: 'Banca și simulare', hint: 'Profit pe zile', words: 'bani profit simulator', icon: LineChart },
   { to: '/statistici?rubrica=sanatate', name: 'Sănătatea predicțiilor', hint: 'Estimat față de ieșit', words: 'calibrare', icon: Activity },
   { to: '/setari?grup=buget', name: 'Buget și mize', hint: 'Plafon pe zi și pe săptămână', words: 'bani limita banca miza', icon: Wallet },
+  { to: '/setari?grup=bilete', name: 'Câte bilete vrei', hint: 'Pe fiecare rubrică și cotă', words: 'numar bilete limita cate setari cota', icon: SlidersHorizontal },
   { to: '/setari?grup=notificari', name: 'Notificări și aplicația Android', hint: 'Anunțuri pe telefon', words: 'alerte apk telefon', icon: Bell },
   { to: '/setari?grup=sincronizare', name: 'Sincronizare și copie', hint: 'Telefon și PC', words: 'backup gist cod', icon: RefreshCcw },
   { to: '/setari?grup=aspect', name: 'Aspect', hint: 'Temă închisă sau deschisă', words: 'tema dark light culoare', icon: Palette },

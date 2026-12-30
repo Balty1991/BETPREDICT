@@ -1,13 +1,14 @@
 import { SuperbetModeSetting } from '@/components/SuperbetLink';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Bell, Copy, Palette, RefreshCcw, Share2, ShieldCheck, Ticket, Trash2, Upload, Wallet } from 'lucide-react';
+import { Bell, Copy, Palette, RefreshCcw, Share2, ShieldCheck, SlidersHorizontal, Ticket, Trash2, Upload, Wallet } from 'lucide-react';
 import { More, PageTop } from '@/components/nova/ui';
 import { useStore, actions, exportSyncCode, importSyncCode, DEFAULT_SETTINGS } from '@/lib/store';
 import { Card, Notice } from '@/components/kit';
 import { NotificationSettings } from '@/components/NotificationSettings';
 import { BudgetBar } from '@/components/BudgetBar';
 import { CloudSyncCard } from '@/components/CloudSyncCard';
+import { CountSettings } from '@/components/CountSettings';
 import { BackupCard } from '@/components/BackupCard';
 import { clearCache } from '@/lib/fetcher';
 import { toast } from 'sonner';
@@ -54,6 +55,7 @@ export default function SettingsPage() {
         <label className="block text-sm">Banca ta (lei), pentru miza sugerată<input type="number" min={0} className="input mt-1 w-32" value={s.bank ?? ''} placeholder="ex. 500" onChange={(e) => actions.setSettings({ bank: Number(e.target.value) || 0 })} /></label>
         <p className="text-xs text-muted-foreground">Miza sugerată pe bilet: 0,25% din bancă la cote 80–200, 0,5% la 20–40, 1% la egaluri și biletele de 3–8, 2% sub cota 3. Biletele rare primesc miză mică, ca o serie de pierderi să nu golească banca.</p>
       </div></More>
+      <More title="Câte bilete vrei" hint="Pe fiecare rubrică și cotă" icon={<SlidersHorizontal />} open={grup === 'bilete'}><CountSettings /></More>
       <More title="Predicții și bilete" hint={`Cotă minimă ${s.minOdds.toFixed(2)}, linkul Superbet`} icon={<Ticket />} open={grup === 'predictii'}><div className="space-y-4">
         <SuperbetModeSetting />
         <label className="block text-sm">Cotă minimă pe selecție: <b>{s.minOdds.toFixed(2)}</b>

@@ -7,7 +7,10 @@ import { TicketRow } from '@/components/TicketCard';
 import type { Ticket } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Head, More } from '@/components/nova/ui';
+import { isLostTicket } from '@/lib/board';
 import { numbered } from './shared';
+import { useTicketLimit } from '@/lib/counts';
+import { LimitNote } from './LimitNote';
 
 /** Statistici pe o țintă de cotă (api/muse.json → stats.tiers / stats.total). `n` = bilete decontate. */
 interface MuseTier {
@@ -55,9 +58,10 @@ interface MuseDoc {
 }
 
 /** Un analist cu rubrica lui: aceeași pagină, alt fișier și alte texte. */
-interface Analyst { name: string; url: string; intro: string; empty: string; robotNote: string }
+interface Analyst { id: 'claude' | 'muse'; name: string; url: string; intro: string; empty: string; robotNote: string }
 
 const MUSE: Analyst = {
+  id: 'muse',
   name: 'Muse',
   url: 'api/muse.json',
   intro: 'Biletele alese zilnic de Muse, comparate cu Robotul la cote apropiate. Muse alege din statistici publice, separat de modelul aplicației.',
@@ -65,6 +69,7 @@ const MUSE: Analyst = {
   robotNote: 'Biletele Muse sunt puse pe rând după cota lor reală, nu după ținta anunțată. Robotul joacă aceste ținte de mai demult, deci are mai multe bilete.',
 };
 const CLAUDE: Analyst = {
+  id: 'claude',
   name: 'Claude',
   url: 'api/claude.json',
   intro: 'Bilete făcute de Claude citind meciurile unul câte unul: preț corect, formă, clasament, absențe. La fiecare meci alege cea mai bine plătită piață de goluri din oferta Superbet, la cote între 1,50 și 2,60. Motivul e pe bilet. Biletul pe 7 zile e făcut automat, cu aceeași metodă de preț: când pierde, vine altul.',
@@ -185,8 +190,9 @@ export function ClaudeTab() {
 function AnalystTab({ who }: { who: Analyst }) {
   const doc = useAsync(() => getJSON<MuseDoc>(who.url), [who.url]);
   const d = doc.data;
+  const limit = useTicketLimit();
 
-  if (doc.loading && !d) return <Loading />;
+  if ((doc.loading && !d) || limit.loading) return <Loading />;
   if (!d) return (
     <Empty title={`Încă nu sunt bilete ${who.name} publicate`} icon={<Sparkles className="h-8 w-8" />}>
       Rubrica apare după prima rulare cu biletele zilei.
@@ -196,15 +202,18 @@ function AnalystTab({ who }: { who: Analyst }) {
   const todayIds = new Set(d.today.map((t) => String(t.id)));
   const pastLive = d.history.filter((t) => !settled(t) && !todayIds.has(String(t.id))).sort(byDateDesc);
   // Biletele pe 7 zile stau unul lângă altul, după cele ale zilei.
-  const all = [...d.today, ...pastLive];
+  const all = [...d.today, ...pastLive].filter(limit.show);
   const live = [...all.filter((t) => t.variant !== 'week'), ...all.filter((t) => t.variant === 'week')];
+  // biletele de azi deja pierdute rămân în listă, dar nu se numără
+  const openN = live.filter((t) => !settled(t) && !isLostTicket(t)).length;
   const title = numbered(live, ticketTitle);
   const done = d.history.filter(settled).sort(byDateDesc);
 
   return (
     <div className="space-y-5">
       <section aria-label="În joc">
-        <Head title="În joc" n={live.length} help={<><p>{who.intro}</p>{d.note && <p><b>Analiza zilei.</b> {d.note}</p>}</>} />
+        <Head title="În joc" n={openN} help={<><p>{who.intro}</p>{d.note && <p><b>Analiza zilei.</b> {d.note}</p>}</>} />
+        <LimitNote section={who.id} shown={openN} />
         {live.length === 0 ? (
           <Empty title={`Niciun bilet ${who.name} în joc`} icon={<Sparkles className="h-8 w-8" />}>{who.empty}</Empty>
         ) : (

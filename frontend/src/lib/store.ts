@@ -21,6 +21,8 @@ export interface Settings {
   /** arată și urmărește „variantele în plus” la biletele mari (când ai buget mai mare) */
   showExtra?: boolean;
   showTest?: boolean;
+  /** câte bilete se arată pe fiecare rubrică și cotă (vezi lib/counts); lipsă = toate */
+  ticketCounts?: Record<string, number>;
   pyramid: {
     startBank: number;
     withdrawSteps: number[];
@@ -53,6 +55,7 @@ export const DEFAULT_SETTINGS: Settings = {
   allowEstimatedOdds: false,
   defaultStake: 10,
   weeklyBudget: 50,
+  ticketCounts: {},
   pyramid: { startBank: 100, withdrawSteps: [3, 5, 7], withdrawPct: 0.3, targetMultiple: 8, targetWithdrawPct: 0.5 },
 };
 

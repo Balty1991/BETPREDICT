@@ -1,5 +1,5 @@
 import { NavLink, Outlet, Link, useLocation } from 'react-router';
-import { RotateCw, Settings, Moon, Sun, Home, List, Ticket, Layers, BarChart3, Calculator, Menu, Search, Trophy, Wallet } from 'lucide-react';
+import { RotateCw, Settings, Moon, Sun, Home, List, Ticket, Layers, BarChart3, Calculator, Menu, Search, Trophy, Wallet, SlidersHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
@@ -34,6 +34,7 @@ const MENU = [
   ] },
   { title: 'Aplicația', items: [
     { to: '/setari?grup=buget', label: 'Buget și mize', hint: 'Plafonul pe zi și pe săptămână', icon: Wallet },
+    { to: '/setari?grup=bilete', label: 'Câte bilete vrei', hint: 'Pe fiecare rubrică și cotă', icon: SlidersHorizontal },
     { to: '/setari', label: 'Setări', hint: 'Notificări, sincronizare, copie', icon: Settings },
   ] },
 ];

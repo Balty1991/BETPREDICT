@@ -17,6 +17,7 @@ import { TicketHero } from '@/components/nova/Hero';
 import { openSearch } from '@/components/nova/SearchSheet';
 import { isWeek } from '@/lib/board';
 import { usePlan } from '@/lib/plan';
+import { useTicketLimit } from '@/lib/counts';
 import type { Ticket } from '@/lib/types';
 
 type Brief = { headline?: string; warnings?: string[] };
@@ -32,7 +33,10 @@ export default function HomePage() {
   const now = useNow();
   const today = todayRo();
   const meta = useMeta();
-  const { full, loading } = useTodayBoard(today, false);
+  const board = useTodayBoard(today, false);
+  const limit = useTicketLimit();
+  const full = board.full.filter(limit.show);
+  const loading = board.loading || limit.loading;
   const history = useAsync(loadTicketsHistoryLite, []);
   const pyr = useAsync(() => loadPyramidSafe('1.20'), []);
   const pyrSa = useAsync(() => loadPyramidSafe('sa'), []);
@@ -46,20 +50,20 @@ export default function HomePage() {
   const main = s10.find((t) => !finished(t)) ?? s10[0];
   const seen = new Set<string>();
   const long = [...full, ...(history.data ?? [])]
-    .filter((t) => t.kind === 'acca_super' && t.variant !== 's10' && !t.extra && !t.test && afterReset(t) && !finished(t))
+    .filter((t) => t.kind === 'acca_super' && t.variant !== 's10' && !t.extra && !t.test && afterReset(t) && !finished(t) && limit.show(t))
     .filter((t) => { const id = String(t.id); if (seen.has(id)) return false; seen.add(id); return true; })
     .sort(byOdds);
-  const week7 = [...new Map([...(history.data ?? []), ...full, ...(claude.data?.today ?? [])].filter((t) => isWeek(t) && !finished(t)).map((t) => [String(t.id), t])).values()].sort(byOdds);
+  const week7 = [...new Map([...(history.data ?? []), ...full, ...(claude.data?.today ?? [])].filter((t) => isWeek(t) && !finished(t) && limit.show(t)).map((t) => [String(t.id), t])).values()].sort(byOdds);
   // Sunt până la 9 deodată: aici câte unul din fiecare fel, cel cu cele mai multe selecții intrate.
   const hits = (t: Ticket) => t.legs.filter((l) => l.result === 'won').length;
   const week1 = week7.filter((t) => !week7.some((x) => x !== t && x.kind === t.kind && x.variant === t.variant && (hits(x) > hits(t) || (hits(x) === hits(t) && week7.indexOf(x) < week7.indexOf(t)))));
   const week = addDays(today, -6);
   const won = (history.data ?? []).filter((t) => t.status === 'won' && (t.date ?? '') >= week).length;
   const cornere = full.filter((t) => t.kind === 'acca_corners' && !t.test && !t.extra && !finished(t)).length;
-  const sa = new Set([...full, ...(history.data ?? [])].filter((t) => t.kind === 'acca_sa' && !finished(t)).map((t) => String(t.id))).size;
+  const sa = new Set([...full, ...(history.data ?? [])].filter((t) => t.kind === 'acca_sa' && !finished(t) && limit.show(t)).map((t) => String(t.id))).size;
   const step = (p: typeof pyr.data) => p?.action?.step ?? (p?.run?.step != null ? p.run.step + 1 : null);
   const stepTxt = (q: typeof pyr) => (q.loading ? '…' : !q.data ? 'fără date' : q.data.today?.status === 'pick' ? `pasul ${step(q.data) ?? 1}, cotă ${fo(q.data.today.main?.total_odds ?? null)}` : 'pauză azi');
-  const count = (q: { data: Analyst | null; loading: boolean }) => (q.loading ? '…' : q.data?.today?.length ? `${q.data.today.length} bilete` : 'fără bilete');
+  const count = (q: { data: Analyst | null; loading: boolean }) => { const n = (q.data?.today ?? []).filter(limit.show).length; return q.loading || limit.loading ? '…' : n ? `${n} ${n === 1 ? 'bilet' : 'bilete'}` : 'fără bilete'; };
   const warnings = brief.data?.warnings ?? [];
   const kick = main ? firstKick(main) : Infinity;
 
@@ -125,7 +129,7 @@ export default function HomePage() {
 
       <nav className="nv-grid" aria-label="Rubrici">
         <Tile to="/bilete?fila=top" tone="sec-robot" mark={<SecMark id="robot" size="sm" />} name="Ce joc azi" value={plan.loading ? '…' : plan.plan.items.length ? `${plan.plan.items.length} ${plan.plan.items.length === 1 ? 'bilet' : 'bilete'} · ${plan.plan.lei} lei` : plan.left < 1 && plan.count ? 'bugetul e jucat' : 'vezi topul'} />
-        <Tile to="/bilete?fila=cornere" tone="sec-cornere" mark={<SecMark id="cornere" size="sm" />} name="Cornere" value={loading ? '…' : cornere ? `${cornere} bilete` : 'vezi rubrica'} />
+        <Tile to="/bilete?fila=cornere" tone="sec-cornere" mark={<SecMark id="cornere" size="sm" />} name="Cornere" value={loading ? '…' : cornere ? `${cornere} ${cornere === 1 ? 'bilet' : 'bilete'}` : 'vezi rubrica'} />
         <Tile to="/bilete?fila=claude" tone="sec-claude" mark={<SecMark id="claude" size="sm" />} name="Claude" value={count(claude)} />
         <Tile to="/bilete?fila=muse" tone="sec-muse" mark={<SecMark id="muse" size="sm" />} name="Muse" value={count(muse)} />
         <Tile to="/statistici?rubrica=castigate" mark={<span className="nv-mark nv-mark-sm"><Trophy /></span>} tone="win" name="Câștigate" value={history.loading ? '…' : `${won} în 7 zile`} />
