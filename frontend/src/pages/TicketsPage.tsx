@@ -22,7 +22,7 @@ import { TopTab } from '@/components/tickets/TopTab';
 import { ExtraSet } from '@/components/tickets/ExtraSet';
 import { Group, Heroes, Ladder, Rows } from '@/components/tickets/parts';
 import {
-  afterReset, bigLbl, byKick, byNewest, byOdds, cornerDay, dayOf, finished, isCorner, isLong, isMid, isShort, mine, noResult, numbered, rowTitle,
+  afterReset, bigLbl, byKick, byNewest, byOdds, cornerDay, dayOf, finished, isCorner, isLong, isMid, isShort, mine, noResult, numbered, rowTitle, sumAgg,
   type CornerDoc, type TrackDoc,
 } from '@/components/tickets/shared';
 import type { Ticket } from '@/lib/types';
@@ -121,6 +121,7 @@ export default function TicketsPage() {
   const tl = track.data?.last ?? [];
   const cl = ctrack.data?.last ?? [];
   const ctier = (v: string) => ctrack.data?.tiers.find((x) => x.variant === v) ?? null;
+  const cBigAgg = sumAgg((ctrack.data?.tiers ?? []).filter((x) => x.variant !== '10' && x.variant !== '50'));
   const robotLive = todayShort.filter((t) => !finished(t)).length + shortOther.length + mids.length + longs.length;
   const cornerLive = todayC10.filter((t) => !finished(t)).length + cActive.length;
   const live = { robot: robotLive, cornere: cornerLive, sa: saT.length, zile: weekT.length, claude: ana.claude, muse: ana.muse, mele: myActive.length };
@@ -136,7 +137,7 @@ export default function TicketsPage() {
           <p><b>Ce joc azi</b>: câteva bilete alese pentru bugetul tău, cu miza fiecăruia, și primele trei după șansă.</p>
           <p><b>Terminate</b>: tot ce s-a încheiat, câștigat sau pierdut, cu filtre și căutare după echipă.</p>
           <p><b>La limită</b>: biletele pierdute din cauza unui singur meci (din minimum 4) sau a două (din minimum 6), cu meciul care le-a stricat.</p>
-          <p>Pe bilet scrie dacă se mai poate pune întreg și cât plătește acum. Un meci stă pe cel mult 3 bilete ale aplicației, plus unul SuperAvantaj și unul Robot 2 (Muse nu intră la socoteală), ca să nu cadă toate odată.</p>
+          <p>Pe bilet scrie dacă se mai poate pune întreg și cât plătește acum. Un meci stă pe cel mult 3 bilete ale aplicației, plus unul SuperAvantaj și unul Robot 2 (Muse și cornerele de la ~50 în sus nu intră la socoteală), ca să nu cadă toate odată.</p>
           <p>Atinge un bilet ca să-i vezi meciurile, să-l deschizi pe Superbet sau să-l marchezi „Îl joc”.</p>
         </>} />
       {tab !== 'test' && tab !== 'extra' && <div ref={bar} className={stuck ? 'nv-sticky is-stuck' : 'nv-sticky'}>
@@ -186,7 +187,7 @@ export default function TicketsPage() {
         <div className="space-y-5">
           <Group icon={<Flag className="h-5 w-5" />} tone="sec-cornere" title="Azi · cornere ~10" count={busy ? undefined : todayC10.filter((t) => !finished(t)).length}
             agg={ctier('10')} last={cl.filter((x) => x.variant === '10')}
-            sub="1–2 bilete pe zi, doar din meciurile de azi.">
+            sub="Până la 4 bilete pe zi, doar din meciurile de azi, câte ajung.">
             <Heroes list={todayC10} busy={loading} label="Cornere ~10"
               empty={<p className="nv-none">Azi încă fără bilet de cornere ~10. Apare după rularea Robotului, dacă sunt destule meciuri de azi cu combinația în ofertă.</p>} />
           </Group>
@@ -195,12 +196,17 @@ export default function TicketsPage() {
               <Rows list={c10Other} busy={false} empty="" />
             </Group>
           )}
-          {c50.length + cBig.length > 0 && (
-            <Group icon={<Dices className="h-5 w-5" />} tone="sec-cornere" title="Rămase în joc" count={c50.length + cBig.length}
-              sub="Bilete de cornere de la ~50 în sus. Din 28 decembrie nu se mai fac: 1 leu valora doar vreo 50 de bani. Cele de aici se joacă până la capăt.">
-              <Rows list={[...c50, ...cBig].sort(byOdds)} busy={busy} title={rowTitle} empty="" />
-            </Group>
-          )}
+          <Group icon={<Dices className="h-5 w-5" />} tone="sec-cornere" title="Cornere ~50" count={busy ? undefined : c50.length}
+            agg={ctier('50')} last={cl.filter((x) => x.variant === '50')}
+            sub="Până la 3 pe zi, din meciurile următoarelor 48 de ore. Prețul e slab: 1 leu jucat valorează cam 54 de bani, deci miză mică.">
+            <Rows list={c50} busy={busy} empty="Niciun bilet de cornere ~50 în joc. Robotul face până la 3 pe zi, când sunt destule meciuri cu combinația în ofertă." />
+          </Group>
+          <Group icon={<Rocket className="h-5 w-5" />} tone="sec-cornere" title="Cornere mari" count={busy ? undefined : cBig.length}
+            agg={cBigAgg} last={cl.filter((x) => x.variant !== '10' && x.variant !== '50')}
+            sub={<><b className="text-warn">Doar de distracție</b>: ies foarte rar, iar 1 leu jucat valorează cam 48 de bani. Când se termină unul, Robotul face altul.</>}>
+            <Ladder tickets={cBig} slots={[['100', 2], ['500', 1]]} label={bigLbl} />
+            <Rows list={cBig} busy={busy} empty="Niciun bilet mare de cornere în joc. Robotul ține 2 × 100+ și 1 × 500+, când sunt destule meciuri." />
+          </Group>
           <StatsLink id="cornere" />
         </div>
       )}

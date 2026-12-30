@@ -18,7 +18,7 @@ def _db(n=120, ko='2026-11-26T18:00:00Z'):
 
 
 def test_corners_fixed_composition_extras_and_replacement(monkeypatch):
-    assert C.COMP == {} and C.DAILY_COMP == {"10": 2}  # 28.12: fără bilete noi de la ~50 în sus
+    assert C.COMP == {"100": 2, "500": 1} and C.DAILY_COMP == {"10": 4, "50": 3}  # 30.12: ca la Robot
     monkeypatch.setattr(C, "TEST_COMP", {})  # subcategoria Test are testul ei
     monkeypatch.setattr(C, "COMP", {"100": 1, "500": 1})
     monkeypatch.setattr(C, "DAILY_COMP", {"10": 2, "50": 3})
@@ -43,11 +43,18 @@ def test_corners_fixed_composition_extras_and_replacement(monkeypatch):
     assert s["all"]["n"] == 1 and s["extra"]["pending"] == 0
 
 
-def test_no_new_corner_tickets_from_50_up_and_live_ones_stay():
+def test_corners_like_robot_and_big_ones_leave_room_for_the_others():
+    from betpredict.builder import match_cap
+
     c = _db(200, ko='2026-11-25T18:00:00Z')
-    c.execute("INSERT INTO ticket (id, kind, variant, created_by, total_odds, status, created_at, day) VALUES (900, 'acca_corners', '100', 'robot', 120, 'pending', '2026-11-24T04:00:00Z', '2026-11-24')")
-    C.build(c, date(2026, 11, 25), datetime(2026, 11, 25, 8, tzinfo=timezone.utc))
-    assert [r[0] for r in c.execute("SELECT variant FROM ticket WHERE status='pending' ORDER BY id")] == ["100", "10", "10"]
+    today, now = date(2026, 11, 25), datetime(2026, 11, 25, 8, tzinfo=timezone.utc)
+    C.build(c, today, now)
+    assert sorted(r[0] for r in c.execute("SELECT variant FROM ticket WHERE status='pending'")) == ["10"] * 4 + ["100"] * 2 + ["50"] * 3 + ["500"]
+    small = sum(r[0] for r in c.execute("SELECT COUNT(*) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.variant='10'"))
+    every = c.execute("SELECT COUNT(*) FROM ticket_leg").fetchone()[0]
+    assert sum(match_cap.load(c, today).uses.values()) == small  # cele de la ~50 în sus nu țin locul altor rubrici
+    own = match_cap.load(c, today, corners=True).uses
+    assert sum(own.values()) == every and max(own.values()) <= match_cap.MATCH_CAP
 
 
 def test_corner_daily_tickets_today_and_no_refill_same_day(monkeypatch):

@@ -5,6 +5,8 @@ rezultat le strica pe toate. Șansa fiecărui bilet nu crește; doar nu mai cad 
 Biletele Muse vin din afară: nu se limitează și nu ocupă locuri. Rubrica SuperAvantaj are limita ei: un meci pe un singur bilet de-al ei. Un bilet cu o selecție pierdută nu mai ocupă loc.
 Biletele de ~10 ale zilei se limitează doar între ele (``small``): pe 29.12 biletele mari luaseră toate meciurile zilei și nu mai ieșea
 niciunul de ~10, nici la Robot, nici la Cornere. Ele țin loc și pentru cele mari, dar cele mari nu mai țin loc pentru ele.
+Biletele de cornere de la ~50 în sus (30.12) se limitează doar între cornere (``corners``) și nu ocupă locuri pentru celelalte: folosesc
+altă piață (goluri + cornere), iar la comun mai rămâneau 9 meciuri libere din 21 și nu ieșea niciunul.
 Biletele Claude scrise pentru azi și încă nepublicate își țin locul (altfel Robotul le-ar putea lua meciurile între timp)."""
 from __future__ import annotations
 
@@ -33,10 +35,10 @@ class MatchCap:
         self.uses.update(set(match_ids))
 
 
-def load(conn: sqlite3.Connection, today: Optional[date] = None, planned: bool = True, small: bool = False) -> MatchCap:
+def load(conn: sqlite3.Connection, today: Optional[date] = None, planned: bool = True, small: bool = False, corners: bool = False) -> MatchCap:
     """Pe câte bilete în joc e fiecare meci; cu ``planned``, și pe biletele Claude ale zilei care încă nu sunt în bază;
-    cu ``small``, doar biletele de ~10."""
-    only = f" AND t.variant IN ({','.join('?' * len(SMALL))})" if small else ""
+    cu ``small``, doar biletele de ~10; cu ``corners``, doar biletele de cornere."""
+    only = f" AND t.variant IN ({','.join('?' * len(SMALL))})" if small else " AND t.kind='acca_corners'" if corners else " AND NOT (t.kind='acca_corners' AND t.variant!='10')"
     uses: Counter = Counter()
     for (mid,) in conn.execute(
             f"""SELECT l.match_id FROM ticket t JOIN ticket_leg l ON l.ticket_id=t.id
@@ -44,7 +46,7 @@ def load(conn: sqlite3.Connection, today: Optional[date] = None, planned: bool =
                   AND NOT EXISTS (SELECT 1 FROM ticket_leg x WHERE x.ticket_id=t.id AND x.result='lost')
                 GROUP BY t.id, l.match_id""", (*KINDS, *(SMALL if small else ()))):
         uses[mid] += 1
-    if planned and today:
+    if planned and today and not corners:
         from betpredict.builder.claude_tickets import _load_picks
 
         have = {r[0] for r in conn.execute("SELECT variant FROM ticket WHERE kind='claude' AND day=?", (today.isoformat(),))}

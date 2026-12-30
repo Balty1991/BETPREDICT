@@ -26,7 +26,8 @@ def _ticket(c, kind, mids, lost=(), status="pending", variant="s10"):
 def test_cap_counts_live_tickets_of_all_families_but_not_muse_or_dead_ones(monkeypatch):
     c = _conn()
     for k in ("acca_super", "acca_corners", "acca_week"):
-        _ticket(c, k, [1, 2])
+        _ticket(c, k, [1, 2], variant="10" if k == "acca_corners" else "s10")
+    _ticket(c, "acca_corners", [3], variant="100")  # cornerele mari nu ocupă locul altora (30.12)
     _ticket(c, "muse", [2, 3])
     _ticket(c, "claude", [3, 4], lost=[4])      # mort: nu mai ocupă loc
     _ticket(c, "acca_super", [3], status="won")

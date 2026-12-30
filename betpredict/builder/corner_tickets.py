@@ -299,12 +299,13 @@ def _copy(shape: str, n: int, total: float) -> Tuple[str, str, str]:
 # zile s-au terminat 232 de bilete mari, niciunul câștigat (de așteptat 0,5). Cele în joc rămân până se termină.
 # 28.12 seara (aprobat de Alin): fără bilete noi de la ~50 în sus. 1 leu valora 0,54 la ~50 și 0,48 la 100+: cornerele n-au ofertă
 # care să acopere marja, iar selecțiile multe o adună. Rămân cele de ~10; cele în joc se termină normal.
-COMP: Dict[str, int] = {}
+# 30.12 (cerut de Alin, știind cifrele de mai sus): înapoi, cu aceeași componență ca la Robot: ~10, ~50, 2 × 100+, 1 × 500+.
+COMP: Dict[str, int] = {"100": 2, "500": 1}
 EXTRA_COMP: Dict[str, int] = {}  # 10.12 (cerut): fără variante în plus noi; cele în joc rămân până se termină
 TEST_COMP: Dict[str, int] = {}  # 13.12–28.12: subcategoria „Test” (100+, ~15 în joc, notes.test), oprită
 # 10.12 (cerut): ca la Robot, biletele zilei: până la 2 de ~10 (doar meciurile de azi) și până la 3 de ~50 (următoarele
 # 48 de ore). Se numără pe zi; unul pierdut nu se înlocuiește în aceeași zi. Între ele, cel mult DAY_SHARE meciuri comune.
-DAILY_COMP = {"10": 2}  # cerut 10.12: la cornere 1–2 de ~10 pe zi
+DAILY_COMP = {"10": 4, "50": 3}  # 30.12 (cerut): ca la Robot, până la 4 de ~10 și până la 3 de ~50 pe zi
 REGEN_KEY = "corners.regen.1012"
 DAY_HOURS = {"50": 48}
 DAY_SHARE = 2
@@ -322,6 +323,8 @@ LEG_MIN = 1.42          # sub 1.40 selecția nu intră la SuperBonus (regulament
 # 1,35); dacă ziua nu are destule meciuri, și de la 1,35. Socotit pe 2.000 de meciuri la cotele de închidere, 28.12.
 LEG_MIN_10 = 1.35
 LEGS_10_BONUS = (4, 7)
+# Cele de la ~50 în sus: la fel, întâi de la LEG_MIN; dacă nu ajung meciurile, și de la 1,40 fix (pragul SuperBonusului).
+LEG_MIN_BIG = 1.40
 LEG_MAX = 1.90
 USE_CAP = 2             # un meci pe cel mult 2 bilete de cornere în joc
 SHARE_MAX = 6           # două bilete au cel mult 6 meciuri în comun
@@ -408,6 +411,7 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     until = (now + timedelta(days=HORIZON_D)).strftime("%Y-%m-%dT%H:%M:%S")
     pool10 = [c for c in _pool(conn, lo, LEG_MAX, until) if c["odds"] >= LEG_MIN_10]
     pool = [c for c in pool10 if c["odds"] >= LEG_MIN]
+    pool_big = [c for c in pool10 if c["odds"] >= LEG_MIN_BIG]
     uses_by: Dict[str, Dict[int, int]] = {"": {}, "extra": {}, "test": {}}
     made_by: Dict[str, List[set]] = {"": [], "extra": [], "test": []}
     for _, _, ms, bk in active:
@@ -422,7 +426,7 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     from betpredict.builder import match_cap
     from betpredict.timeutil import ro_day_bounds_utc
 
-    cap, cap10 = match_cap.load(conn, today), match_cap.load(conn, today, small=True)  # cele de ~10 au limita lor
+    cap, cap10 = match_cap.load(conn, today, corners=True), match_cap.load(conn, today, small=True)  # cele de ~10 au limita lor
     day_end = ro_day_bounds_utc(today)[1][:19]
     # biletele zilei: meciurile lor (pot fi și pe biletele lungi), cel mult DAY_SHARE comune între ele
     d_uses: Dict[int, int] = {}
@@ -436,7 +440,7 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
         for i, shape in enumerate(plan_day):
             until_d = (now + timedelta(hours=DAY_HOURS[shape])).strftime("%Y-%m-%dT%H:%M:%S") if shape in DAY_HOURS else day_end
             legs, best_p = None, -1.0
-            for src, rng_legs in ([(pool, LEGS_10_BONUS), (pool10, TIER_LEGS["10"])] if shape == "10" else [(pool, TIER_LEGS[shape])]):
+            for src, rng_legs in ([(pool, LEGS_10_BONUS), (pool10, TIER_LEGS["10"])] if shape == "10" else [(pool, TIER_LEGS[shape]), (pool_big, TIER_LEGS[shape])]):
                 dpool = [c for c in (cap10 if shape == "10" else cap).keep(src) if c["kickoff"][:19] <= until_d]
                 for seed in range(12):
                     cand = _build_to(dpool, TIER_TARGET[shape], rng_legs, d_uses, d_made, random.Random(seed * 17 + i),
@@ -463,16 +467,19 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
             uses, made = uses_by[bk], made_by[bk]
             legs = None
             best_p = -1.0
-            free_c = cap.keep(pool)
-            for seed in range(12):
-                cand = _build_to(free_c, TIER_TARGET[shape], TIER_LEGS[shape], uses, made, random.Random(seed * 31 + i))
-                if not cand:
-                    continue
-                p = 1.0
-                for c in cand:
-                    p *= c["p"] or 0.0
-                if p > best_p:
-                    legs, best_p = cand, p
+            for src in (pool, pool_big):
+                free_c = cap.keep(src)
+                for seed in range(12):
+                    cand = _build_to(free_c, TIER_TARGET[shape], TIER_LEGS[shape], uses, made, random.Random(seed * 31 + i))
+                    if not cand:
+                        continue
+                    p = 1.0
+                    for c in cand:
+                        p *= c["p"] or 0.0
+                    if p > best_p:
+                        legs, best_p = cand, p
+                if legs:
+                    break
             if not legs:
                 continue
             for c in legs:
