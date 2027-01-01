@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useAsync, getJSON } from '@/lib/fetcher';
 import { LazyChart } from '@/components/LazyChart';
-import { Card, InfoTip, Notice, Segmented, Skeleton } from '@/components/kit';
+import { Card, InfoTip, Segmented, Skeleton } from '@/components/kit';
 import { tip, activeDot } from '@/lib/chart';
 import { cn } from '@/lib/utils';
+import { More } from '@/components/nova/ui';
 
 type Calib = { n: number; buckets: Array<{ lo: number; hi: number; n: number; pred: number; hit: number }>; pred: number | null; hit: number | null; brier: number | null; ece: number | null };
 type Product = {
@@ -29,11 +30,12 @@ type BankrollDoc = {
 const ax = { fontSize: 11, fill: 'hsl(var(--muted-foreground))' };
 const WIN = '#2ee6a6';
 const LOSS = '#ff5c7a';
-const LABEL: Record<string, string> = { s10: 'Cotă ~10', long: 'Bilete lungi', pyr2: 'Piramidă 1,45' };
+const LABEL: Record<string, string> = { s10: 'Cotă ~10', long: 'Cote mari', pyr2: 'Piramida 1,45' };
+const leu = (x: number) => `${x > 0.05 ? '+' : x < -0.05 ? '−' : ''}${Math.abs(x).toLocaleString('ro-RO', { maximumFractionDigits: Math.abs(x) >= 100 ? 0 : 1 })} lei`;
 
 const p100 = (x: number | null | undefined, d = 0) => (x == null ? '—' : `${(x * 100).toFixed(d).replace('.', ',')}%`);
 const sgn = (x: number | null | undefined, d = 0, suf = '%', mul = 100) => (x == null ? '—' : `${x * mul >= 0 ? '+' : '−'}${Math.abs(x * mul).toFixed(d).replace('.', ',')}${suf}`);
-const units = (x: number) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(1).replace('.', ',')} u`;
+const units = (x: number) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(1).replace('.', ',')} lei`;
 const tone = (x: number | null | undefined) => (x == null ? '' : x >= 0 ? 'text-win' : 'text-loss');
 const chance = (p: number) => (p >= 0.01 ? p100(p, 1) : `1 la ${Math.round(1 / p).toLocaleString('ro-RO')}`);
 const dayShort = (d: string) => d.slice(8, 10) + '.' + d.slice(5, 7);
@@ -56,10 +58,10 @@ function ProductSummary({ p }: { p: Product }) {
       <Tile label="Câștigate vs așteptat" value={p.bets ? `${p.won} / ${p.expected_wins.toFixed(p.expected_wins < 1 ? 2 : 1).replace('.', ',')}` : '—'}
         sub={p.bets ? `rată ${p100(p.hit, 1)} față de ${p.expected_hit != null && p.expected_hit < 0.01 ? chance(p.expected_hit) : p100(p.expected_hit, 1)} estimat` : 'nimic decontat încă'}
         cls={p.bets ? (p.won >= p.expected_wins ? 'text-win' : 'text-loss') : ''} help="Câștigate efectiv față de suma șanselor publicate pe bilete. Pe puține bilete diferența e mai ales noroc." />
-      <Tile label="ROI cu SuperBonus" value={sgn(p.roi, 1)} cls={tone(p.roi)} sub={p.roi == null ? 'miză egală pe bilet' : `fără bonus ${sgn(p.roi_no_bonus, 1)} · profit ${units(p.profit)}`} help="Miză de 1 unitate pe fiecare bilet. Câștigul include SuperBonusul Superbet unde se aplică." />
-      <Tile label="Scădere maximă" value={p.bets ? `−${p.max_drawdown.toFixed(1).replace('.', ',')} u` : '—'} cls={p.max_drawdown ? 'text-loss' : ''} sub="cea mai mare cădere de la un vârf" />
+      <Tile label="Rezultat cu SuperBonus" value={sgn(p.roi, 1)} cls={tone(p.roi)} sub={p.roi == null ? 'miză egală pe bilet' : `fără bonus ${sgn(p.roi_no_bonus, 1)} · profit ${units(p.profit)}`} help="Miză de 1 leu pe fiecare bilet. Câștigul include SuperBonusul Superbet unde se aplică." />
+      <Tile label="Scădere maximă" value={p.bets ? `−${p.max_drawdown.toFixed(1).replace('.', ',')} lei` : '—'} cls={p.max_drawdown ? 'text-loss' : ''} sub="cea mai mare cădere de la un vârf" />
       <Tile label="Serie maximă" value={p.bets ? `${p.streaks.win} / ${p.streaks.loss}` : '—'} sub={`câștigate / pierdute la rând${streak ? ` · acum ${Math.abs(streak)} ${streak > 0 ? 'câștigate' : 'pierdute'}` : ''}`} />
-      <Tile label="CLV selecții" value={p.clv.n ? sgn(p.clv.avg, 1) : '—'} cls={tone(p.clv.avg)}
+      <Tile label="Cota luată față de cea de la start" value={p.clv.n ? sgn(p.clv.avg, 1) : '—'} cls={tone(p.clv.avg)}
         sub={p.clv.n ? `${p100(p.clv.beat)} peste închidere · ${p.clv.n} selecții` : 'fără cote de închidere încă'}
         help="Cota luată față de cota Superbet de la start. Peste zero de mult timp = prețuri bune, chiar dacă biletele pierd." />
       {p.series && (
@@ -113,7 +115,7 @@ function CalibChart({ c }: { c: Calib }) {
         </R.BarChart></R.ResponsiveContainer>
       )}</LazyChart>
       <p className="mt-1 text-[11px] text-muted-foreground">
-        {c.n} selecții · estimat {p100(c.pred, 1)}, ieșit {p100(c.hit, 1)}{c.brier != null ? ` · Brier ${c.brier.toFixed(3).replace('.', ',')}` : ''}
+        {c.n} selecții · estimat {p100(c.pred, 1)}, ieșit {p100(c.hit, 1)}
         {c.n < 100 ? ' · eșantion mic: diferențele pe interval sunt mai ales noroc.' : ''}
       </p>
     </>
@@ -131,8 +133,8 @@ function FanChart({ plan }: { plan: Plan }) {
         <R.Tooltip {...tip} labelFormatter={(d) => `Ziua ${d}`}
           formatter={(v: number | number[], n: string) => [Array.isArray(v) ? `${v[0].toFixed(0)}–${v[1].toFixed(0)}` : v.toFixed(0), n]} />
         <R.ReferenceLine y={100} stroke="#888" strokeDasharray="4 4" />
-        <R.Area isAnimationActive={false} dataKey="b90" name="90% din drumuri" stroke="none" fill="hsl(var(--primary))" fillOpacity={0.12} />
-        <R.Area isAnimationActive={false} dataKey="b50" name="50% din drumuri" stroke="none" fill="hsl(var(--primary))" fillOpacity={0.28} />
+        <R.Area isAnimationActive={false} dataKey="b90" name="9 din 10" stroke="none" fill="hsl(var(--primary))" fillOpacity={0.12} />
+        <R.Area isAnimationActive={false} dataKey="b50" name="jumătate" stroke="none" fill="hsl(var(--primary))" fillOpacity={0.28} />
         <R.Line isAnimationActive={false} dataKey="p50" name="mijloc" stroke="hsl(var(--primary))" strokeWidth={2} dot={false} activeDot={activeDot} />
       </R.ComposedChart></R.ResponsiveContainer>
     )}</LazyChart>
@@ -149,7 +151,7 @@ function Simulator({ doc }: { doc: BankrollDoc }) {
     <Card className="bank-card overflow-hidden p-4">
       <div className="mb-1 flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Simulator de bancă · {doc.sim.horizon_days} de zile</h3>
-        <InfoTip text={`${doc.sim.paths.toLocaleString('ro-RO')} de drumuri Monte Carlo, bancă 100. Fiecare drum își trage propria șansă din ce s-a măsurat (cu incertitudine), nu un avantaj presupus.`} />
+        <InfoTip text={`${doc.sim.paths.toLocaleString('ro-RO')} de simulări, pornind de la 100 de lei. Fiecare simulare își trage propria șansă din ce s-a măsurat (cu incertitudine), nu un avantaj presupus.`} />
       </div>
       <p className="mb-3 text-xs text-muted-foreground">Unde poate ajunge o bancă de 100 cu planul de mize ales, dacă biletele continuă cum au ieșit până acum.</p>
       <Segmented size="sm" value={plan.plan} onChange={setId} options={plans.map((p) => ({ value: p.plan, label: p.label }))} />
@@ -163,13 +165,13 @@ function Simulator({ doc }: { doc: BankrollDoc }) {
       <div className="mt-3"><FanChart plan={plan} /></div>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <Tile label="Mijlocul (mediana)" value={plan.p50.toFixed(0)} cls={plan.p50 >= 100 ? 'text-win' : 'text-loss'} sub={`media ${plan.mean.toFixed(0)} (trasă de câștigurile rare)`} />
-        <Tile label="90% din drumuri" value={`${plan.p5.toFixed(0)}–${plan.p95.toFixed(0)}`} sub={`jumătate între ${plan.p25.toFixed(0)} și ${plan.p75.toFixed(0)}`} />
-        <Tile label="Șansa de profit" value={p100(plan.p_profit)} cls={plan.p_profit >= 0.5 ? 'text-win' : 'text-loss'} sub={`sub 80: ${p100(plan.p_down20)} din drumuri`} />
-        <Tile label="Scădere tipică" value={`−${p100(plan.mdd_median)}`} cls="text-loss" sub="cea mai mare cădere, la jumătatea drumurilor" />
+        <Tile label="9 din 10 simulări" value={`${plan.p5.toFixed(0)}–${plan.p95.toFixed(0)}`} sub={`jumătate între ${plan.p25.toFixed(0)} și ${plan.p75.toFixed(0)}`} />
+        <Tile label="Șansa de profit" value={p100(plan.p_profit)} cls={plan.p_profit >= 0.5 ? 'text-win' : 'text-loss'} sub={`sub 80: ${p100(plan.p_down20)} din simulări`} />
+        <Tile label="Scădere tipică" value={`−${p100(plan.mdd_median)}`} cls="text-loss" sub="cea mai mare cădere, la jumătate din simulări" />
       </div>
       <table className="mt-3 w-full text-xs">
         <caption className="sr-only">Datele folosite în simulare</caption>
-        <thead className="text-muted-foreground"><tr><th className="py-1 text-left font-medium">Produs</th><th className="text-right font-medium">Șansă</th><th className="text-right font-medium">Plată</th><th className="text-right font-medium">EV</th><th className="text-right font-medium">Pe zi</th></tr></thead>
+        <thead className="text-muted-foreground"><tr><th className="py-1 text-left font-medium">Produs</th><th className="text-right font-medium">Șansă</th><th className="text-right font-medium">Plată</th><th className="text-right font-medium">Avantaj</th><th className="text-right font-medium">Pe zi</th></tr></thead>
         <tbody>{(['s10', 'long', 'pyr2'] as const).filter((k) => inp[k]).map((k) => (
           <tr key={k} className="border-t">
             <td className="py-1.5">{LABEL[k]}</td>
@@ -208,30 +210,35 @@ export function BankrollPanel() {
         {doc.products.map((p) => (
           <button key={p.id} type="button" role="tab" aria-selected={p.id === prod.id} onClick={() => setSel(p.id)}
             className={cn('press rounded-2xl border bg-card/50 p-2.5 text-left transition-colors', p.id === prod.id && 'bank-tab-on')}>
-            <span className="block truncate text-[11px] font-semibold text-muted-foreground">{p.label}</span>
+            <span className="block truncate text-[11px] font-semibold text-muted-foreground">{LABEL[p.id] ?? p.label}</span>
             <span className={cn('num block text-lg font-extrabold leading-tight tabular-nums', tone(p.roi))}>{sgn(p.roi, 0)}</span>
             <span className="block text-[11px] text-muted-foreground">{p.bets ? `${p.won}/${p.bets} câștigate` : p.pending ? `${p.pending} în joc` : 'fără bilete'}</span>
           </button>
         ))}
       </div>
-      {doc.sim.sample_small && (
-        <Notice tone="warn">Eșantion mic{since ? ` (de la ${since})` : ''}: cifrele de mai jos se mișcă mult de la o zi la alta. Judecă după sute de bilete, nu după câteva.</Notice>
-      )}
       <Card className="p-4">
-        <h3 className="mb-3 text-sm font-semibold">{prod.label}{since ? <span className="font-normal text-muted-foreground"> · de la {since}</span> : null}</h3>
-        <ProductSummary p={prod} />
+        <h3 className="mb-2 text-sm font-semibold">{LABEL[prod.id] ?? prod.label}{since ? <span className="font-normal text-muted-foreground">, de la {since}</span> : null}</h3>
+        <dl className="nv-rows">
+          <div><dt>Câștigate</dt><dd className="num">{prod.won} din {prod.bets}{prod.bets ? <small>de așteptat erau cam {prod.expected_wins.toLocaleString('ro-RO', { maximumFractionDigits: 1 })}</small> : null}</dd></div>
+          <div><dt>La 1 leu pe bilet</dt><dd className={cn('num', tone(prod.profit))}>{leu(prod.profit)}<small>cu SuperBonus</small></dd></div>
+          <div><dt>Cele mai multe pierdute la rând</dt><dd className="num">{prod.streaks.loss}{prod.streaks.current < 0 ? <small>acum {Math.abs(prod.streaks.current)}</small> : null}</dd></div>
+        </dl>
       </Card>
+      <p className="px-1 text-[13px] leading-snug text-muted-foreground">Sunt biletele Robotului, nu cele puse de tine. Banii tăi îi vezi la Bilete, „Ale mele”.{doc.sim.sample_small ? ' Sunt încă puține bilete, deci cifrele se mișcă mult de la o zi la alta.' : ''}</p>
+      <div className="nv-list"><More title="Detalii" hint="Grafic, verificarea șanselor și simularea"><div className="space-y-3">
+      <ProductSummary p={prod} />
       <Card className="bank-card overflow-hidden p-4">
-        <h3 className="text-sm font-semibold">Profit pe zile</h3>
-        <p className="mb-2 text-xs text-muted-foreground">Unități la miză egală (1 u pe bilet): bara = ziua, linia = cumulat.</p>
+        <h3 className="text-sm font-semibold">Câștig pe zile</h3>
+        <p className="mb-2 text-xs text-muted-foreground">La 1 leu pe bilet. Bara e ziua, linia e totalul adunat.</p>
         <ProfitChart p={prod} />
       </Card>
       <Card className="bank-card overflow-hidden p-4">
-        <div className="flex items-center gap-1"><h3 className="text-sm font-semibold">Calibrare selecții</h3><InfoTip text="Pentru fiecare interval de șansă estimată: cât s-a estimat și cât a ieșit. Un model bun are barele apropiate." /></div>
-        <p className="mb-2 text-xs text-muted-foreground">Gri = șansa estimată; verde/roșu = rata ieșită (peste / sub estimare).</p>
+        <h3 className="text-sm font-semibold">Cât de bine nimerește șansele</h3>
+        <p className="mb-2 text-xs text-muted-foreground">Gri e șansa dată de Robot, colorat e cât a ieșit de fapt. Cu cât sunt mai apropiate, cu atât mai bine.</p>
         <CalibChart c={prod.calibration} />
       </Card>
       <Simulator doc={doc} />
+      </div></More></div>
     </section>
   );
 }

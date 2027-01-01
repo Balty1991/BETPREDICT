@@ -106,7 +106,7 @@ export default function HomePage() {
         </div>
       </section>
     ),
-    bank: <div key="bank" className="nv-list"><NavRow to="/statistici?rubrica=banca" mark={<span className="nv-ico"><LineChart /></span>} name="Banca și simulare" hint="Profit pe zile și unde poate ajunge" /></div>,
+    bank: <div key="bank" className="nv-list"><NavRow to="/statistici?rubrica=banca" mark={<span className="nv-ico"><LineChart /></span>} name="Banca și simulare" hint="Cât a câștigat Robotul" /></div>,
   };
 
   return (

@@ -35,7 +35,7 @@ export default function StatsPage() {
   const id = sp.get('rubrica');
   if (id === 'castigate') return <AllWon />;
   if (id === 'concurs') return <ContestPage />;
-  if (id === 'banca') return <Sub title="Banca și simulare" sub="Cât s-a câștigat și unde poate ajunge"><BankrollPanel /></Sub>;
+  if (id === 'banca') return <Sub title="Banca și simulare" sub="Cât au adus biletele Robotului"><BankrollPanel /></Sub>;
   if (id === 'sanatate') return <Sub title="Sănătatea predicțiilor" sub="Cât de bine nimeresc șansele estimate"><SkillCard /><SignalsCard /><HealthReport /></Sub>;
   if (id === 'probacornere') return <Sub title="Proba la cornere" sub="Un model nou, urmărit înainte să ajungă pe bilete"><CornerTrialPage /></Sub>;
   const sec = sectionOf(id);
@@ -81,7 +81,7 @@ function Hub() {
         <Head title="Analize" />
         <div className="nv-list">
           <NavRow to="/statistici?rubrica=concurs" mark={<span className="nv-ico"><Swords /></span>} name="Concurs între metode" hint={contest?.methods?.length ? contestLine(contest) : 'Care rubrică alege cel mai bine'} />
-          <NavRow to="/statistici?rubrica=banca" mark={<span className="nv-ico"><LineChart /></span>} name="Banca și simulare" hint="Profit pe zile, scăderi, 30 de zile înainte" />
+          <NavRow to="/statistici?rubrica=banca" mark={<span className="nv-ico"><LineChart /></span>} name="Banca și simulare" hint="Cât a câștigat Robotul" />
           <NavRow to="/statistici?rubrica=sanatate" mark={<span className="nv-ico"><Activity /></span>} name="Sănătatea predicțiilor" hint="Șansa estimată față de cât a ieșit" />
           {trial && <NavRow to="/statistici?rubrica=probacornere" mark={<span className="nv-ico"><Flag /></span>} name="Proba la cornere" hint={cornerTrialLine(trial)} />}
         </div>
