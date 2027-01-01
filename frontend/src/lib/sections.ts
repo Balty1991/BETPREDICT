@@ -4,7 +4,7 @@ import { settledOdds } from './robot';
 
 /** Rubricile de bilete ale aplicației, definite într-un singur loc: aceleași nume, culori și reguli în
  *  Acasă, Bilete, Încheiate, Statistici și Căutare. */
-export type SectionId = 'robot' | 'cornere' | 'sa' | 'zile' | 'claude' | 'muse' | 'piramida' | 'boost' | 'test' | 'extra' | 'mele';
+export type SectionId = 'robot' | 'cornere' | 'sa' | 'zile' | 'claude' | 'muse' | 'piramida' | 'boost' | 'test' | 'extra' | 'plasate' | 'mele';
 
 export interface SectionDef {
   id: SectionId;
@@ -20,7 +20,10 @@ export interface SectionDef {
 // nou început (19.11.2026): biletele Robotului de dinainte nu se mai numără nicăieri
 const RESET = '2026-11-19T06:45:00Z';
 const fresh = (t: Ticket) => (t.created_at ?? '') >= RESET;
-const own = (t: Ticket) => t.created_by === 'user' || !!t.followed;
+/** Făcut de mine în Generator (sau treaptă din Piramida mea), nu luat din rubricile aplicației. */
+export const handMade = (t: Ticket) => t.created_by === 'user' && t.variant !== 'altfel';
+/** Bilet al aplicației pe care l-am jucat: marcat „L-am pus”, și cel trecut cu „L-am jucat altfel”. */
+export const placedApp = (t: Ticket) => !handMade(t) && (t.created_by === 'user' || !!t.followed);
 
 export const SECTIONS: SectionDef[] = [
   { id: 'robot', name: 'Robot', hint: 'Cotă ~10, ~50 și bilete mari', tone: 'sec-robot', live: '/bilete?fila=robot', match: (t) => t.kind === 'acca_super' && !t.test && !t.extra && fresh(t) },
@@ -33,7 +36,8 @@ export const SECTIONS: SectionDef[] = [
   { id: 'boost', name: 'Cote mărite', hint: 'Oferte Superbet cu cotă ridicată', tone: 'sec-boost', live: '/bilete', match: (t) => t.kind === 'acca_boost' && fresh(t) },
   { id: 'test', name: 'Test', hint: 'Idei încercate înainte de a fi folosite', tone: 'sec-test', live: '/bilete?fila=test', match: (t) => !!t.test && t.kind !== 'acca_sa' && fresh(t) },
   { id: 'extra', name: 'Variante în plus', hint: 'Al doilea set de bilete mari', tone: 'sec-extra', live: '/bilete?fila=extra', match: (t) => !!t.extra && !t.test && fresh(t) },
-  { id: 'mele', name: 'Ale mele', hint: 'Puse de tine sau făcute în Generator', tone: 'sec-mele', live: '/bilete?fila=mele', match: own },
+  { id: 'plasate', name: 'Plasate', hint: 'Biletele aplicației puse de tine', tone: 'sec-plasate', live: '/bilete?fila=plasate', match: placedApp },
+  { id: 'mele', name: 'Ale mele', hint: 'Făcute de tine în Generator', tone: 'sec-mele', live: '/bilete?fila=mele', match: handMade },
 ];
 
 export const sectionOf = (id: string | null | undefined) => SECTIONS.find((s) => s.id === id);
@@ -99,7 +103,7 @@ export function variantLabel(t: Pick<Ticket, 'variant' | 'kind' | 'variant_label
 /** Titlul unui bilet în liste: rubrica și tipul. */
 export function sectionTitle(t: Ticket): string | undefined {
   if (t.kind === 'acca_r2') return `Robot 2 · ${variantLabel(t)}`;
-  const s = t.test && t.kind !== 'acca_sa' ? sectionOf('test') : SECTIONS.find((x) => x.id !== 'mele' && x.match(t));
+  const s = t.test && t.kind !== 'acca_sa' ? sectionOf('test') : SECTIONS.find((x) => x.id !== 'mele' && x.id !== 'plasate' && x.match(t));
   if (!s) return undefined;
   const v = variantLabel(t);
   if (s.id === 'zile') return t.variant === 'w3' ? 'Big win 4.000+' : t.variant === 'w4' ? 'Big win 1.000+' : t.variant === 'w5' ? 'Big win SuperAvantaj' : `Bilet pe ${v}`;

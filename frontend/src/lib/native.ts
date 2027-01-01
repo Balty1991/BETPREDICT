@@ -93,7 +93,8 @@ export async function latestApk(): Promise<{ versionCode: number; versionName: s
 export type SbMode = 'app' | 'web';
 // v3 (16.10.2026): biletul precompletat se deschide în aplicație → implicit aplicația pentru bilete / selecții.
 // Linkul spre meci (event?id=…) deschide doar Acasă: meciul simplu se deschide pe superbet.ro (vezi SuperbetLink).
-const SB_KEY = 'bp.sb.mode.v3';
+// v4 (2.01.2027): alegerile vechi „Browser” se uită, ca evenimentele să se deschidă iar în aplicație.
+const SB_KEY = 'bp.sb.mode.v4';
 export const canOpenSuperbetApp = () => isNativeApp() || /Android/i.test(navigator.userAgent);
 export function getSbMode(): SbMode { try { return localStorage.getItem(SB_KEY) === 'web' ? 'web' : 'app'; } catch { return 'app'; } }
 export function setSbMode(m: SbMode) { localStorage.setItem(SB_KEY, m); }

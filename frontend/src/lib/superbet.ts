@@ -83,6 +83,11 @@ export function eventAppLink(eventId: string | number, betradarId?: string | num
   return u;
 }
 export interface SbBetRef { eventId: string | number; outcomeId: number; sbv?: string; uuid: string }
+/** Pariul din id-urile publicate de Robot („outcomeId,sbv,uuid”), fără să citim oferta. */
+export function pickRef(eventId: string, p?: { ref?: string } | null): (SbBetRef & { eventId: string }) | null {
+  const r = p?.ref?.split(',');
+  return r && r.length >= 3 && /^\d+$/.test(r[0]) && r[r.length - 1] ? { eventId, outcomeId: Number(r[0]), sbv: r.slice(1, -1).join(','), uuid: r[r.length - 1] } : null;
+}
 export function betslipAppLink(bets: SbBetRef[]) {
   return 'rosuperbetsport://betslip?' + bets.map((b) => `bets[]=${encodeURIComponent(`${String(b.eventId).replace(/\D/g, '')},${b.outcomeId},${b.sbv ?? ''},0,${b.uuid}`)}`).join('&');
 }

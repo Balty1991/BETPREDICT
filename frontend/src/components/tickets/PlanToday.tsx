@@ -74,7 +74,7 @@ function Progress({ d }: { d: PlanDoc }) {
     <section aria-label="Progres">
       <Head title="Progres" help={<>
         <p>Ambele părți se socotesc din {low(d.since)}, pe aceleași zile și doar pe bilete terminate. <b>Lista</b> = biletele de aici, cu miza scrisă pe ele, la cotele din clipa în care au intrat în listă.</p>
-        <p><b>Modul vechi</b> = toate biletele făcute de aplicație în aceste zile (Robot, Robot 2, Cornere, SuperAvantaj, Pe zile, Claude, Muse), câte {b.stake} lei pe fiecare. Fără piramide și bilete de probă. Nu sunt biletele puse de tine: pe acelea le vezi la „Ale mele”.</p>
+        <p><b>Modul vechi</b> = toate biletele făcute de aplicație în aceste zile (Robot, Robot 2, Cornere, SuperAvantaj, Pe zile, Claude, Muse), câte {b.stake} lei pe fiecare. Fără piramide și bilete de probă. Nu sunt biletele puse de tine: pe acelea le vezi la „Plasate”.</p>
         <p>Cel mai cinstit se compară „din 1 leu s-au întors”, fiindcă modul vechi pune mult mai mulți bani.</p>
       </>} />
       <div className="nv-panel nv-duel">
@@ -198,7 +198,7 @@ export function PlanToday() {
   const mark = () => {
     const at = new Date().toISOString();
     todo.map((x) => ({ t: x.ticket, n: stakeOf(x) })).forEach(({ t, n }) => actions.saveTicket({ ...t, id: `${t.id}`, created_by: t.created_by ?? 'robot', followed: true, played_at: at, stake_lei: n, stake: n } as Ticket));
-    toast.success(`${bilete(todo.length)} în „Ale mele”. Le decontez automat.`);
+    toast.success(`${bilete(todo.length)} în „Plasate”. Le decontez automat.`);
   };
   const placed = fresh.filter((x) => have.has(String(x.ticket.id)));
   return (

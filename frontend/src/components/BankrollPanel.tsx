@@ -224,7 +224,7 @@ export function BankrollPanel() {
           <div><dt>Cele mai multe pierdute la rând</dt><dd className="num">{prod.streaks.loss}{prod.streaks.current < 0 ? <small>acum {Math.abs(prod.streaks.current)}</small> : null}</dd></div>
         </dl>
       </Card>
-      <p className="px-1 text-[13px] leading-snug text-muted-foreground">Sunt biletele Robotului, nu cele puse de tine. Banii tăi îi vezi la Bilete, „Ale mele”.{doc.sim.sample_small ? ' Sunt încă puține bilete, deci cifrele se mișcă mult de la o zi la alta.' : ''}</p>
+      <p className="px-1 text-[13px] leading-snug text-muted-foreground">Sunt biletele Robotului, nu cele puse de tine. Banii tăi îi vezi la Bilete, „Plasate”.{doc.sim.sample_small ? ' Sunt încă puține bilete, deci cifrele se mișcă mult de la o zi la alta.' : ''}</p>
       <div className="nv-list"><More title="Detalii" hint="Grafic, verificarea șanselor și simularea"><div className="space-y-3">
       <ProductSummary p={prod} />
       <Card className="bank-card overflow-hidden p-4">

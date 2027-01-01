@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Sheet } from './kit';
 import { actions, useStore } from '@/lib/store';
 import { buildPlayed, canFix, canPlayOtherwise, fixLeg, oddsWithout, parseRo } from '@/lib/played';
+import { handMade } from '@/lib/sections';
 import { plainPick } from '@/lib/markets';
 import { roKickoff } from '@/lib/format';
 import type { LegResult, Ticket, TicketLeg } from '@/lib/types';
@@ -50,7 +51,7 @@ function PlayedAsSheet({ src, mine, onClose }: { src: Ticket; mine?: Ticket; onC
   const save = () => {
     if (bad || !o || !st) return;
     actions.saveTicket(buildPlayed(mine ?? src, { legs: on, out, odds: o, stake: st, cashout: co }, copy));
-    toast.success('Salvat. E la „Ale mele”, cu cota și miza ta.');
+    toast.success(`Salvat. E la „${handMade(t) ? 'Ale mele' : 'Plasate'}”, cu cota și miza ta.`);
     onClose();
   };
 

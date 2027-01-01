@@ -24,7 +24,7 @@ export function useSections() {
     for (const t of [...(day.data?.tickets ?? []), ...(lite.data ?? []), ...(muse.data?.history ?? []), ...(muse.data?.today ?? []), ...(claude.data?.history ?? []), ...(claude.data?.today ?? [])]) map.set(String(t.id), t);
     const all = [...map.values()].sort(byNew);
     const out = {} as Record<SectionId, Ticket[]>;
-    for (const s of SECTIONS) out[s.id] = s.id === 'mele' ? [...mine].sort(byNew) : all.filter(s.match);
+    for (const s of SECTIONS) out[s.id] = s.id === 'mele' || s.id === 'plasate' ? mine.filter(s.match).sort(byNew) : all.filter(s.match);
     return out;
   }, [day.data, lite.data, muse.data, claude.data, mine]);
   const tallies = useMemo(() => {

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { CalendarRange, Goal, SlidersHorizontal, Ticket as TicketIcon, Rocket, Target, Flag, Dices, Trophy } from 'lucide-react';
+import { CalendarRange, Goal, SlidersHorizontal, Ticket as TicketIcon, Rocket, Target, Flag, Dices } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadTicketsHistory, loadTicketsHistoryLite } from '@/lib/data';
 import { useNow, usePersistMySettlement, useSettledTickets, useStuck, useTodayBoard } from '@/lib/hooks';
@@ -8,11 +8,10 @@ import { useStore } from '@/lib/store';
 import { pickBoard } from '@/lib/board';
 import { todayRo } from '@/lib/format';
 import { BudgetLine } from '@/components/BudgetBar';
-import { MyMoney } from '@/components/tickets/MyMoney';
+import { MineTab } from '@/components/tickets/MineTab';
 import { PLAY_KINDS } from '@/lib/stake';
-import { TicketRow } from '@/components/TicketCard';
-import { Head, More, NavRow, PageTop, SecMark, Switcher, acc } from '@/components/nova/ui';
-import { isWon, sectionOf, tally, type SectionId } from '@/lib/sections';
+import { NavRow, PageTop, SecMark, Switcher, acc } from '@/components/nova/ui';
+import { sectionOf, tally, type SectionId, handMade, placedApp } from '@/lib/sections';
 import { Empty } from '@/components/kit';
 import { HistoryTab } from '@/components/tickets/HistoryTab';
 import { NearTab } from '@/components/tickets/NearTab';
@@ -24,24 +23,23 @@ import { TopTab } from '@/components/tickets/TopTab';
 import { LimitNote } from '@/components/tickets/LimitNote';
 import { useTicketLimit } from '@/lib/counts';
 import { ExtraSet } from '@/components/tickets/ExtraSet';
-import { Group, Heroes, Ladder, Rows } from '@/components/tickets/parts';
+import { Group, Heroes, Ladder, Rows, StatsLink } from '@/components/tickets/parts';
 import {
   afterReset, bigLbl, byKick, byNewest, byOdds, cornerDay, dayOf, finished, isCorner, isLong, isMid, isShort, mine, noResult, numbered, rowTitle, sumAgg,
   type CornerDoc, type TrackDoc,
 } from '@/components/tickets/shared';
 import type { Ticket } from '@/lib/types';
 
-type Tab = 'top' | 'robot' | 'cornere' | 'sa' | 'zile' | 'test' | 'extra' | 'claude' | 'muse' | 'mele' | 'istoric' | 'limita';
-const TABS: Tab[] = ['top', 'robot', 'cornere', 'sa', 'zile', 'test', 'extra', 'claude', 'muse', 'mele', 'istoric', 'limita'];
+type Tab = 'top' | 'robot' | 'cornere' | 'sa' | 'zile' | 'test' | 'extra' | 'claude' | 'muse' | 'plasate' | 'mele' | 'istoric' | 'limita';
+const TABS: Tab[] = ['top', 'robot', 'cornere', 'sa', 'zile', 'test', 'extra', 'claude', 'muse', 'plasate', 'mele', 'istoric', 'limita'];
 
 const byLiveThenP = (a: Ticket, b: Ticket) => Number(finished(a)) - Number(finished(b)) || (b.p_ticket ?? 0) - (a.p_ticket ?? 0);
 
-/** Bilete: Rubrici (prima: Robot, Cornere, SuperAvantaj, Pe zile, Claude, Muse, Ale mele), Top azi, Terminate și La limită. Test și Variante în plus se deschid din Statistici. Adresele vechi (`?fila=`, `?bilet=`) merg în continuare. */
+/** Bilete: Rubrici (prima: Robot, Cornere, SuperAvantaj, Pe zile, Claude, Muse, Plasate, Ale mele), Top azi, Terminate și La limită. Test și Variante în plus se deschid din Statistici. Adresele vechi (`?fila=`, `?bilet=`) merg în continuare. */
 export default function TicketsPage() {
   const today = todayRo();
   const { full, map, loading } = useTodayBoard(today);
   const [params, setParams] = useSearchParams();
-  const [doneN, setDoneN] = useState(10);
   const [bar, stuck] = useStuck();
   const tabParam = params.get('fila') as Tab | null;
   const focus = params.get('bilet') ?? '';
@@ -104,7 +102,6 @@ export default function TicketsPage() {
   const myActive = myLeft.filter((t) => !noResult(t, now));
   const myLost = myLeft.filter((t) => noResult(t, now));
   const myDone = mineSettled.filter(finished).sort(byNewest);
-  const myWon = myDone.filter(isWon).length;
   // Istoric: toate biletele încheiate (Variante în plus / Test doar dacă sunt pornite)
   const done = all.filter((t) => finished(t) && !shownTop.has(String(t.id)) && (!t.extra || showExtra) && (!t.test || t.kind === 'acca_sa' || showTest)).sort(byNewest);
 
@@ -120,7 +117,7 @@ export default function TicketsPage() {
     : isCorner(focusT) ? 'cornere'
     : focusT.kind === 'acca_sa' ? 'sa'
     : focusT.kind === 'acca_week' ? 'zile'
-    : mine(focusT) && focusT.kind !== 'acca_super' ? 'mele' : 'robot';
+    : mine(focusT) && focusT.kind !== 'acca_super' ? (handMade(focusT) ? 'mele' : 'plasate') : 'robot';
   const tab: Tab = tabParam && TABS.includes(tabParam) ? tabParam : autoTab;
   const setTab = (t: Tab) => { const p = new URLSearchParams(params); p.set('fila', t); for (const k of ['bilet', 'produs', 'rezultat']) p.delete(k); setParams(p, { replace: true }); };
   useEffect(() => {
@@ -137,8 +134,8 @@ export default function TicketsPage() {
   const cBigAgg = sumAgg((ctrack.data?.tiers ?? []).filter((x) => x.variant !== '10' && x.variant !== '50'));
   const robotLive = todayShort.filter((t) => !finished(t)).length + shortOther.length + mids.length + longs.length;
   const cornerLive = todayC10.filter((t) => !finished(t)).length + cActive.length;
-  const live = { robot: robotLive, cornere: cornerLive, sa: saT.length, zile: weekT.length, claude: ana.claude, muse: ana.muse, mele: myActive.length };
-  const pick: SectionId[] = ['robot', 'cornere', 'sa', 'zile', 'claude', 'muse', 'mele'];
+  const live = { robot: robotLive, cornere: cornerLive, sa: saT.length, zile: weekT.length, claude: ana.claude, muse: ana.muse, plasate: myActive.filter(placedApp).length, mele: myActive.filter(handMade).length };
+  const pick: SectionId[] = ['robot', 'cornere', 'sa', 'zile', 'claude', 'muse', 'plasate', 'mele'];
   const mode: Mode = tab === 'top' ? 'azi' : tab === 'istoric' ? 'gata' : tab === 'limita' ? 'limita' : 'rubrici';
   // biletele mele luate din celelalte rubrici sunt deja numărate acolo
   const onlyMine = myActive.filter((t) => t.created_by === 'user' || !PLAY_KINDS.has(t.kind ?? '')).length;
@@ -284,28 +281,7 @@ export default function TicketsPage() {
       {tab === 'claude' && <><ClaudeTab /><StatsLink id="claude" /></>}
       {tab === 'muse' && <><MuseTab /><StatsLink id="muse" /></>}
 
-      {tab === 'mele' && (
-        <div className="space-y-5">
-          <MyMoney tickets={mineSettled} />
-          <Group icon={<TicketIcon className="h-5 w-5" />} tone="sec-mele" title="În joc" count={myActive.length} sub="Biletele marcate „L-am pus”, din orice rubrică, și cele făcute în Generator.">
-            <Rows list={myActive} busy={busy} empty={<>Niciun bilet al tău în joc. Apasă „L-am pus” pe orice bilet sau fă unul în <Link to="/generator" className="font-semibold text-primary">Generator</Link>.</>} />
-          </Group>
-          {myDone.length > 0 && (
-            <div>
-              <Head title="Terminate" n={myDone.length} />
-              <p className="nv-sum mb-2"><b className="num text-win">{myWon}</b> {myWon === 1 ? 'câștigat' : 'câștigate'} · le ai și la „Terminate”, pe zile</p>
-              <div className="space-y-2">{myDone.slice(0, doneN).map((t) => <TicketRow key={String(t.id)} t={t} title={rowTitle(t)} />)}</div>
-              {myDone.length > doneN && <button type="button" className="btn btn-outline mt-2 w-full" onClick={() => setDoneN(doneN + 15)}>Mai multe ({myDone.length - doneN})</button>}
-            </div>
-          )}
-          {myLost.length > 0 && (
-            <More title={`Fără rezultat (${myLost.length})`} hint="Lipsește rezultatul unui meci sau numărul de cornere">
-              <div className="space-y-2">{myLost.map((t) => <TicketRow key={String(t.id)} t={t} title={rowTitle(t)} />)}</div>
-            </More>
-          )}
-          <StatsLink id="mele" />
-        </div>
-      )}
+      {(tab === 'plasate' || tab === 'mele') && <MineTab key={tab} id={tab} tickets={mineSettled} active={myActive} done={myDone} lost={myLost} busy={busy} />}
 
       {tab === 'limita' && <NearTab />}
       {tab === 'istoric' && <HistoryTab done={done} mine={myDone} tests={testDone} busy={busy} focusId={focus || undefined} />}
@@ -349,7 +325,3 @@ function PickRow({ ids, value, onPick, n }: { ids: SectionId[]; value: string; o
   );
 }
 
-/** Drumul din rubrică spre cifrele și biletele ei câștigate. */
-function StatsLink({ id }: { id: SectionId }) {
-  return <div className="nv-list"><NavRow to={`/statistici?rubrica=${id}`} mark={<span className="nv-ico nv-ico-win"><Trophy /></span>} name="Câștigate și statistici" hint="Biletele ieșite și cifrele rubricii" /></div>;
-}

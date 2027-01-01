@@ -56,7 +56,7 @@ function Hub() {
   const week = addDays(todayRo(), -6);
   const best = wonAll.filter((t) => t.kind !== 'pyramid').reduce<Ticket | null>((b, t) => (!b || wonOdds(t) > wonOdds(b) ? t : b), null);
   const [band, setBand] = useState<Band>('sub');
-  const rows = useMemo(() => SECTIONS.map((s) => ({ s, t: tally(inBand(lists[s.id], band)) })).filter((x) => x.t.n + x.t.pending > 0 || (band === 'sub' && x.s.id === 'mele')), [lists, band]);
+  const rows = useMemo(() => SECTIONS.map((s) => ({ s, t: tally(inBand(lists[s.id], band)) })).filter((x) => x.t.n + x.t.pending > 0 || (band === 'sub' && (x.s.id === 'mele' || x.s.id === 'plasate'))), [lists, band]);
   return (
     <div className="nv-page">
       <PageTop title="Statistici" sub="Cifrele și biletele câștigate, pe rubrici" help={HELP} />
@@ -185,7 +185,7 @@ function SectionStats({ sec }: { sec: SectionDef }) {
 
       <div className="nv-list">
         <NavRow to={sec.live} mark={<SecMark id={sec.id} size="sm" />} name="Biletele în joc" hint={sec.id === 'piramida' ? 'Deschide piramida' : 'Deschide rubrica în Bilete'} />
-        {['robot', 'cornere', 'sa', 'zile', 'claude', 'muse', 'mele', 'test'].includes(sec.id) && <NavRow to={`/bilete?fila=istoric&produs=${sec.id}`} mark={<span className="nv-ico nv-ico-sm"><CalendarDays /></span>} name="Toate terminate" hint="Și cele pierdute, pe zile" />}
+        {['robot', 'cornere', 'sa', 'zile', 'claude', 'muse', 'plasate', 'mele', 'test'].includes(sec.id) && <NavRow to={`/bilete?fila=istoric&produs=${sec.id}`} mark={<span className="nv-ico nv-ico-sm"><CalendarDays /></span>} name="Toate terminate" hint="Și cele pierdute, pe zile" />}
       </div>
     </div>
   );

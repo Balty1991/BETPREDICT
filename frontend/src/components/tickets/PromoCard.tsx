@@ -63,7 +63,7 @@ export function PromoCard({ free }: { /** biletul de ~10 al zilei, bun pentru pa
   const until = d.now.settled_at ? new Date(Date.parse(d.now.settled_at) + 7 * 864e5).toISOString() : null;
   const put = () => {
     actions.saveTicket({ ...t, id: `${t.id}`, created_by: t.created_by ?? 'robot', followed: true, played_at: new Date().toISOString(), stake_lei: d.stake, stake: d.stake } as Ticket);
-    toast.success('Biletul e în „Ale mele”. Îl decontez automat.');
+    toast.success('Biletul e în „Plasate”. Îl decontez automat.');
   };
   const line = off ? 'Biletul a fost anulat: miza se întoarce, iar pariul gratuit nu se dă.'
     : won ? 'A intrat. Promoția nu mai dă nimic la etapa asta.'

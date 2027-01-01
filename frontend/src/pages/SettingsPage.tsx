@@ -1,7 +1,7 @@
 import { SuperbetModeSetting } from '@/components/SuperbetLink';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Bell, Copy, Palette, RefreshCcw, Share2, ShieldCheck, SlidersHorizontal, Ticket, Trash2, Upload, Wallet } from 'lucide-react';
+import { Bell, Copy, Palette, RefreshCcw, Share2, ShieldCheck, SlidersHorizontal, Ticket, Trash2, Upload, Wallet, ExternalLink } from 'lucide-react';
 import { More, PageTop } from '@/components/nova/ui';
 import { WEEK_BUDGET } from '@/lib/stake';
 import { useStore, actions, exportSyncCode, importSyncCode, DEFAULT_SETTINGS } from '@/lib/store';
@@ -57,8 +57,8 @@ export default function SettingsPage() {
         <p className="text-xs text-muted-foreground">Miza sugerată pe bilet: 0,25% din bancă la cote 80–200, 0,5% la 20–40, 1% la egaluri și biletele de 3–8, 2% sub cota 3. Biletele rare primesc miză mică, ca o serie de pierderi să nu golească banca.</p>
       </div></More>
       <More title="Câte bilete vrei" hint="Pe fiecare rubrică și cotă" icon={<SlidersHorizontal />} open={grup === 'bilete'}><CountSettings /></More>
-      <More title="Predicții și bilete" hint={`Cotă minimă ${s.minOdds.toFixed(2)}, linkul Superbet`} icon={<Ticket />} open={grup === 'predictii'}><div className="space-y-4">
-        <SuperbetModeSetting />
+      <More title="Deschide la Superbet" hint="În aplicație sau în browser" icon={<ExternalLink />} open={grup === 'superbet'}><SuperbetModeSetting /></More>
+      <More title="Predicții și bilete" hint={`Cotă minimă ${s.minOdds.toFixed(2)}`} icon={<Ticket />} open={grup === 'predictii'}><div className="space-y-4">
         <label className="block text-sm">Cotă minimă pe selecție: <b>{s.minOdds.toFixed(2)}</b>
           <input type="range" min={1.15} max={2} step={0.05} value={s.minOdds} onChange={(e) => { actions.setSettings({ minOdds: Number(e.target.value) }); clearCache(); }} className="w-full" />
           <span className="text-xs text-muted-foreground">Sub această cotă selecțiile nu se afișează și nu intră în bilete (minim 1.15).</span>

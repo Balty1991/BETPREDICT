@@ -5,8 +5,8 @@ import type { Ticket, TicketLeg } from '@/lib/types';
 import { getJSON } from '@/lib/fetcher';
 import { plainPick } from '@/lib/markets';
 import { odds as fo, roKickoff } from '@/lib/format';
-import { getSbMode, isNativeApp } from '@/lib/native';
-import { betslipAppLink, openSuperbet, resolveOdd, type SbResolved, type SbBetRef } from '@/lib/superbet';
+import { canOpenSuperbetApp, getSbMode } from '@/lib/native';
+import { betslipAppLink, eventAppLink, openSuperbet, pickRef, resolveOdd, type SbResolved, type SbBetRef } from '@/lib/superbet';
 import { cn } from '@/lib/utils';
 
 type R = SbResolved | null | undefined;
@@ -100,13 +100,20 @@ export function PlayOnSuperbet({ t, open, onClose }: { t: Ticket; open: boolean;
   const begun = legs.filter((_, i) => started(i));
   const totalTxt = fo(total);
   const todo = legs.filter((_, i) => !started(i)), put = todo.filter((l) => done.has(key(l))).length;
+  // pe telefon, dacă în Setări e aleasă aplicația (implicit), rândul nu mai e link: nu poate ajunge în browser
+  const inApp = canOpenSuperbetApp() && getSbMode() === 'app';
   const openLeg = (e: MouseEvent, i: number) => {
     const eid = legs[i].sb_event_id;
     if (!eid || started(i)) { e.preventDefault(); return; }
     tick(legs[i], true);
     // aplicația Superbet nu deschide meciul din link (doar Acasă), dar primește biletul: selecția se pune direct pe bilet;
-    // fără id-uri, meciul se deschide pe superbet.ro (linkul nativ <a target=unic>, fiecare meci în tabul lui)
-    if (legBets[i].length && (isNativeApp() || getSbMode() === 'app')) { e.preventDefault(); openSuperbet(betslipAppLink(legBets[i]), legWebUrl(legs[i]), 'app'); }
+    // pe calculator sau cu „Browser” ales în Setări, meciul se deschide pe superbet.ro (linkul nativ <a target=unic>, fiecare meci în tabul lui)
+    // cât se citește oferta ajung id-urile publicate de Robot
+    if (!inApp) return;
+    const refs = (legs[i].bb_picks?.length ? legs[i].bb_picks! : [legs[i].sb_pick]).map((p) => pickRef(eid, p));
+    const bets = legBets[i].length ? legBets[i] : loading && refs.every(Boolean) ? (refs as SbBetRef[]) : [];
+    e.preventDefault();
+    openSuperbet(bets.length ? betslipAppLink(bets) : eventAppLink(eid), legWebUrl(legs[i]), 'app');
   };
   return (
     <Sheet open={open} onClose={onClose} title="Joacă pe Superbet" subtitle="Tu alegi miza și confirmi în aplicație. BetPredict nu plasează pariuri.">
@@ -152,7 +159,7 @@ export function PlayOnSuperbet({ t, open, onClose }: { t: Ticket; open: boolean;
               <button type="button" role="checkbox" aria-checked={done.has(key(l))} aria-label={`Pusă la Superbet: ${l.home} – ${l.away}`} disabled={started(i)} className="flex w-12 shrink-0 items-center justify-center disabled:opacity-40" onClick={() => tick(l)}>
                 {done.has(key(l)) ? <CheckCircle2 className="h-6 w-6 text-win" /> : <Circle className="h-6 w-6 text-muted-foreground" />}
               </button>
-              <a href={l.sb_event_id && !started(i) ? legWebUrl(l) : undefined} target={l.sb_event_id ? `sb_${l.sb_event_id}` : undefined} rel="noopener noreferrer"
+              <a href={l.sb_event_id && !started(i) && !inApp ? legWebUrl(l) : undefined} role={inApp ? 'button' : undefined} tabIndex={0} target={l.sb_event_id && !inApp ? `sb_${l.sb_event_id}` : undefined} rel="noopener noreferrer"
                 aria-disabled={!l.sb_event_id || started(i)}
                 className={cn('flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-3 text-left hover:bg-accent/40', done.has(key(l)) && 'opacity-60', (!l.sb_event_id || started(i)) && 'pointer-events-none opacity-50')} onClick={(e) => openLeg(e, i)}>
                 <span className="min-w-0 flex-1">

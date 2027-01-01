@@ -1,8 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { BarChart3 } from 'lucide-react';
+import { BarChart3, Trophy } from 'lucide-react';
 import { TicketRow } from '@/components/TicketCard';
-import { Help, More } from '@/components/nova/ui';
+import { Help, More, NavRow } from '@/components/nova/ui';
 import { Skeleton } from '@/components/kit';
+import type { SectionId } from '@/lib/sections';
 import type { Ticket } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import type { Agg, Last, Tone } from './shared';
@@ -70,4 +71,9 @@ export function Switch({ on, label, onChange }: { on: boolean; label: string; on
       <span className={cn('absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all', on ? 'left-[22px]' : 'left-0.5')} />
     </button>
   );
+}
+
+/** Drumul din rubrică spre cifrele și biletele ei câștigate. */
+export function StatsLink({ id }: { id: SectionId }) {
+  return <div className="nv-list"><NavRow to={`/statistici?rubrica=${id}`} mark={<span className="nv-ico nv-ico-win"><Trophy /></span>} name="Câștigate și statistici" hint="Biletele ieșite și cifrele rubricii" /></div>;
 }
