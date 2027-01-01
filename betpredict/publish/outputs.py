@@ -110,6 +110,9 @@ PLAY_STALE_MIN = 20    # selecția necitită la ultima citire a meciului = scoas
 PLAY_MAX_H = 12        # ofertă mai veche de atât: nu știm cât plătește acum
 
 
+OFF_STATUS = ("postponed", "cancelled", "canceled", "abandoned")
+
+
 def play_now(conn: sqlite3.Connection, legs: List[Dict[str, Any]], now: datetime) -> Optional[Dict[str, Any]]:
     """Se mai poate pune biletul întreg pe Superbet și cât plătește acum, cu SuperBonus (None după startul primului meci).
 
@@ -126,6 +129,10 @@ def play_now(conn: sqlite3.Connection, legs: List[Dict[str, Any]], now: datetime
     for x in legs:
         was.append(x["odds"])
         price = None
+        if x.get("postponed"):  # Superbet scoate oferta, deci ultima cotă citită n-ar mai arăta că lipsește
+            missing += 1
+            cur.append(x["odds"])
+            continue
         last = conn.execute("SELECT MAX(observed_at) FROM sb_offer WHERE match_id=?", (x["match_id"],)).fetchone()[0]
         pk = x.get("sb_pick")
         if last and now - ts(last) <= timedelta(hours=PLAY_MAX_H):
@@ -157,7 +164,7 @@ def play_now(conn: sqlite3.Connection, legs: List[Dict[str, Any]], now: datetime
 def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = True) -> Dict[str, Any]:
     legs = conn.execute(
         """SELECT tl.*, p.p_calibrated, p.grade, p.line, p.market AS pmarket, m.kickoff_utc, m.home_name, m.away_name,
-                  m.ft_home, m.ft_away, l.name AS league_name,
+                  m.ft_home, m.ft_away, lower(m.status) AS mstatus, l.name AS league_name,
                   (SELECT ext_id FROM ext_event x WHERE x.match_id = tl.match_id AND x.source = 'superbet') AS sb_event_id
            FROM ticket_leg tl LEFT JOIN prediction p ON p.id = tl.prediction_id
            LEFT JOIN match m ON m.id = tl.match_id LEFT JOIN league l ON l.id = m.league_id
@@ -214,6 +221,7 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
             "odds_source": src_play, "bookmaker": BOOKMAKER_LABEL.get(src_play or "bsd_consensus") if o_play else None,
             "closing_odds": l["closing_odds"],
             "score": f"{l['ft_home']}-{l['ft_away']}" if l["ft_home"] is not None else None,
+            **({"unavailable": True, "postponed": True} if pending and not res and l["mstatus"] in OFF_STATUS else {}),
             **({"super_cota": sc[(l["match_id"], l["selection"])]} if not res and market == "1x2"
                and sc.get((l["match_id"], l["selection"]), 0) > (o_play or 0) + 0.005 else {}),
         })
@@ -342,7 +350,7 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         ev_t = round(min(TICKET_EV_CAP, ev_t), 4)
     if p_t is not None:
         p_t = round(p_t, 6)
-    from betpredict.settle import settled_odds
+    from betpredict.settle import settled_odds, won_multiplier
 
     d: Dict[str, Any] = {
         "id": t["id"], "kind": t["kind"], "variant": t["variant"],
@@ -362,6 +370,8 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         "status": t["status"], "payout": t["payout"], "settled_legs": settled, "legs_count": len(out_legs),
         "stake": t["stake"],
         # doar la câștigate cu selecții anulate sau pe jumătate: cota la care s-a plătit de fapt
+        **({"paid": won_multiplier(conn, t["id"], t["total_odds"], t["notes"])} if t["status"] == "won" and notes.get("superbonus") and settled_odds(conn, t["id"])
+           else {"paid": settled_odds(conn, t["id"]) or 0.0} if t["status"] == "partial" else {}),
         **({"settled_odds": so} if t["status"] == "won" and (so := settled_odds(conn, t["id"])) else {}),
         "effective_odds": round((t["payout"] or 0) / t["stake"], 2) if t["status"] in ("won", "lost", "partial") and t["stake"] else round(eff, 2),
         "system": sys_k or None, "system_label": f"sistem {len(out_legs) - sys_k}/{len(out_legs)}" if sys_k else None, "legs": out_legs,
@@ -657,26 +667,26 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
         from betpredict.builder.soft_draw import events_doc
 
         write_json(out_root / "api" / "soft_draw.json", events_doc(conn))
-    except Exception:  # noqa: BLE001 — rubrica nu oprește publicarea biletelor
-        pass
+    except Exception as exc:  # noqa: BLE001 — restul se publică
+        _soft("egalurile", exc)
     try:  # biletele Muse (duelul zilnic): azi + istoric + monitorizare → api/muse.json
         from betpredict.builder.muse_tickets import muse_doc
 
         write_json(out_root / "api" / "muse.json", muse_doc(conn, today))
-    except Exception:  # noqa: BLE001 — rubrica nu oprește publicarea biletelor
-        pass
+    except Exception as exc:  # noqa: BLE001 — restul se publică
+        _soft("biletele Muse", exc)
     try:  # biletele Claude (analiza scrisă de mână) → api/claude.json
         from betpredict.builder.claude_tickets import claude_doc
 
         write_json(out_root / "api" / "claude.json", claude_doc(conn, today))
-    except Exception:  # noqa: BLE001 — rubrica nu oprește publicarea biletelor
-        pass
+    except Exception as exc:  # noqa: BLE001 — restul se publică
+        _soft("biletele Claude", exc)
     try:
         from betpredict.builder.super_tickets import stats_doc as super_stats
 
         write_json(out_root / "api" / "stats" / "super_tickets.json", super_stats(conn))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001 — restul se publică
+        _soft("statistica Robotului", exc)
     try:  # raportul de sănătate a predicțiilor (calibrare pe bilete, ROI cu interval pe piețe, alerte)
         from betpredict.builder.health_report import doc as health_doc
 
@@ -766,7 +776,7 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
     for x in hist_json:  # istoric: pe biletele încheiate, câmpurile „live” de pe selecții (linkuri și date de plasare)
         if x.get("status") != "pending":  # nu mai sunt folosite de interfață, dar umflă history.json (MB întregi la parsare)
             for leg in x.get("legs") or []:
-                for k in ("superbet_url", "sb_event_id", "sb_pick", "bb_steps", "bb_picks", "odds_now", "unavailable", "super_cota"):
+                for k in ("superbet_url", "sb_event_id", "sb_pick", "bb_steps", "bb_picks", "odds_now", "unavailable", "postponed", "super_cota"):
                     leg.pop(k, None)
     seen |= stamp_freshness(conn, hist_json, prev)
     write_json(out_root / "api" / "tickets" / "history.json",
@@ -950,9 +960,10 @@ def _publish_pyramid_track(conn, out_root: Path, today: date, key: str, run_t: s
     write_json(out_root / "api" / "pyramid" / fname, payload)
     m = payload["today"]["main"] or {}
     r = payload["run"] or {}
-    write_json(out_root / "api" / "widget" / wname, {**widget_pyramid(conn, today, payload["today"], m, r, step_t, track),
-                                                     "action": (payload["action"] or {}).get("short"), "action_text": (payload["action"] or {}).get("text"),
-                                                     "stake_today": (payload["action"] or {}).get("stake")})
+    for w in (wname, "pyramid.json") if track == "1.20" else (wname,):  # „pyramid.json” = cel citit de widget-ul din APK
+        write_json(out_root / "api" / "widget" / w, {**widget_pyramid(conn, today, payload["today"], m, r, step_t, track),
+                                                       "action": (payload["action"] or {}).get("short"), "action_text": (payload["action"] or {}).get("text"),
+                                                       "stake_today": (payload["action"] or {}).get("stake")})
 
 
 def _eff_rules(conn: sqlite3.Connection, track: str, rules: Dict[str, Any]) -> Dict[str, Any]:
@@ -1070,8 +1081,8 @@ def publish_stats(conn: sqlite3.Connection, out_root: Path) -> None:
         from betpredict.publish.skill import doc as skill_doc
 
         write_json(out_root / "api" / "stats" / "skill.json", skill_doc(conn))
-    except Exception:  # noqa: BLE001 — fără lista asta, restul statisticilor se publică
-        pass
+    except Exception as exc:  # noqa: BLE001 — restul se publică
+        _soft("unde ne pricepem", exc)
     write_json(out_root / "api" / "stats" / "learning.json", learning_doc(conn))
     write_json(out_root / "api" / "lab" / "results.json", lab_doc(conn))
     from betpredict.lab.signals import load as signals_doc
@@ -1082,18 +1093,18 @@ def publish_stats(conn: sqlite3.Connection, out_root: Path) -> None:
         from betpredict.publish.steam import steam_doc
 
         write_json(out_root / "api" / "stats" / "steam.json", steam_doc(conn))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001 — restul se publică
+        _soft("mișcarea cotelor", exc)
     try:
         publish_settled_csv(conn, out_root)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001 — restul se publică
+        _soft("arhiva predicțiilor", exc)
     try:  # bancă și performanță: ~10, bilete lungi, piramida 1,45 + simulator
         from betpredict.publish.bankroll import publish_bankroll
 
         publish_bankroll(conn, out_root)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001 — restul se publică
+        _soft("bancă și performanță", exc)
 
 
 def publish_turcia_watch(conn: sqlite3.Connection, out_root: Path) -> Dict[str, Any]:

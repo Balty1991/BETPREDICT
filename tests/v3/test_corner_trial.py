@@ -66,3 +66,9 @@ def test_features_use_only_the_past():
 
     assert X.shape == (60, len(M.NAMES)) and np.array_equal(X, X2, equal_nan=True) and y[-1] != y2[-1]
     assert np.isnan(X[0, M.NAMES.index("ech")]) and np.isfinite(X[-1, M.NAMES.index("ech")])
+
+
+def test_refresh_without_a_clock_and_once_a_day(monkeypatch):
+    """Rularea reală cheamă ``refresh`` fără oră: pe 1.01.2027 cădea de fiecare dată și proba nu aduna nimic."""
+    c = _db(monkeypatch, 11.8)
+    assert C.refresh(c, None) == 1 and C.refresh(c, None) is None

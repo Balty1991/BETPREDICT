@@ -8,6 +8,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
+from betpredict.softwarn import soft as _soft
 from betpredict.ingest.normalize import VOID_STATUSES
 from betpredict.robot.markets import leg_factor, profit_1u, settle_selection
 from betpredict.store import repo
@@ -562,8 +563,8 @@ def settle_tickets(conn: sqlite3.Connection, now: Optional[datetime] = None) -> 
             from betpredict.builder.market_settle import settle_sb_legs
 
             settle_sb_legs(conn)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _soft("decontarea piețelor Superbet", exc)
         settle_track(conn)  # toate selecțiile Supersocial urmărite (din ele învață robotul)
         settle_soft(conn)
         settle_soft_track(conn)  # doar egalurile A urmărite (Proiectul Egaluri)
@@ -573,15 +574,15 @@ def settle_tickets(conn: sqlite3.Connection, now: Optional[datetime] = None) -> 
 
             settle_suggestions(conn)
             settle_corners(conn)
-        except Exception:  # noqa: BLE001 — decontarea cornere nu oprește restul biletelor
-            pass
+        except Exception as exc:  # noqa: BLE001 — decontarea cornere nu oprește restul biletelor
+            _soft("decontarea cornerelor", exc)
         stats["reclassified"] = reclassify_settled(conn)
         stats["orphan_legs"] = settle_orphan_legs(conn, now)
         stats["no_data_void"] = void_no_data_legs(conn, now)
         try:
             stats["bonus_fixed"] = fix_bonus(conn)
-        except Exception:  # noqa: BLE001 — corecția bonusului nu oprește decontarea
-            pass
+        except Exception as exc:  # noqa: BLE001 — corecția bonusului nu oprește decontarea
+            _soft("corecția bonusului", exc)
         try:
             full = repo.get_state(conn, FULL_KEY) is None  # o singură dată: și selecțiile „sb”/„bb” mai vechi, care nu se reverificau deloc
         except sqlite3.Error:

@@ -230,5 +230,5 @@ def claude_doc(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
     day = (_load_picks().get("days") or {}).get(today.isoformat()) or {}
     return {"schema": "betpredict.claude.v1", "date": today.isoformat(), "since": SINCE, "note": day.get("note"),
             "today": tj("(day=? OR status='pending') ORDER BY day DESC, variant LIKE 'c%', target_odds, id", today.isoformat()),
-            "history": tj("status IN ('won','lost','void','partial') ORDER BY day DESC, id DESC LIMIT 60"),
+            "history": tj("status IN ('won','lost','void','partial') ORDER BY day DESC, id DESC LIMIT 400"),
             "stats": {"tiers": tiers, "total": _agg(conn, None, KIND)}, "robot": robot}

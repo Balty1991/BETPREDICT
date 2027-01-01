@@ -14,7 +14,8 @@ import { cn } from '@/lib/utils';
 interface Doc {
   schema: string; stake: number; free: number; min_odds: number;
   next: { label: string; first: string; last: string; matches: number } | null;
-  now: { ticket: Ticket; round: string; last: string; value: number | null; settled_at: string | null } | null;
+  now: { ticket: Ticket; round: string; last: string; value: number | null; settled_at: string | null; replaces?: number | null } | null;
+  free_bet?: { id: number; round: string | null; until: string } | null;
 }
 const load = () => getJSON<Doc>('api/promo.json').then((d) => (d?.schema === 'betpredict.promo.v1' ? d : null)).catch(() => null);
 const two = (x: number) => x.toLocaleString('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -36,12 +37,18 @@ export function PromoCard({ free }: { /** biletul de ~10 al zilei, bun pentru pa
       <p>Cei {d.stake} de lei nu intră în suma listei de mai jos. Promoția ține până pe 30 mai 2027.</p>
     </>
   );
+  // pariul gratuit de la etapa trecută, cât mai e bun, și după ce a apărut biletul etapei noi
+  const freeRow = d.free_bet && Date.parse(d.free_bet.until) > now && (!d.now || (String(d.free_bet.id) !== String(d.now.ticket.id) && d.now.ticket.status !== 'lost')) ? (
+    <div className="nv-slot"><span className="nv-ico"><Gift /></span><span className="nv-slot-b">
+      <span className="nv-slot-t">Pariu Gratuit de {d.free} de lei</span>
+      <span className="nv-slot-m">Dacă ai pus biletul de la {d.free_bet.round ?? 'etapa trecută'}, îl mai poți juca până {low(d.free_bet.until).replace(/\.$/, '')}. Merge bine pe biletul de ~10{free ? `: aduce cam ${Math.round(d.free * (free.total_odds - 1))} de lei` : ''}.</span>
+    </span></div>) : null;
   const head = <Head title="Promoția SuperLiga" help={help} />;
   if (!d.now) {
     return (
       <section aria-label="Promoția SuperLiga">
         {head}
-        <div className="nv-list nv-slots"><div className="nv-slot is-empty"><span className="nv-ico"><Gift /></span><span className="nv-slot-b">
+        <div className="nv-list nv-slots">{freeRow}<div className="nv-slot is-empty"><span className="nv-ico"><Gift /></span><span className="nv-slot-b">
           <span className="nv-slot-t">{d.next ? up(d.next.label) : 'Campionatul e în pauză'}</span>
           <span className="nv-slot-m">{d.next ? (Date.parse(d.next.first) > now ? `Începe ${low(d.next.first)}. Biletul apare cu cel mult 3 zile înainte.` : 'Încă niciun bilet potrivit la etapa asta.') : 'Biletul apare singur, înainte de prima etapă.'}</span>
         </span></div></div>
@@ -75,10 +82,11 @@ export function PromoCard({ free }: { /** biletul de ~10 al zilei, bun pentru pa
           <span className="nv-slot-o num">{two(odds)}<small>cota</small></span>
           <ChevronRight className="nv-slot-go" aria-hidden />
           <span className={cn('nv-slot-m', bad && 'text-warn')}>{line}</span>
-        </button>
+        </button>{freeRow}
       </div>
       <Sheet open={open} onClose={() => setOpen(false)} title={`Promoția SuperLiga, ${d.now.round}`} subtitle={`${d.stake} de lei, cota ${two(odds)}`}>
         {!started && !own && !bad && <div className="nv-promo">
+          {d.now.replaces ? <p>Biletul dinainte nu mai era bun pentru promoție. Dacă l-ai pus deja, nu mai pune altul: contează doar primul.</p> : null}
           <ol>
             <li>În contul Superbet, la <b>Promoții și Bonusuri</b>, apasă <b>Activează promoția</b>. Fără pasul ăsta nu primești nimic.</li>
             <li>Pune biletul de mai jos cu <b>{d.stake} de lei</b>, bani reali, înaintea altor bilete. Meciurile SuperLiga le găsești la SuperPariuri.</li>

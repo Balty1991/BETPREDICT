@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 from betpredict.store import repo
 
 KEY_PREFIX = "weekly.report."
+MIN_PREDS = 20          # sub atâtea predicții terminate, „din 100” n-are rost
 HISTORY = 12
 REFRESH_WEEKS = 3
 LIVE_KEYS = ("blocks", "tickets", "projects", "systems", "best_markets", "worst_markets", "superbet_share", "vs_previous")
@@ -244,10 +245,11 @@ def _frac(pct: Optional[float]) -> Optional[float]:
     return None if pct is None else round(pct / 100.0, 4)
 
 
-def contract_report(d: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def contract_report(d: Dict[str, Any], lst: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """``api/report/weekly.json`` (``betpredict.report.weekly.v1``, docs/data-contract.md §11) — citit de aplicația Android.
 
-    Publicat doar când săptămâna are ceva decontat (altfel 404, tolerat): nu notificăm rapoarte goale."""
+    Publicat doar când săptămâna are ceva decontat (altfel 404, tolerat): nu notificăm rapoarte goale.
+    Textul e pentru om: întâi lista jucată (``lst`` = ``day_plan.week``), apoi predicțiile, doar când sunt destule."""
     p = d["blocks"]["pick"]
     decided = (p.get("won") or 0) + (p.get("lost") or 0)
     tk = d.get("tickets") or []
@@ -255,39 +257,15 @@ def contract_report(d: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if not decided and not t_dec:
         return None
     roi, wr = _frac(p.get("roi_pct")), p.get("win_rate")
-    if decided:
-        head = (f"Săptămână {'pe plus' if (roi or 0) > 0 else 'pe minus' if (roi or 0) < 0 else 'pe zero'}: "
-                f"ROI {(roi or 0) * 100:+.1f}%, {round((wr or 0) * 100)}% câștigate")
+    lei = lambda x: f"{x:,.2f}".replace(",", " ").replace(".", ",").removesuffix(",00") + " lei"  # noqa: E731
+    preds = f"Predicții: au ieșit {round(p['won'] / decided * 100)} din 100 ({p['won']} din {decided})" if decided >= MIN_PREDS else None
+    bil = f"Toate biletele: {sum(t['won'] for t in tk)} câștigate din {t_dec}" if t_dec else None
+    if lst and lst["made"]:
+        wait = f", {'un bilet' if lst['pending'] == 1 else str(lst['pending']) + ' bilete'} încă în joc" if lst["pending"] else ""
+        head = f"„Ce joc azi”, săptămâna trecută: {lei(lst['lei'])} jucați, {lei(lst['back'])} întorși{wait}"
     else:
-        head = f"Bilanț bilete: {sum(t['won'] for t in tk)}/{t_dec} câștigate"
-    if p.get("clv_n"):
-        head += f", CLV {p['clv_avg'] * 100:+.1f}%"
-    hl: List[str] = []
-    if decided:
-        hl.append(f"Pick-uri: {p['won']}/{decided} câștigate, profit {p.get('profit') or 0:+.2f}u")
-    rec = d["blocks"]["recomandate"]
-    if (rec.get("won") or 0) + (rec.get("lost") or 0):
-        hl.append(f"Recomandate: ROI {_pct(rec.get('roi_pct'))}, {rec['won']}/{rec['won'] + rec['lost']} câștigate")
-    if t_dec:
-        prof = sum(t["profit"] for t in tk)
-        hl.append(f"Bilete: {sum(t['won'] for t in tk)}/{t_dec} câștigate, profit {prof:+.2f}u")
-    for pr in d.get("projects") or []:
-        dec = pr["won"] + pr["lost"]
-        line = f"{pr['name']}: {pr['won']}/{dec} bilete" + (f", profit {pr['profit']:+.2f}u" if dec else "") if dec else ""
-        sg = pr.get("singles") or {}
-        if sg.get("n"):
-            line = (line + " · " if line else f"{pr['name']}: ") + f"egaluri A {sg['won']}/{sg['n']}"
-        if line:
-            hl.append(line)
-    sy = d.get("systems")
-    if sy:
-        hl.append(f"Ca sistem N−1: {sy['sys_paid']}/{sy['n']} bilete ar fi plătit (întregi {sy['full_won']}), "
-                  f"ROI {sy['sys_roi'] * 100:+.0f}% vs {sy['full_roi'] * 100:+.0f}%")
-    segs = d.get("segments") or {}
-    if segs.get("off") or segs.get("boost"):
-        hl.append(f"Focus: {len(segs.get('boost') or [])} segmente întărite, {len(segs.get('off') or [])} oprite")
-    if d.get("changes"):
-        hl.append(f"Robotul a făcut {len(d['changes'])} ajustări după reantrenare")
+        head = preds or bil or "Prea puține predicții terminate pentru un bilanț."
+    hl: List[str] = [x for x in (preds, bil) if x and x != head]
     t_pyr = [t for t in tk if t["kind"] == "pyramid"]
     t_acc = [t for t in tk if t["kind"] != "pyramid"]
 
@@ -324,7 +302,15 @@ def publish_weekly(conn: sqlite3.Connection, out_root: Path, today: date) -> Non
         print(f"[raport săptămânal] {type(exc).__name__}: {exc}", flush=True)
     doc = weekly_doc(conn, today)
     write_json(out_root / "api" / "stats" / "weekly.json", doc)
-    rep = contract_report(doc["latest"]) if doc.get("latest") else None
+    lst = None
+    if doc.get("latest"):
+        try:
+            from betpredict.publish.day_plan import week
+
+            lst = week(conn, doc["latest"]["from"], doc["latest"]["to"])
+        except Exception as exc:  # noqa: BLE001 — raportul iese și fără listă
+            print(f"[raport săptămânal] lista: {type(exc).__name__}: {exc}", flush=True)
+    rep = contract_report(doc["latest"], lst) if doc.get("latest") else None
     if rep:
         write_json(out_root / "api" / "report" / "weekly.json", rep)
 

@@ -37,6 +37,13 @@ export function BackupCard() {
     try { const r = await restoreSnapshot(day); afterImport(r.extras, `Copia din ${dRo(day)} restaurată`); }
     catch (e) { toast.error(String((e as Error)?.message ?? e)); }
   };
+  // WebView-ul aplicației Android ignoră descărcările: acolo fișierul îl scrie codul nativ
+  const exp = async () => {
+    if (!native) { downloadBackup(); return; }
+    await autoSaveNow(true);
+    const s = autoStatus();
+    if (s.error) toast.error(s.error); else toast.success('Salvat în Descărcări › BetPredict');
+  };
   const stale = !native && now - st.lastFile > 7 * 86400_000;
 
   return (
@@ -47,7 +54,7 @@ export function BackupCard() {
         Importul <b>îmbină</b> datele, nu șterge nimic.
       </p>
       <div className="flex flex-wrap gap-2">
-        <button className="btn btn-primary" onClick={downloadBackup}><Download className="h-4 w-4" />Export fișier</button>
+        <button className="btn btn-primary" onClick={() => void exp()}><Download className="h-4 w-4" />Export fișier</button>
         <button className="btn btn-outline" onClick={() => file.current?.click()}><Upload className="h-4 w-4" />Import fișier</button>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void imp(f); }} />
       </div>

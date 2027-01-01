@@ -101,11 +101,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p .betpredict/site_api
-          if gh release download betpredict-db -p site_api.tar.gz -D .betpredict 2>/dev/null; then
-            tar -xzf .betpredict/site_api.tar.gz -C .betpredict/site_api
-          else
-            echo "Încă nu există api/ publicat (pipeline-ul v3 nu a rulat)."
-          fi
+          # fără api/ site-ul ar ieși gol (1.01.2027, 04:33–05:17): mai bine rămâne cel vechi
+          for i in 1 2 3 4 5; do
+            gh release download betpredict-db -p site_api.tar.gz -D .betpredict --clobber && tar -xzf .betpredict/site_api.tar.gz -C .betpredict/site_api && break
+            sleep $((i * 10))
+          done
+          [ -s .betpredict/site_api/api/meta.json ] || { echo "::error::Lipsește api/ din release: nu public un site fără date."; exit 1; }
       - name: Asamblează site-ul
         run: python -m betpredict site-assemble --dist frontend/dist --out _site --api .betpredict/site_api/api
       - name: Deploy pe gh-pages

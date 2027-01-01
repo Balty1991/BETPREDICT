@@ -88,3 +88,31 @@ def test_doc_settlement_and_notifications():
 
 def test_value_is_mostly_the_free_bet():
     assert 12 < P.value(2.6, 0.97 / 2.6) < 15
+
+
+def test_rounds_follow_their_number():
+    """O restanță jucată chiar înaintea etapei nu intră în ea; etapele de la mijlocul săptămânii nu se lipesc."""
+    c = _db()
+    c.execute("UPDATE match SET round='Regular season · Matchday 19', kickoff_utc='2027-01-15T12:00:00Z' WHERE id=1")
+    r = P.current_round(c, NOW)
+    assert r["label"] == "etapa 21" and 1 not in r["ids"] and r["matches"] == 7
+    for i in range(1, 9):
+        c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, league_id, status, round) VALUES (?,?,?,?,23,'notstarted','Regular season · Matchday 22')",
+                  (100 + i, f"2027-01-{19 + i // 5}T18:00:00Z", f"G{i}", f"O{i}"))
+    assert P.current_round(c, NOW)["matches"] == 7 and P.current_round(c, NOW + timedelta(days=4))["label"] == "etapa 22"
+
+
+def test_postponed_leg_replaces_the_ticket_and_free_bet_stays_a_week():
+    c = _db()
+    a = P.build(c, DAY, NOW)["made"]["id"]
+    mid = c.execute("SELECT match_id FROM ticket_leg WHERE ticket_id=?", (a,)).fetchone()[0]
+    c.execute("UPDATE match SET status='postponed' WHERE id=?", (mid,))
+    b = P.build(c, DAY, NOW)
+    d = P.doc(c, NOW)
+    assert b["replaced"] == a and d["now"]["replaces"] == a
+    it = notify.doc(c, {"today": None, "days": []}, NOW, promo=d)["items"]
+    assert it[0]["title"].endswith("alt bilet") and "nu mai pune altul" in it[0]["text"]
+    # cel înlocuit pierde la scor: dacă l-ai pus, pariul gratuit e al tău
+    c.execute("UPDATE match SET status='finished', ft_home=0, ft_away=2, ht_home=0, ht_away=1, kickoff_utc='2027-01-15T15:00:00Z' WHERE id=?", (mid,))
+    f = P.doc(c, NOW + timedelta(days=3))["free_bet"]
+    assert f["id"] == a and f["until"] == "2027-01-22T17:00:00Z" and P.doc(c, NOW + timedelta(days=8))["free_bet"] is None

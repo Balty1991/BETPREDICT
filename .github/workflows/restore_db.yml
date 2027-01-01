@@ -1,10 +1,15 @@
 name: ♻️ Restaurează baza de date (manual)
 
 # 27.10.2026: o descărcare întreruptă a pornit pipeline-ul pe o bază goală, care a suprascris baza din release.
-# Rularea manuală pune la loc copia bună (bucățile din branch-ul temporar `db-restore`, folderul restore/) și păstrează
-# baza de acum ca data-before-restore.db.gz. Același grup de concurență ca pipeline-ul: nu rulează peste el.
+# Rularea manuală pune la loc una din copiile zilnice din release (data-AAAA-LL-ZZ.db.gz) și păstrează baza de acum
+# ca data-before-restore.db.gz. Același grup de concurență ca pipeline-ul: nu rulează peste el.
 on:
   workflow_dispatch:
+    inputs:
+      day:
+        description: "Ziua copiei, AAAA-LL-ZZ (se păstrează ultimele 8 zile). Gol = data-backup, cea mai recentă"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -18,30 +23,31 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: db-restore
-          fetch-depth: 1
-          sparse-checkout: restore
-      - name: Verifică și urcă baza restaurată
+      - name: Verifică și pune la loc copia aleasă
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          DAY: ${{ inputs.day }}
         run: |
           set -e
-          cat restore/data.db.gz.part* > data.db.gz
-          sha256sum -c restore/data.db.gz.sha256
+          if [ -z "$DAY" ]; then name=data-backup.db.gz
+          elif [[ "$DAY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then name="data-$DAY.db.gz"
+          else echo "::error::Scrie ziua ca 2026-12-31."; exit 1; fi
+          get() { for i in 1 2 3; do gh release download betpredict-db -R "$REPO" -p "$1" -O "$2" --clobber && return 0; sleep $((i * 10)); done; return 1; }
+          get "$name" data.db.gz || { echo "::error::Copia $name nu există. Există:"; gh api "repos/$REPO/releases/tags/betpredict-db" -q '.assets[].name'; exit 1; }
           gzip -t data.db.gz
           gunzip -kf data.db.gz
           python3 - <<'PY'
           import sqlite3
           c = sqlite3.connect('data.db')
           assert c.execute('PRAGMA quick_check').fetchone()[0] == 'ok'
-          n = c.execute('SELECT COUNT(*) FROM ticket').fetchone()[0]
-          print('bilete în baza restaurată:', n)
+          n, last = c.execute('SELECT COUNT(*), MAX(created_at) FROM ticket').fetchone()
+          print('bilete în copie:', n, '· ultimul bilet:', last)
           assert n > 1000
           PY
-          gh release download betpredict-db -R "$REPO" -p data.db.gz -O data-before-restore.db.gz || true
-          [ -s data-before-restore.db.gz ] && gh release upload betpredict-db -R "$REPO" data-before-restore.db.gz --clobber || true
-          gh release upload betpredict-db -R "$REPO" data.db.gz --clobber
-          echo "Baza restaurată e în release. Următoarea rulare a pipeline-ului pornește de pe ea."
+          # fără copia bazei de acum nu suprascriem nimic
+          get data.db.gz data-before-restore.db.gz || { echo "::error::Nu pot salva baza de acum; nu schimb nimic."; exit 1; }
+          gh release upload betpredict-db -R "$REPO" data-before-restore.db.gz --clobber
+          for i in 1 2 3; do gh release upload betpredict-db -R "$REPO" data.db.gz --clobber && ok=1 && break; sleep $((i * 10)); done
+          [ "$ok" = 1 ] || { echo "::error::Urcarea a picat; baza de dinainte e în data-before-restore.db.gz."; exit 1; }
+          echo "Baza din $name e la loc. Următoarea rulare pornește de pe ea."

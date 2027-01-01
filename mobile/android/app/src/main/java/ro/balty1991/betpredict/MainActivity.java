@@ -132,7 +132,9 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         if (intent != null) {
             String r = intent.getStringExtra(Notifier.EXTRA_ROUTE);
-            if (r != null && r.startsWith("#/")) {
+            // redeschisă din lista de aplicații recente: anunțul vechi nu se mai urmează încă o dată
+            boolean again = (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+            if (!again && r != null && r.startsWith("#/")) {
                 pendingRoute = r;
                 intent.removeExtra(Notifier.EXTRA_ROUTE);
             }
@@ -150,7 +152,7 @@ public class MainActivity extends BridgeActivity {
 
     private void applyRoute() {
         if (pendingRoute == null || bridge == null || bridge.getWebView() == null) return;
-        final String route = pendingRoute.replaceAll("[^#/a-zA-Z0-9_\\-]", "");
+        final String route = pendingRoute.replaceAll("[^#/?=&a-zA-Z0-9_\\-]", "");
         pendingRoute = null;
         bridge.getWebView().post(() -> bridge.getWebView().evaluateJavascript("location.hash='" + route + "'", null));
     }

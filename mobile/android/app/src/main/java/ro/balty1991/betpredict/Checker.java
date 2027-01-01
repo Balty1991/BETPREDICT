@@ -67,7 +67,6 @@ final class Checker {
 
             if (seeded) valueAlerts(c, st);
             if (seeded) lateValueAlerts(c, st);
-            if (seeded) segmentAlerts(c, st);
             if (seeded) legAlerts(c, st);
 
             // 1) Anunțurile zilei, gata scrise de server (api/notify.json, câțiva KB): ce joc azi, bilete câștigate, piramida.
@@ -88,7 +87,7 @@ final class Checker {
                 if (h.etag != null) ed.putString("etag_notify", h.etag); else ed.remove("etag_notify");
             }
             // stările vechi (istoricul întreg de bilete) nu mai sunt folosite
-            ed.remove("tickets").remove("one_left").remove("etag_history").remove("daily_day").remove("morning_day").remove("summary_day");
+            ed.remove("seg_seen").remove("tickets").remove("one_left").remove("etag_history").remove("daily_day").remove("morning_day").remove("summary_day");
 
             // 2) Raportul săptămânii (api/report/weekly.json, betpredict.report.weekly.v1): o notificare per săptămână.
             //    Verificat cel mult o dată la 2 ore; lipsa fișierului (404) nu e o eroare.
@@ -306,38 +305,6 @@ final class Checker {
             return out.format(in.parse(iso));
         } catch (Exception e) {
             return "";
-        }
-    }
-
-    /** „Meciuri potrivite”: selecțiile noi care cad într-un profil de meci pe plus (api/stats/segments.json).
-     *  O notificare când apar cel puțin 3 noi; fiecare selecție o singură dată. */
-    static final int SEG_MIN_NEW = 3;
-
-    static void segmentAlerts(Context c, SharedPreferences st) {
-        try {
-            if (!NotifyPrefs.get(c, NotifyPrefs.TICKETS_NEW)) return;
-            JSONObject doc = new JSONObject(fetch("api/stats/segments.json", null).body);
-            JSONArray arr = doc.optJSONArray("today");
-            String seen = st.getString("seg_seen", "");
-            SimpleDateFormat utc = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.ROOT);
-            utc.setTimeZone(TimeZone.getTimeZone("UTC"));
-            String now = utc.format(new Date());
-            StringBuilder nseen = new StringBuilder();
-            List<String> lines = new ArrayList<>();
-            for (int i = 0; arr != null && i < arr.length(); i++) {
-                JSONObject a = arr.optJSONObject(i);
-                if (a == null || a.optString("kickoff_utc", "").compareTo(now) <= 0) continue;
-                String id = a.optLong("match_id") + "|" + a.optString("key");
-                nseen.append(id).append(';');
-                if (seen.contains(id + ";")) continue;
-                lines.add(a.optString("home") + " – " + a.optString("away") + ": " + a.optString("label") + " @" + odds(a.optDouble("odds"))
-                    + " (" + a.optString("profile") + ")");
-            }
-            if (lines.size() < SEG_MIN_NEW) return;  // prea puține: nu marcăm „văzut”, se adună până la următoarea verificare
-            st.edit().putString("seg_seen", nseen.toString()).apply();
-            Notifier.show(c, NotifyPrefs.TICKETS_NEW, 7201, lines.size() + " meciuri potrivite noi", lines.get(0), lines, "#/predictii");
-        } catch (Exception ignored) {
-            // fișier lipsă sau rețea: următoarea verificare
         }
     }
 

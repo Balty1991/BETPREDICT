@@ -67,7 +67,7 @@ def value(t: Dict[str, Any]) -> Optional[float]:
     from betpredict.builder.r2_tickets import _back
 
     legs, play = t.get("legs") or [], t.get("play")
-    if not legs or any(l.get("result") or l.get("market") == "boost" or not (l.get("odds") or 0) > 1 for l in legs):
+    if not legs or any(l.get("result") or l.get("postponed") or l.get("market") == "boost" or not (l.get("odds") or 0) > 1 for l in legs):
         return None
     if len({l["match_id"] for l in legs}) < len(legs) or play and play.get("missing"):
         return None
@@ -92,12 +92,15 @@ def choose(tickets: Sequence[Dict[str, Any]], now: datetime, taken: Sequence[Dic
     today = now.astimezone(RO_TZ).date()
     monday, start = today - timedelta(days=today.weekday()), canon_utc((now + timedelta(minutes=MARGIN_MIN)).isoformat())
     taken, out = list(taken), []
+    # din banii săptămânii rămâne loc pentru biletul zilnic de ~10 până duminică; altfel se terminau vineri și lipsea tocmai el
+    daily = next(r for r in ROLES if r.daily)
     for r in ROLES:
+        keep = daily.lei * (6 - today.weekday() + (not any(x["role"] == daily.id and x["day"] == today.isoformat() for x in taken)))
         mine = [x for x in taken if x["role"] == r.id]
         if any(x["day"] == today.isoformat() if r.daily else x["live"] for x in mine):
             continue
         left = min(DAY_CAP - sum(x["lei"] for x in taken if x["day"] == today.isoformat()),
-                   BUDGET - sum(x["lei"] for x in taken if x["day"] >= monday.isoformat()))
+                   BUDGET - sum(x["lei"] for x in taken if x["day"] >= monday.isoformat()) - (0 if r.daily else keep))
         best = None
         for t in tickets:
             if (t.get("kind"), t.get("variant")) not in r.src or t.get("status") not in (None, "pending") or first_kick(t) <= start or r.lei > left:
@@ -181,6 +184,17 @@ def _sum(xs: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     done = [x for x in xs if x["back"] is not None]
     return {"made": len(xs), "n": len(done), "won": sum(x["status"] == "won" for x in done), "pending": len(xs) - len(done),
             "lei": round(sum(x["lei"] for x in done), 2), "back": round(sum(x["back"] for x in done), 2), "hits": sum(x["back"] >= 500 for x in done)}
+
+
+def week(conn: sqlite3.Connection, first: str, last: str) -> Dict[str, Any]:
+    """Biletele intrate în listă între două zile: câți lei, cât s-a întors până acum, câte sunt încă în joc."""
+    ensure(conn)
+    cur = conn.cursor()
+    cur.row_factory = sqlite3.Row
+    got = [(r["lei"], _back(conn, r), r["ratio"] if r["status"] == "won" else 1) for r in cur.execute(
+        "SELECT p.lei, p.ratio, t.* FROM list_ticket p JOIN ticket t ON t.id=p.ticket_id WHERE p.day BETWEEN ? AND ?", (first, last)).fetchall()]
+    return {"made": len(got), "lei": round(sum(x[0] for x in got), 2), "back": round(sum(l * b * k for l, b, k in got if b is not None), 2),
+            "pending": sum(b is None for _, b, _ in got)}
 
 
 def doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, Any]:

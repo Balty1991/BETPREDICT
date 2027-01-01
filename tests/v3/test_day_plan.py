@@ -99,6 +99,7 @@ def test_announcements(conn):
     items = {i["id"]: i for i in N.doc(conn, P.doc(conn, NOW), NOW)["items"]}
     plan = items["plan-2026-12-29"]
     assert plan["title"] == "Ce joc azi: 2 bilete, 5 lei" and plan["ch"] == "daily" and plan["lines"] == ["SuperAvantaj ~10 · cota 10,50 · 3 lei", "Claude pe 7 zile · cota 312 · 2 lei"]
+    assert plan["text"].startswith("Primul, de pus până la ")
     new = ticket(conn, "acca_r2", "r2_50", 50, [30, 31, 32, 33, 34, 35, 36], 1.75, 0.6, created=NOW + timedelta(hours=1))
     add = ticket(conn, "acca_sa", "sa50", 50, [37, 38, 39, 44, 45, 46, 47], 1.75, 0.1, created=NOW + timedelta(hours=1))
     later = NOW + timedelta(hours=2)
@@ -118,6 +119,26 @@ def test_announcements(conn):
     near = NOW + timedelta(hours=6)
     assert N.doc(conn, P.doc(conn, near), near)["items"][-1]["id"] == f"one-{c_}"
     assert not [i for i in N.doc(conn, P.doc(conn, night + timedelta(days=2)), night + timedelta(days=2))["items"]]
+
+
+def test_plan_announcement_keeps_what_can_still_be_played(conn):
+    """Când începe primul bilet, anunțul rămâne cu celelalte; completările de peste zi nu se repetă în anunțul de dimineață."""
+    conn.execute("UPDATE match SET kickoff_utc='2026-12-29T14:00:00Z' WHERE id<5")
+    conn.execute("UPDATE match SET kickoff_utc='2026-12-29T18:00:00Z' WHERE id BETWEEN 5 AND 12")
+    conn.execute("UPDATE match SET kickoff_utc='2026-12-30T19:00:00Z' WHERE id>12")
+    ticket(conn, "acca_sa", "sa10", 10, [1, 2, 3, 4], 1.8, 0.04)
+    ticket(conn, "claude", "week", 300, [5, 6, 7, 8, 9, 10, 11, 12], 2.05, 0.6)
+    P.save(conn, NOW)
+    later = NOW + timedelta(hours=1)
+    ticket(conn, "acca_sa", "sa50", 50, [13, 14, 15, 16, 17, 18, 19], 1.75, 0.1, created=later)
+    x = ticket(conn, "acca_sa", "sa100", 100, [20, 21, 22, 23, 24, 25, 26], 1.95, 0.1, created=later)
+    P.save(conn, later)
+    at = NOW + timedelta(hours=8)  # 16:30, primul bilet a început
+    items = {i["id"]: i for i in N.doc(conn, P.doc(conn, at), at)["items"] if i["ch"] == "daily"}
+    assert set(items) == {"plan-2026-12-29", f"add-{x}"}
+    p, a = items["plan-2026-12-29"], items[f"add-{x}"]
+    assert p["title"] == "Ce joc azi: 1 bilet, 2 lei" and p["until"] == "2026-12-29T18:00:00Z" and p["text"] == "Primul, de pus până la 20:00."
+    assert a["title"] == "Ce joc azi, încă 2 bilete, 4 lei" and a["text"] == "Primul, de pus până mâine la 21:00." and "pool" not in a
 
 
 def test_announcements_carry_the_tier_and_its_group(conn):
@@ -158,3 +179,25 @@ def test_tiers_match_the_app():
 def test_label_of_a_combination_is_readable():
     lab = "bb Peste 0.5 goluri; Peste 7.5 cornere|Peste 0.5 goluri; Peste 7.5 cornere"
     assert N._label({"label": lab}) == "Peste 0.5 goluri + Peste 7.5 cornere" and N._label({"label": "1"}) == "1"
+
+
+def test_daily_ticket_keeps_its_money_until_sunday(conn):
+    tun = ticket(conn, "claude", "week", 300, [5, 6, 7, 8, 9, 10, 11, 12], 2.05, 0.6)
+    ticket(conn, "acca_sa", "sa10", 10, [1, 2, 3, 4], 1.8, 0.04)
+    docs = P.ticket_docs(conn)
+    full = [{"day": "2026-12-28", "role": "x", "lei": P.BUDGET - 19, "live": False, "ids": set()}]   # marți: 19 lei rămași, 18 sunt ai biletului zilnic
+    assert [x["role"] for x in P.choose(docs, NOW, full)] == ["zece"]
+    full[0]["lei"] -= 1
+    assert [x["role"] for x in P.choose(docs, NOW, full)] == ["zece", "tun"] and tun
+    spent = {"day": "2026-12-29", "saved_at": "2026-12-29T06:30:00Z", "today": [], "days": [], "budget": 65, "week_lei": 65}
+    assert "cei 65 lei ai săptămânii" in N.doc(conn, spent, NOW)["items"][0]["text"]
+
+
+def test_postponed_match_takes_the_ticket_out(conn):
+    from betpredict.publish.outputs import ticket_json
+
+    t = ticket(conn, "acca_sa", "sa10", 10, [1, 2, 3, 4], 1.8, 0.04)
+    conn.execute("UPDATE match SET status='postponed' WHERE id=2")
+    d = ticket_json(conn, conn.execute("SELECT * FROM ticket WHERE id=?", (t,)).fetchone())
+    assert [bool(x.get("unavailable")) for x in d["legs"]].count(True) == 1 and (d.get("play") or {"missing": 1})["missing"] == 1
+    assert P.save(conn, NOW) == 0

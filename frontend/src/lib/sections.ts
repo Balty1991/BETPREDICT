@@ -46,14 +46,14 @@ export const isSettled = (t: Ticket) => cashed(t) != null || t.status === 'won' 
 /** Cota la care s-a plătit biletul: cea scrisă, sau cea recalculată când o selecție a fost anulată ori pe jumătate. */
 export const wonOdds = (t: Ticket) => cashed(t) ?? settledOdds(t) ?? t.total_odds ?? 0;
 /** Cât încasezi la 1 leu: cota plătită, plus SuperBonusul aplicat pe câștig (ca în pipeline). */
-export const paid = (t: Ticket) => { const c = cashed(t); if (c != null) return c; const o = wonOdds(t); return o + (t.superbonus ?? 0) * Math.max(0, o - 1); };
+export const paid = (t: Ticket) => { const c = cashed(t); if (c != null) return c; if (t.paid != null) return t.paid; const o = wonOdds(t); return o + (t.superbonus ?? 0) * Math.max(0, o - 1); };
 
 export interface Tally { n: number; won: number; pending: number; profit: number; roi: number | null; best: number | null; expected: number }
 /** Câștigate, terminate și rezultatul la miză egală (1 leu pe bilet). */
 export function tally(list: Ticket[]): Tally {
   const done = list.filter(isSettled);
   const won = done.filter(isWon);
-  const profit = done.reduce((s, t) => s + (cashed(t) ?? (isWon(t) ? paid(t) : 0)), 0) - done.length;
+  const profit = done.reduce((s, t) => s + (cashed(t) ?? (isWon(t) || t.status === 'partial' ? paid(t) : 0)), 0) - done.length;
   return {
     n: done.length, won: won.length, pending: list.filter((t) => cashed(t) == null && (!t.status || t.status === 'pending') && !isLostTicket(t)).length,
     profit, roi: done.length ? profit / done.length : null, best: won.length ? Math.max(...won.map(wonOdds)) : null,

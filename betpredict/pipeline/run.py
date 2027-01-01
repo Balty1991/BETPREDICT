@@ -319,7 +319,9 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
     from betpredict.learn import learn
     from betpredict.robot.engine import Robot
     from betpredict.settle import settle_all
+    from betpredict.softwarn import drain
 
+    drain()  # avertismentele unei rulări nu trec în alta
     today = today or ro_today()
     report: Dict[str, Any] = {"mode": mode, "day": today.isoformat(), "started_at": repo.now_iso(), "steps": {},
                               "warnings": [], "stopped_early": False}

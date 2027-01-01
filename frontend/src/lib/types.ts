@@ -259,6 +259,8 @@ export interface Ticket {
   effective_odds?: number;
   /** Cota la care s-a plătit de fapt un bilet câștigat cu selecții anulate sau pe jumătate. */
   settled_odds?: number;
+  /** cât a plătit la 1 leu, cu SuperBonusul recalculat după selecțiile anulate (doar când diferă de cota scrisă) */
+  paid?: number;
   legs: TicketLeg[];
   reasons?: string[];
   stake?: number;

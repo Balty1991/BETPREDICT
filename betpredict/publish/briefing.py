@@ -51,7 +51,11 @@ def _sel_label(sel: str) -> str:
 
     if "|" in (sel or ""):
         return "Peste 0.5 goluri + peste 7.5 cornere"
-    return SEL_LABEL.get(sel, sel)
+    if sel in SEL_LABEL:
+        return SEL_LABEL[sel]
+    from betpredict.experimental.supersocial import LABELS
+
+    return LABELS.get(sel, sel)
 
 
 # ---------------------------------------------------------------- calitatea zilei
@@ -189,9 +193,13 @@ def pyramid_state(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
         t = conn.execute("SELECT total_odds, p_ticket, status FROM ticket WHERE id=?", (tid,)).fetchone()
         if t:
             out["ticket"] = {"id": tid, "odds": round(t[0] or 0, 2), "p": round(t[1] or 0, 4), "status": t[2], "legs": _legs(conn, tid)}
-    if out["ticket"]:
-        tk = out["ticket"]
-        out["text"] = (f"Pasul {step}: cotă {_num(tk['odds'])} din {len(tk['legs'])} meciuri de cluburi, șansă ~{_pct(tk['p'])}. "
+    tk = out["ticket"]
+    if tk and tk["status"] in ("won", "lost"):  # biletul de azi s-a terminat: ``step`` e deja pasul următor
+        n = len(tk["legs"])
+        out["text"] = (f"Biletul de azi (cotă {_num(tk['odds'])}, {_n(n, 'meci', 'meciuri')}) a intrat. Următorul e pasul {step}, mâine cel devreme." if tk["status"] == "won"
+                       else "Biletul de azi a pierdut. Următorul pornește de la pasul 1, cu miza de start.")
+    elif tk:
+        out["text"] = (f"Pasul {step}: cotă {_num(tk['odds'])} din {_n(len(tk['legs']), 'meci', 'meciuri')} de cluburi, șansă ~{_pct(tk['p'])}. "
                        + ("Pui tot ce ai câștigat la pasul dinainte." if active else "Pornești cu miza de start aleasă de tine."))
     elif out["status"] == "no_bet":
         out["text"] = f"Azi pauză la piramidă (pasul {step} rămâne pentru o zi bună). " + (st.get("reason") or "")
@@ -305,7 +313,7 @@ def bankroll_advice(quality: Dict[str, Any], markets: Dict[str, Any], pyr: Dict[
             "text": f"{_pct(PCT['long'], 1)} pe bilet, cel mult 5 în joc ({_pct(PCT['long'] * 5, 1)} expunere). Sunt loterie cu SuperBonus: "
                     "rar ies, miza trebuie să fie una pe care o poți pierde liniștit."},
            {"key": "pyramid", "title": "Piramida 1,45", "pct": None,
-            "text": f"Bancă separată (~{_pct(PCT['pyramid_bank'])} din banca totală, 100 de unități la start). Azi pasul {pyr['step']}: "
+            "text": f"Bancă separată (~{_pct(PCT['pyramid_bank'])} din banca totală, 100 de unități la start). Urmează pasul {pyr['step']}: "
                     + ("pui tot ce ai câștigat la pasul dinainte. " if not pyr["restart"] else "pui miza de start. ")
                     + "După o pierdere pornești din nou cu miza de start, nu dublezi."},
            {"key": "cap", "title": "Plafonul zilei", "pct": PCT["day_cap"],

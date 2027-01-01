@@ -15,6 +15,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from betpredict.builder import optimizer
+from betpredict.softwarn import soft as _soft
 from betpredict.builder.pool import Cand, load_pool, ticket_probability
 from betpredict.store import repo
 
@@ -490,6 +491,12 @@ def build_multi_day(conn: sqlite3.Connection, today: date, days: Sequence[date],
 CORE_ONLY = True
 
 
+def _failed(step: str, exc: Exception) -> Dict[str, str]:
+    """Un tip de bilet căzut nu oprește site-ul: se vede în avertismentele din meta.json."""
+    _soft(f"biletele {step}", exc)
+    return {"error": f"{type(exc).__name__}: {exc}"}
+
+
 def build_horizon(conn: sqlite3.Connection, today: date, days_ahead: int, now: Optional[datetime] = None,
                   rebuild_today: bool = False, refresh_future: bool = False) -> Dict[str, object]:
     """Acumulatorii scurt 100+ și lung 1.000+/10.000+ (``builder.board``).
@@ -516,13 +523,16 @@ def build_horizon(conn: sqlite3.Connection, today: date, days_ahead: int, now: O
                      (today.isoformat(),))
     # piramida e un produs separat: nu exclude meciurile de pe celelalte bilete (biletele lungi țin ~100 de meciuri în joc
     # și lăsau piramida fără niciun meci bun — 20.11 a ieșit „pauză” deși erau 59 de meciuri de cluburi)
-    board["pyramid_streak_120"] = build_pyramid_120_day(conn, today, now, replace=bool(rebuild_today), exclude=None)
+    try:
+        board["pyramid_streak_120"] = build_pyramid_120_day(conn, today, now, replace=bool(rebuild_today), exclude=None)
+    except Exception as exc:  # noqa: BLE001 — pe 19.12 o eroare aici a oprit tot site-ul aproape 6 ore
+        board["pyramid_streak_120"] = _failed("pyramid_120", exc)
     try:  # Piramida SuperAvantaj (26.11): un favorit pe zi din meciurile cu SuperAvantaj
         from betpredict.builder.pyramid import build_pyramid_sa_day
 
         board["pyramid_sa"] = build_pyramid_sa_day(conn, today, now, replace=bool(rebuild_today))
     except Exception as exc:  # noqa: BLE001 — pista nouă nu oprește restul biletelor
-        board["pyramid_sa"] = {"error": f"{type(exc).__name__}: {exc}"}
+        board["pyramid_sa"] = _failed("pyramid_sa", exc)
     # A doua strategie este independentă: Value 2.00, favoriți 1X2 din ligi „altele",
     # cu maximum două selecții și maximum 10 pași.
     if not CORE_ONLY:
@@ -536,13 +546,13 @@ def build_horizon(conn: sqlite3.Connection, today: date, days_ahead: int, now: O
         from betpredict.builder.soft_draw import build as build_soft_draw
 
         board["soft_draw"] = build_soft_draw(conn, today, now)
-    except sqlite3.OperationalError as exc:
-        board["soft_draw"] = {"error": str(exc)}
+    except Exception as exc:  # noqa: BLE001
+        board["soft_draw"] = _failed("soft_draw", exc)
     try:  # Robotul de bilete mari: 1.000 / 5.000 / 10.000, multe pe zi, pe hârtie
         from betpredict.builder.super_tickets import build as build_super
 
         board["super_tickets"] = build_super(conn, today, now)
-    except sqlite3.OperationalError as exc:
-        board["super_tickets"] = {"error": str(exc)}
+    except Exception as exc:  # noqa: BLE001
+        board["super_tickets"] = _failed("super_tickets", exc)
     board["legacy_disabled"] = ["unbounded_lottery", "safe", "multi_day", "super", "stil_supersocial"]
     return board

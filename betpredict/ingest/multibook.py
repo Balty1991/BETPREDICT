@@ -80,8 +80,13 @@ def ingest_comparison(conn: sqlite3.Connection, client, hours_ahead: int = 72, m
                ON o.source=l.source AND o.market=l.market AND o.line=l.line AND o.outcome=l.outcome AND o.observed_at=l.mx
                WHERE o.match_id=?""", (mid, mid))}
         # doar schimbările (DB-ul rămâne mic): ultima cotă rămâne valabilă până la o nouă mișcare
+        # casa cu cota cea mai bună stă în numele sursei, deci se compară cu ultima casă notată, oricare ar fi (altfel se repeta la fiecare rulare)
+        book = {(r[1], float(r[2] or 0), r[3]): (r[0], r[4]) for r in conn.execute(
+            """SELECT source, market, line, outcome, decimal, MAX(observed_at) FROM odds_snapshot WHERE match_id=? AND source LIKE 'bsd_bestbook:%'
+               GROUP BY market, line, outcome""", (mid,))}
         rows = [r for r in rows_from_comparison(js, observed, opening)
-                if last.get((r["source"], r["market"], float(r["line"]), r["outcome"])) != r["decimal"]]
+                if (book.get((r["market"], float(r["line"]), r["outcome"])) != (r["source"], r["decimal"]) if r["source"].startswith("bsd_bestbook:")
+                    else last.get((r["source"], r["market"], float(r["line"]), r["outcome"])) != r["decimal"])]
         if not rows:
             continue
         stats["events"] += 1

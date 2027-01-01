@@ -25,6 +25,7 @@ W = 0.25              # cât contează modelul față de cotă
 CAP = 3.0             # diferența maximă crezută, în cornere
 SHIFT, SHIFT_N = 0.275, 50   # modelul așteaptă constant puțin mai multe cornere decât linia; după 50 de meciuri se ia mediana lor
 MAX_AGE_H, MU_MAX_H = 48, 60
+REFRESH_H = 20        # o dată pe zi ajunge
 MIN_DONE, FULL = 60, 600     # de la câte se arată rezultatul și la câte tragem concluzia
 MARKET = "Total cornere"
 
@@ -35,11 +36,14 @@ def ensure(conn: sqlite3.Connection) -> None:
                     key TEXT, odds REAL, p REAL, key0 TEXT, odds0 REAL, updated_at TEXT NOT NULL, result TEXT, result0 TEXT)""")
 
 
-def refresh(conn: sqlite3.Connection, now: datetime) -> int:
+def refresh(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Optional[int]:
     """Numărul de cornere așteptat la meciurile următoare; rulează o dată pe zi (~10 secunde)."""
     from betpredict.model.corner_model import expected
 
+    now = now or datetime.now(timezone.utc)  # rularea reală nu trimite ora
     ensure(conn)
+    if conn.execute("SELECT 1 FROM corner_expect WHERE at>? LIMIT 1", (canon_utc((now - timedelta(hours=REFRESH_H)).isoformat()),)).fetchone():
+        return None
     mu, iso = expected(conn, now), canon_utc(now.isoformat())
     with conn:
         conn.executemany("INSERT OR REPLACE INTO corner_expect VALUES (?,?,?)", [(m, x, iso) for m, x in mu.items()])

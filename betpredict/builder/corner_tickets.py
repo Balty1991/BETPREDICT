@@ -589,8 +589,7 @@ def combo_result(selection: Optional[str], r, h: int, a: int) -> Optional[str]:
 
     market, _, outcome = (selection or "").partition("|")
     outcome = outcome or market
-    if "cornere" in outcome.lower() and (r["corners_home"] is None or r["corners_away"] is None):
-        return None
+    no_corners = "cornere" in outcome.lower() and (r["corners_home"] is None or r["corners_away"] is None)
     if "repriz" in outcome.lower() and ("cornere" in outcome.lower() or r["ht_home"] is None):
         return None  # cornerele pe reprize nu se citesc aici: mai bine nedecontat decât socotit cu 0
     legs = SIM.parse_combo(market, outcome, r["home_name"] or "", r["away_name"] or "")
@@ -599,6 +598,11 @@ def combo_result(selection: Optional[str], r, h: int, a: int) -> Optional[str]:
     h1, a1 = r["ht_home"] or 0, r["ht_away"] or 0
     S = {k: np.array([v]) for k, v in (("h", h), ("a", a), ("h1", h1), ("a1", a1), ("h2", h - h1), ("a2", a - a1),
                                        ("ch", r["corners_home"] or 0), ("ca", r["corners_away"] or 0), ("ch1", 0), ("ca1", 0))}
+    if no_corners:  # partea de goluri poate pierde singură: la 0-0 „Peste 0,5 goluri” e picat oricâte cornere s-au dat
+        k = np.arange(31)
+        S["ch"], S["ca"] = np.repeat(k, 31), np.tile(k, 31)
+        S = {x: v if len(v) > 1 else np.repeat(v, 961) for x, v in S.items()}
+        return None if SIM.joint(S, legs) > 0 else "lost"
     return "won" if bool(SIM.joint(S, legs) > 0.5) else "lost"
 
 

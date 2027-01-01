@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Mapping, Optional
 
 from betpredict.publish.day_plan import KINDS, first_kick, value
-from betpredict.timeutil import canon_utc
+from betpredict.timeutil import RO_TZ, canon_utc
 
 FRESH_H = 24            # un bilet terminat se anunță cel mult o zi mai târziu
 NEW_H = 6
@@ -87,6 +87,13 @@ def _lei(x: float) -> str:
     return "1 leu" if x == 1 else f"{x:g}".replace(".", ",") + " lei"
 
 
+def _by(at: str, now: datetime, what: str = "De pus") -> str:
+    """„De pus până la 22:00”, ora României (cu ziua, când nu e azi)."""
+    k = datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone(RO_TZ)
+    days = (k.date() - now.astimezone(RO_TZ).date()).days
+    return f"{what} până {'' if days == 0 else 'mâine ' if days == 1 else f'pe {k.day}.{k.month:02d} '}la {k:%H:%M}."
+
+
 def _n(n: int, one: str, many: str) -> str:
     return f"1 {one}" if n == 1 else f"{n} {many}"
 
@@ -133,28 +140,40 @@ def doc(conn: sqlite3.Connection, plan: Dict[str, Any], now: Optional[datetime] 
     today, planned = plan.get("today"), {x["id"] for d in plan.get("days") or [] for x in d["tickets"]}
     groups = Groups(conn, t0)
     if today is not None:
-        if today and min(x["first_kick"] for x in today) > t0:
-            lines = [_plan_line(x, x["odds"], x["lei"]) for x in today]
-            add(f"plan-{plan['day']}", "daily", f"Ce joc azi: {_n(len(today), 'bilet', 'bilete')}, {_lei(sum(x['lei'] for x in today))}",
-                "Lista de azi, cu miza fiecărui bilet.", "#/bilete?fila=top", min(x["first_kick"] for x in today),
-                lines, {"left": sum(x["lei"] for x in today), "slots": [1] * len(today),
-                        "pool": [{"line": s, "lei": x["lei"], "slot": i, "m": []} for i, (s, x) in enumerate(zip(lines, today))]})
-        for x in today:  # completat peste zi, după anunțul de dimineață
-            if canon_utc(x["added_at"]) > canon_utc(plan["saved_at"]):
-                add(f"add-{x['id']}", "daily", f"Ce joc azi, încă un bilet: {name(x)}", f"Cota {_odds(x['odds'])}, miză {_lei(x['lei'])}.", "#/bilete?fila=top", x["first_kick"])
+        # un anunț pentru lista de dimineață și câte unul pentru fiecare completare; biletele începute ies din el, restul rămân de pus
+        batches: Dict[str, List[Dict[str, Any]]] = {}
+        for x in today:
+            batches.setdefault(canon_utc(x["added_at"]) if canon_utc(x["added_at"]) > canon_utc(plan["saved_at"]) else "", []).append(x)
+        for at, xs in batches.items():
+            left = [x for x in xs if x["first_kick"] > t0]
+            if not left:
+                continue
+            lines, lei, until = [_plan_line(x, x["odds"], x["lei"]) for x in left], sum(x["lei"] for x in left), max(x["first_kick"] for x in left)
+            id_ = f"add-{max(x['id'] for x in xs)}" if at else f"plan-{plan['day']}"
+            if at and len(left) == 1:
+                add(id_, "daily", f"Ce joc azi, încă un bilet: {name(left[0])}", f"Cota {_odds(left[0]['odds'])}, miză {_lei(lei)}. {_by(until, now)}", "#/bilete?fila=top", until)
+                continue
+            add(id_, "daily", f"Ce joc azi, încă {len(left)} bilete, {_lei(lei)}" if at else f"Ce joc azi: {_n(len(left), 'bilet', 'bilete')}, {_lei(lei)}",
+                _by(min(x["first_kick"] for x in left), now, "Primul, de pus"), "#/bilete?fila=top", until, lines,
+                None if at else {"left": lei, "slots": [1] * len(left), "pool": [{"line": s, "lei": x["lei"], "slot": i, "m": []} for i, (s, x) in enumerate(zip(lines, left))]})
         if not today:
             noon = datetime.fromisoformat(f"{plan['day']}T14:00:00+00:00")
-            add(f"plan-{plan['day']}", "daily", "Azi nimic nou de jucat", "Niciun bilet nou nu se potrivește în listă. Banii rămân pentru altă zi.",
+            spent = plan.get("budget") and plan["budget"] - (plan.get("week_lei") or 0) < 2
+            add(f"plan-{plan['day']}", "daily", "Azi nimic nou de jucat", f"Ai ajuns la cei {_lei(plan['budget'])} ai săptămânii. Lista pornește din nou luni." if spent
+                else "Niciun bilet nou nu se potrivește în listă. Banii rămân pentru altă zi.",
                 "#/bilete?fila=top", iso(noon))
 
     if promo and promo.get("now"):  # promoția SuperLiga: o dată când e gata biletul etapei și o dată când vine pariul gratuit
         x, t = promo["now"], promo["now"]["ticket"]
         if t["status"] == "pending":
-            add(f"promo-{t['id']}", "daily", f"Promoția SuperLiga, {x['round']}: biletul e gata",
-                f"{promo['stake']} lei la cota {_odds(t['total_odds'])}. Întâi activezi promoția în contul Superbet.", "#/bilete?fila=top", min(canon_utc(l["kickoff_utc"]) for l in t["legs"]))
-        elif t["status"] == "lost" and x["settled_at"]:
-            add(f"promo-free-{t['id']}", "daily", f"Ai primit {promo['free']} de lei Pariu Gratuit?",
-                "Dacă ai pus biletul promoției, ai 7 zile să-l joci. Vezi în aplicație pe ce.", "#/bilete?fila=top", iso(datetime.fromisoformat(canon_utc(x["settled_at"]).replace("Z", "+00:00")) + timedelta(days=5)))
+            until = min(canon_utc(l["kickoff_utc"]) for l in t["legs"])
+            head, text = ((f"Promoția SuperLiga, {x['round']}: alt bilet", "Cel vechi nu mai e bun pentru promoție. Dacă l-ai pus deja, nu mai pune altul: contează doar primul.") if x.get("replaces")
+                          else (f"Promoția SuperLiga, {x['round']}: biletul e gata", "Întâi activezi promoția în contul Superbet."))
+            add(f"promo-{t['id']}", "daily", head, f"{promo['stake']} lei la cota {_odds(t['total_odds'])}. {text} {_by(until, now)}", "#/bilete?fila=top", until)
+    if promo and promo.get("free_bet"):
+        f = promo["free_bet"]
+        add(f"promo-free-{f['id']}", "daily", f"Ai primit {promo['free']} de lei Pariu Gratuit?",
+            "Dacă ai pus biletul promoției, îl poți juca 7 zile. Vezi în aplicație pe ce.", "#/bilete?fila=top", f["until"])
 
     cur = conn.cursor()
     cur.row_factory = sqlite3.Row
@@ -196,5 +215,5 @@ def doc(conn: sqlite3.Connection, plan: Dict[str, Any], now: Optional[datetime] 
             v = value(t)
             if v is not None and v >= NEW_VALUE and canon_utc(r["created_at"]) > canon_utc(plan["saved_at"]):
                 add(f"new-{r['id']}", "tickets_new", f"Bilet nou: {name(t)}, cota {_odds(t['total_odds'])}",
-                    f"{_n(len(legs), 'meci', 'meciuri')}. 1 leu valorează {_odds(v)}.", "#/bilete", first_kick(t), more=groups.of(r))
+                    f"{_n(len(legs), 'meci', 'meciuri')}. {_by(first_kick(t), now)}", "#/bilete", first_kick(t), more=groups.of(r))
     return {"schema": "betpredict.notify.v1", "generated_at": t0, "items": items[:MAX_ITEMS]}

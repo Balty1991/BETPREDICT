@@ -33,6 +33,7 @@ QMIN = 0.94
 AHEAD_D = 3                  # biletul se face cu cel mult atâtea zile înainte de primul meci al etapei
 GAP_D = 2.6                  # meciuri la mai mult de atât unul de altul = altă etapă
 ROUND_MIN = 4                # mai puține = meciuri restante, nu o etapă
+FREE_D = 7                   # zile cât ține pariul gratuit
 FREE_BACK = 0.85             # cât întoarce în medie 1 leu de pariu gratuit pus la cota ~10 (miza se scade)
 _dt = lambda s: datetime.fromisoformat(canon_utc(s).replace("Z", "+00:00"))  # noqa: E731
 
@@ -42,13 +43,17 @@ def current_round(conn: sqlite3.Connection, now: datetime) -> Optional[Dict[str,
     rows = conn.execute("""SELECT id, kickoff_utc, round FROM match WHERE league_id=? AND kickoff_utc>=? AND kickoff_utc<=?
                            AND (status IS NULL OR lower(status) NOT IN ('postponed','cancelled','canceled','abandoned')) ORDER BY kickoff_utc, id""",
                         (SUPERLIGA, canon_utc((now - timedelta(days=5)).isoformat()), canon_utc((now + timedelta(days=45)).isoformat()))).fetchall()
+    # întâi după numărul etapei: o restanță jucată chiar înainte nu e din etapa nouă, iar etapele de la mijlocul săptămânii nu se lipesc
     groups: List[List[tuple]] = []
-    for r in rows:
-        if groups and _dt(r[1]) - _dt(groups[-1][-1][1]) <= timedelta(days=GAP_D):
-            groups[-1].append(r)
-        else:
-            groups.append([r])
-    for g in groups:
+    for name in dict.fromkeys(r[2] for r in rows):
+        part: List[List[tuple]] = []
+        for r in (r for r in rows if r[2] == name):
+            if part and _dt(r[1]) - _dt(part[-1][-1][1]) <= timedelta(days=GAP_D):
+                part[-1].append(r)
+            else:
+                part.append([r])
+        groups += part
+    for g in sorted(groups, key=lambda g: g[0][1]):
         if len(g) >= ROUND_MIN and _dt(g[-1][1]) > now and g[-1][1][:10] <= UNTIL:
             label = Counter(r[2] for r in g if r[2]).most_common(1)
             n = label[0][0].rsplit("Matchday ", 1)[-1] if label else ""
@@ -101,7 +106,10 @@ def value(total: float, p: float) -> float:
 def _total_now(conn: sqlite3.Connection, tid: int) -> Optional[float]:
     """Cota biletului la prețurile de acum; None dacă o selecție nu mai e în ofertă."""
     total = 1.0
-    for mid, mk, sel in conn.execute("SELECT match_id, market, selection FROM ticket_leg WHERE ticket_id=?", (tid,)).fetchall():
+    for mid, mk, sel, off in conn.execute("""SELECT l.match_id, l.market, l.selection, COALESCE(lower(m.status),'') IN ('postponed','cancelled','canceled','abandoned')
+                                             FROM ticket_leg l JOIN match m ON m.id=l.match_id WHERE l.ticket_id=?""", (tid,)).fetchall():
+        if off:
+            return None
         offer = CM.current_offer(conn, mid)
         x = offer.get(MS.split_key(sel) if mk == "sb|0" else ("Final", "1" if sel == "HOME" else "2"))
         if not x:
@@ -145,7 +153,7 @@ def _insert(conn: sqlite3.Connection, legs: List[Dict[str, Any]], rd: Dict[str, 
     legs = sorted(legs, key=lambda x: (x["m"].kickoff_utc, x["m"].match_id))
     total, p = (math.prod(x[k] for x in legs) for k in ("odds", "p"))
     bonus = bonus_on([x["odds"] for x in legs])
-    notes = {"label": f"Promoția SuperLiga · {rd['label']}", "promo": True, "round": rd["label"], "round_first": rd["first"], "round_last": rd["last"], "risk_acknowledged": True,
+    notes = {"label": f"Promoția SuperLiga · {rd['label']}", "promo": True, "round": rd["label"], "round_first": rd["first"], "round_last": rd["last"], **({"replaces": old} if old else {}), "risk_acknowledged": True,
              "superbonus": bonus, "promo_value": round(value(total, math.prod(x["q"] for x in legs) / total), 1), "leg_p": {f"{x['m'].match_id}|{x['selection']}": round(x["p"], 4) for x in legs},
              "leg_reasons": [{"m": x["m"].match_id, "s": x["selection"], "r": [x["why"]]} for x in legs],
              "reasons": [f"Făcut pentru promoția SuperLiga: {STAKE} lei pe cota minimă {W._fo(MIN_ODDS)}; dacă pierde, primești un Pariu Gratuit de {FREE} de lei."]}
@@ -162,6 +170,23 @@ def _insert(conn: sqlite3.Connection, legs: List[Dict[str, Any]], rd: Dict[str, 
     return {"id": tid, "legs": len(legs), "odds": round(total, 2), "p": round(p, 3), "value": notes["promo_value"]}
 
 
+def _free_bet(conn: sqlite3.Connection, now: datetime) -> Optional[Dict[str, Any]]:
+    """Ultimul bilet pierdut de sub 7 zile, adică pariul gratuit care mai poate fi jucat. Se uită și la biletele înlocuite: poate ai pus-o pe aceea."""
+    from betpredict.settle import leg_result_from_match
+
+    for tid, status, settled, notes in conn.execute("SELECT id, status, settled_at, notes FROM ticket WHERE kind=? AND status IN ('lost','replaced') ORDER BY id DESC LIMIT 8", (KIND,)).fetchall():
+        at = settled
+        if status == "replaced":
+            legs = conn.execute("""SELECT l.market AS mk, l.selection AS sel, m.* FROM ticket_leg l JOIN match m ON m.id=l.match_id WHERE l.ticket_id=?
+                                   ORDER BY m.kickoff_utc""", (tid,))
+            cols = [c[0] for c in legs.description]
+            lost = [r for r in (dict(zip(cols, x)) for x in legs.fetchall()) if r["ft_home"] is not None and leg_result_from_match(r["mk"], r["sel"], r, now) == "lost"]
+            at = (_dt(lost[0]["kickoff_utc"]) + timedelta(hours=2)).isoformat() if lost else None
+        if at and timedelta(0) <= now - _dt(at) < timedelta(days=FREE_D):
+            return {"id": tid, "round": json.loads(notes or "{}").get("round"), "until": canon_utc((_dt(at) + timedelta(days=FREE_D)).isoformat())}
+    return None
+
+
 def doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, Any]:
     """api/promo.json: etapa, biletul ei și ce s-a ales de cele trecute."""
     from betpredict.publish.outputs import ticket_json
@@ -176,7 +201,7 @@ def doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, A
     keep = None
     if rows:
         r, n = rows[0], json.loads(rows[0]["notes"] or "{}")
-        if r["status"] == "pending" or now - _dt(r["settled_at"] or n["round_last"]) < timedelta(days=7 if r["status"] == "lost" else 1):
-            keep = {"ticket": ticket_json(conn, r), "round": n["round"], "last": n["round_last"], "value": n.get("promo_value"), "settled_at": r["settled_at"]}
+        if r["status"] == "pending" or now - _dt(r["settled_at"] or n["round_last"]) < timedelta(days=FREE_D if r["status"] == "lost" else 1):
+            keep = {"ticket": ticket_json(conn, r), "round": n["round"], "last": n["round_last"], "value": n.get("promo_value"), "settled_at": r["settled_at"], "replaces": n.get("replaces")}
     return {"schema": "betpredict.promo.v1", "generated_at": canon_utc(now.isoformat()), "stake": STAKE, "free": FREE, "min_odds": MIN_ODDS, "until": UNTIL,
-            "next": rd and {k: rd[k] for k in ("label", "first", "last", "matches")}, "now": keep, "past": past[:20]}
+            "next": rd and {k: rd[k] for k in ("label", "first", "last", "matches")}, "now": keep, "free_bet": _free_bet(conn, now), "past": past[:20]}

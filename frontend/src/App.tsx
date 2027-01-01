@@ -32,6 +32,9 @@ export default function App() {
             <Route path="statistici" element={<StatsPage />} />
             <Route path="setari" element={<SettingsPage />} />
             <Route path="istoric" element={<Navigate to="/statistici" replace />} />
+            {/* aplicația Android taie „?” și „=” din adresa anunțurilor (până la 1.0.55) */}
+            <Route path="biletefilatop" element={<Navigate to="/bilete?fila=top" replace />} />
+            <Route path="biletefilaistoric" element={<Navigate to="/bilete?fila=istoric" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

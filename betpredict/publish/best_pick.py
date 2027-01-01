@@ -72,8 +72,10 @@ def update(conn: sqlite3.Connection, now: Optional[datetime] = None, days: int =
     ensure(conn)
     iso, since, pin_since, until = (canon_utc(x.isoformat()) for x in (now, now - timedelta(hours=MAX_AGE_H), now - timedelta(days=PIN_D), now + timedelta(days=days)))
     old = {r[0]: r[1] for r in conn.execute("SELECT match_id, key FROM best_pick WHERE kickoff_utc>?", (iso,))}
-    picked = gone = 0
-    for mid, ko in conn.execute("""SELECT id, kickoff_utc FROM match WHERE kickoff_utc>? AND kickoff_utc<=? AND id IN
+    picked, gone = 0, conn.execute("""DELETE FROM best_pick WHERE result IS NULL AND match_id IN
+                                      (SELECT id FROM match WHERE lower(status) IN ('postponed','cancelled','canceled','abandoned'))""").rowcount
+    for mid, ko in conn.execute("""SELECT id, kickoff_utc FROM match WHERE kickoff_utc>? AND kickoff_utc<=?
+                                   AND COALESCE(lower(status),'') NOT IN ('postponed','cancelled','canceled','abandoned') AND id IN
                                    (SELECT match_id FROM sb_offer GROUP BY match_id HAVING MAX(observed_at)>=?)""", (iso, until, since)).fetchall():
         offer = CM.current_offer(conn, mid)
         sb, pin = superbet_dist(offer), CM.pinnacle_dist(conn, mid, pin_since, iso)
@@ -258,8 +260,19 @@ def top_doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[st
     return {"schema": "betpredict.top.v1", "generated_at": iso, "days": days}
 
 
+def widget_pick(top: Dict[str, Any]) -> Dict[str, Any]:
+    """Pontul zilei pentru widget-ul Android: prima din „Top 10” de azi care n-a început (altfel ultima jucată)."""
+    at, today = top["generated_at"], str(ro_date_of(top["generated_at"]))
+    xs = top["days"].get(today) or []
+    x = next((x for x in xs if x["kickoff_utc"] > at), xs[-1] if xs else None)
+    return {"schema": "betpredict.widget_pick.v1", "date": today, "generated_at": at,
+            "pick": x and {k: x[k] for k in ("match_id", "home", "away", "league", "kickoff_utc", "label", "odds", "p")} | {"result": x["result"] or ""}}
+
+
 def publish(conn: sqlite3.Connection, out_root: Path) -> None:
     from betpredict.publish.day import write_json
 
     write_json(Path(out_root) / "api" / "stats" / "best_pick.json", doc(conn))
-    write_json(Path(out_root) / "api" / "top.json", top_doc(conn))
+    top = top_doc(conn)
+    write_json(Path(out_root) / "api" / "top.json", top)
+    write_json(Path(out_root) / "api" / "widget" / "pick.json", widget_pick(top))

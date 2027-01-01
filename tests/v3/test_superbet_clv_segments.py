@@ -219,3 +219,9 @@ def test_weekly_contract_report():
     assert abs(r["summary"]["tickets"]["roi"] - 0.5 / 3) < 1e-3
     d2 = dict(d, blocks={k: empty for k in d["blocks"]}, tickets=[])
     assert contract_report(d2) is None
+    assert r["headline"] == "Toate biletele: 2 câștigate din 3"  # zece predicții sunt prea puține pentru „din 100”
+    lst = {"made": 9, "lei": 20.0, "back": 31.5, "pending": 2}
+    big = {**d, "blocks": {**d["blocks"], "pick": {**blk, "won": 178, "lost": 74}}}
+    r = contract_report(big, lst)
+    assert r["headline"] == "„Ce joc azi”, săptămâna trecută: 20 lei jucați, 31,50 lei întorși, 2 bilete încă în joc"
+    assert r["highlights"] == ["Predicții: au ieșit 71 din 100 (178 din 252)", "Toate biletele: 2 câștigate din 3"]

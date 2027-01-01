@@ -215,7 +215,7 @@ def report(conn: sqlite3.Connection, data: Optional[Dict[str, Any]] = None, now:
         tickets.append({"id": t.get("id"), "posted": t.get("posted"), "odds": t.get("total_odds"), "legs_total": t.get("legs_total"),
                         "legs_visible": len(legs), "status": status, "status_shown": t.get("status_shown"), "badge": t.get("badge"),
                         "note": t.get("note"), "source": t.get("source") or "captura", "ticket_id": t.get("ticket_id"),
-                        "link": t.get("link"), "user": t.get("user"), "sb": t.get("sb"), "legs": legs})
+                        "link": t.get("link"), "sb": t.get("sb"), "legs": legs})
     markets = []
     for mk, k in sorted(by_m.items(), key=lambda kv: (-kv[1]["seen"], kv[0])):
         n = k["n"]

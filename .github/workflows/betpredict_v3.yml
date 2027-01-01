@@ -239,11 +239,12 @@ jobs:
             local up=0 list next old
             for i in 1 2 3; do gh release upload betpredict-db .betpredict/data-next.db.gz --clobber && { up=1; break; }; sleep $((i * 10)); done
             [ "$up" = 1 ] || return 1
-            list=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/betpredict-db" -q '.assets[] | "\(.name) \(.id) \(.size) \(.state)"') || return 1
+            for i in 1 2 3; do list=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/betpredict-db" -q '.assets[] | "\(.name) \(.id) \(.size) \(.state)"') && break; list=; sleep $((i * 10)); done
+            [ -n "$list" ] || return 1
             next=$(echo "$list" | awk -v s="$(stat -c %s .betpredict/data.db.gz)" '$1=="data-next.db.gz" && $3==s && $4=="uploaded" {print $2}')
             old=$(echo "$list" | awk '$1=="data.db.gz" {print $2}')
             [ -n "$next" ] || return 1
-            if [ -n "$old" ]; then gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$old" || return 1; fi   # de aici baza e doar în data-next
+            if [ -n "$old" ]; then gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$old" || { sleep 10; gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$old"; } || return 1; fi   # de aici baza e doar în data-next
             for i in 1 2 3; do gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/assets/$next" -f name=data.db.gz --silent && return 0; sleep 3; done
             gh release upload betpredict-db .betpredict/data.db.gz --clobber
           }

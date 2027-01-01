@@ -234,7 +234,7 @@ def muse_doc(conn: sqlite3.Connection, today: date) -> Dict[str, Any]:
         "ORDER BY day DESC, target_odds, id",
         (KIND, today.isoformat())).fetchall()
     hist_rows = conn.execute(
-        "SELECT * FROM ticket WHERE kind=? AND status IN ('won','lost','void') ORDER BY day DESC, id DESC LIMIT 60",
+        "SELECT * FROM ticket WHERE kind=? AND status IN ('won','lost','void') ORDER BY day DESC, id DESC LIMIT 400",
         (KIND,)).fetchall()
     robot: List[Dict[str, Any]] = []
     try:

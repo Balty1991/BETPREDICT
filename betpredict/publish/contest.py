@@ -58,9 +58,13 @@ def _outcome(t: Dict[str, Any]) -> Optional[float]:
     """Cât s-a încasat la 1 leu pe bilet, ca în aplicație (cota plătită + SuperBonus); None = încă în joc sau anulat."""
     st = t.get("status")
     if st == "won":
+        if t.get("paid") is not None:
+            return t["paid"]
         o = t.get("settled_odds") or t.get("total_odds") or 0
         return o + (t.get("superbonus") or 0) * max(0.0, o - 1)
-    if st in ("lost", "partial") or (st in (None, "pending") and not t.get("systems") and any(l.get("result") == "lost" for l in t.get("legs") or [])):
+    if st == "partial":
+        return t.get("paid") or 0.0
+    if st == "lost" or (st in (None, "pending") and not t.get("systems") and any(l.get("result") == "lost" for l in t.get("legs") or [])):
         return 0.0
     return None
 
