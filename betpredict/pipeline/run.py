@@ -332,6 +332,14 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
         report["steps"]["recovery_2026_10_27"] = recover(conn)
     except Exception as exc:  # noqa: BLE001
         report["warnings"].append({"step": "recovery_2026_10_27", "error": f"{type(exc).__name__}: {exc}"})
+    try:  # o singură dată: cotele repetate ale celei mai bune case (două treimi din istoricul de cote)
+        from betpredict.store.slim import once as slim_once
+
+        slim = slim_once(conn)
+        if slim:
+            report["steps"]["slim_bestbook"] = slim
+    except Exception as exc:  # noqa: BLE001
+        report["warnings"].append({"step": "slim_bestbook", "error": f"{type(exc).__name__}: {exc}"})
     import sys as _sys
     import time as _time
     _t0 = [_time.time()]
