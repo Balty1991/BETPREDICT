@@ -27,7 +27,7 @@ type View = 'match' | 'cards' | 'flat';
 type Status = 'all' | 'upcoming' | 'done';
 type Slot = 'all' | 'am' | 'pm' | 'eve';
 type Mode = 'top' | 'all' | 'ss' | 'exp';
-const MODE_SUB: Record<Mode, string> = { top: 'Alese de Robot pentru bilete', all: 'Tot ce are cotă la Superbet', ss: 'Cornere, reprize, cartonașe', exp: 'Se testează, nu intră pe bilete' };
+const MODE_SUB: Record<Mode, string> = { top: 'Cele mai bune ale zilei', all: 'Tot ce are cotă la Superbet', ss: 'Cornere, reprize, cartonașe', exp: 'Se testează, nu intră pe bilete' };
 const MODE_TITLE: Record<Mode, string> = { top: 'Predicții', all: 'Predicții', ss: 'Piețe speciale', exp: 'Experimente' };
 type Goal = 'off' | 'o15' | 'ht' | 'both';
 
@@ -290,7 +290,7 @@ export default function PredictionsPage() {
   return (
     <div className="nv-page">
       <PageTop title={MODE_TITLE[marketMode]} sub={MODE_SUB[marketMode]} back={main ? undefined : { to: '/predictii', label: 'Predicții' }} help={<>
-        <p><b>Recomandate</b>: predicțiile din care Robotul face biletele. Atinge una ca să vezi de ce e aleasă.</p>
+        <p><b>Top 10</b>: cele mai bine plătite predicții ale zilei, câte una pe meci, căutate în toate piețele de goluri Superbet la cote de 1,30–1,50. <b>Pentru bilete</b>: predicțiile din care își face Robotul biletele. Atinge una ca să vezi de ce e aleasă.</p>
         <p><b>Toate meciurile</b>: cea mai bună predicție la fiecare meci, căutată în toate piețele de goluri Superbet la cote de 1,30–1,50. La 1.699 de meciuri verificate au ieșit 72 din 100, față de 67 cu regula veche. Din filtre poți cere o piață, o șansă minimă sau toate predicțiile.</p>
         <p><b>SuperAvantaj</b> (în Recomandate): victorii care se plătesc și dacă echipa conduce la un moment dat cu 2 goluri, la un preț bun acum.</p>
         <p><b>Șansa</b> (procentul din cerc) spune cât de des ar trebui să iasă predicția: 70% = cam 7 din 10. <b>Cota</b> din dreapta se pune pe biletul tău când o atingi.</p>

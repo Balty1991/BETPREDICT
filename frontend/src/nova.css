@@ -411,6 +411,37 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 @media (max-width: 350px) { .pk-main { gap: 10px; } .pk-ring { width: 46px; height: 46px; font-size: 15px; } .pk-odd { width: 66px; } }
 .pk-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -10px 0 -8px; min-height: 40px; font-size: 13.5px; color: hsl(var(--muted-foreground)); }
 
+/* Recomandate: „Top 10” și listele pe rânduri */
+.tp { display: grid; gap: 12px; }
+.tp-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; } .tp-head h2 { margin: 0; font-size: 24px; font-weight: 720; letter-spacing: -0.03em; line-height: 1.15; }
+.tp-head h2 span { background: linear-gradient(95deg, hsl(var(--sec-robot)), hsl(var(--sec-zile))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.tp-head p { font-size: 13.5px; color: hsl(var(--muted-foreground)); } .tp-head p b { color: hsl(var(--foreground)); }
+.tp-head-2 { margin-top: 30px !important; }
+.tp-spot { position: relative; overflow: hidden; display: grid; gap: 14px; padding: 16px; border-radius: 30px; border: 1px solid hsl(var(--acc) / 0.4);
+  background: radial-gradient(85% 95% at 100% 0%, hsl(var(--acc) / 0.42), transparent 68%), radial-gradient(80% 90% at 0% 100%, hsl(var(--sec-robot) / 0.34), transparent 72%), hsl(var(--nv-surface));
+  box-shadow: inset 0 1px 0 hsl(var(--nv-top)), 0 26px 50px -30px hsl(var(--acc) / 0.75); }
+:root:not(.dark) .tp-spot { background: radial-gradient(85% 95% at 100% 0%, hsl(var(--acc) / 0.17), transparent 68%), radial-gradient(80% 90% at 0% 100%, hsl(var(--sec-robot) / 0.13), transparent 72%), hsl(var(--nv-surface)); }
+.tp-spot-head { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13.5px; color: hsl(var(--muted-foreground)); } .tp-spot-head b { color: hsl(var(--foreground)); }
+.tp-first { flex: none; padding: 5px 11px; border-radius: 99px; font-size: 13px; font-weight: 700; color: hsl(var(--background)); background: hsl(var(--acc)); }
+.tp-spot-body { display: flex; align-items: center; gap: 14px; color: inherit; text-decoration: none; }
+.tp-spot-pick { display: block; margin-bottom: 10px; font-size: 25px; font-weight: 730; line-height: 1.12; letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: anywhere; }
+.tp-spot-pick.is-long { font-size: 20px; }
+.tp-team { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 15.5px; font-weight: 550; line-height: 1.75; } .tp-team > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-team .pk-crest, .tp-team .pk-crest img { width: 22px; height: 22px; }
+.tp-spot .pk-ring { width: 92px; height: 92px; font-size: 28px; font-weight: 720; letter-spacing: -0.04em; } .tp-spot .pk-ring small { font-size: 15px; } .tp-spot .pk-chance > small { font-size: 13px; }
+.tp-cta { display: flex; align-items: center; justify-content: space-between; min-height: 54px; padding: 0 18px; border-radius: 19px; font-size: 16px; font-weight: 650; color: #fff; background: linear-gradient(100deg, hsl(258 82% 58%), hsl(222 88% 56%)); box-shadow: 0 14px 26px -16px hsl(240 90% 60% / 0.9); }
+.tp-cta span { display: inline-flex; align-items: center; gap: 7px; } .tp-cta svg { width: 18px; height: 18px; } .tp-cta b { font-size: 21px; font-weight: 720; } .tp-cta:active { transform: scale(0.985); }
+.tp-cta.is-on { color: hsl(var(--win)); background: hsl(var(--win) / 0.16); box-shadow: inset 0 0 0 1px hsl(var(--win) / 0.5); }
+.tp-groups { display: grid; gap: 12px; }
+.tp-list { overflow: hidden; border: 1px solid hsl(var(--nv-line)); border-radius: 26px; background: hsl(var(--nv-surface)); box-shadow: inset 0 1px 0 hsl(var(--nv-top)), 0 14px 30px -22px rgb(0 0 0 / 0.8); }
+.tp-list.tp-flat { border: 0; border-radius: 0; background: none; box-shadow: none; } .tp-list .pk-day { padding: 16px 16px 6px; }
+.tp-row { position: relative; padding: 0 12px 0 14px; } .tp-row + .tp-row { border-top: 1px solid hsl(var(--nv-line)); } .tp-flat .tp-row { padding: 0; }
+.tp-row.is-on { background: hsl(var(--win) / 0.07); }
+.tp-row .pk-ring { width: 48px; height: 48px; font-size: 15.5px; } .tp-row .pk-pick { margin-bottom: 3px; font-size: 16px; text-wrap: pretty; } .tp-row .pk-odd { width: 70px; min-height: 52px; border-radius: 16px; font-size: 18px; }
+.tp-match { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 1.4; color: hsl(var(--foreground) / 0.86); }
+.tp-all { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 50px; border-top: 1px solid hsl(var(--nv-line)); font-size: 14.5px; font-weight: 650; color: hsl(var(--primary)); }
+@media (min-width: 900px) { .tp-groups .tp-list, .tp .tp-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .tp-all { grid-column: 1 / -1; } .tp-list .tp-row { border-top: 1px solid hsl(var(--nv-line)); } }
+
 /* „Câte bilete vrei” (Setări) și nota din rubrici */
 .nv-count-sum { font-size: 15px; line-height: 1.45; }
 .nv-count-sum p + p { margin-top: 4px; font-size: 14px; }

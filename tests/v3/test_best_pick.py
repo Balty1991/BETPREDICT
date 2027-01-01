@@ -38,7 +38,7 @@ def test_best_priced_market_in_range_and_result():
     assert r["key"] == "SB:Interval goluri|2-5" and B.ODDS[0] <= r["odds"] < B.ODDS[1] and 0.65 < r["p"] < 0.8  # nu DNB (rambursare), nu șansă dublă
     day = _day()
     B.attach(c, day)
-    assert day[0]["best_pick"]["label"] == "Interval goluri: 2-5" and "same_id" not in day[0]["best_pick"] and day[0]["best_pick"]["sb_pick"]["outcome"] == "2-5"
+    assert day[0]["best_pick"]["label"] == "2–5 goluri în meci" and "same_id" not in day[0]["best_pick"] and day[0]["best_pick"]["sb_pick"]["outcome"] == "2-5"
     c.execute("UPDATE match SET status='finished', ft_home=2, ft_away=1, ht_home=1, ht_away=0")
     late = datetime(2027, 1, 2, 21, tzinfo=timezone.utc)
     assert B.update(c, late) == {"picked": 0, "removed": 0, "settled": 1}
@@ -70,3 +70,34 @@ def test_same_bet_is_recognised():
     preds = [{"id": 7, "market": "over_under", "line": 1.5, "selection": "OVER"}, {"id": 8, "market": "btts", "line": None, "selection": "YES"}]
     assert B._same("SB:Total goluri|Peste 1.5", preds) == 7 and B._same("SB:Ambele echipe marchează (GG)|Da", preds) == 8
     assert B._same("SB:Total goluri|Sub 1.5", preds) is None and B._same("SB:Interval goluri|2-5", preds) is None
+
+
+def test_plain_wording():
+    f = lambda k: B.plain("SB:" + k, "Alpha", "Beta")  # noqa: E731
+    assert f("1X2 & Interval goluri|2 & 2-6") == "Câștigă Beta și 2–6 goluri în meci"
+    assert f("Total goluri prima repriză & Total goluri|Peste 0.5 & Peste 1.5") == "Peste 0,5 goluri în prima repriză și peste 1,5 goluri în meci"
+    # echipa e pentru amândouă reprizele, ca în market_settle
+    assert f("Total goluri prima repriză & Total goluri a doua repriză {A}|Sub 2.5 & Sub 0.5") == "Beta: sub 2,5 goluri în prima repriză și sub 0,5 în a doua"
+    assert f("GG sau Peste 2.5 goluri|Da") == "Ambele marchează sau peste 2,5 goluri" and f("Ceva nou|Da") is None
+
+
+def test_top_is_frozen_at_kickoff():
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    DB.init_db(c)
+    c.execute("ALTER TABLE sb_offer ADD COLUMN ref TEXT")
+    B.ensure(c)
+    for i in range(1, 31):  # 30 de meciuri, la ore diferite; primele 15 încep înainte de 12:00 UTC
+        ko = f"2027-01-02T{10 if i <= 15 else 18}:{i:02d}:00Z"
+        c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?,?,?,?,'notstarted')", (i, ko, f"H{i}", f"A{i}"))
+        c.execute("INSERT INTO best_pick (match_id, day, kickoff_utc, key, odds, p, q, updated_at) VALUES (?,'2027-01-02',?,'SB:Interval goluri|2-5',1.4,0.7,?,?)",
+                  (i, ko, 0.90 + (i % 15) / 1000, AT))
+    top = lambda: {r[0] for r in c.execute("SELECT match_id FROM best_pick WHERE top=1")}  # noqa: E731
+    B.rank_top(c, "2027-01-02T08:00:00Z")
+    first = top()
+    assert len(first) == B.TOP_N and 14 in first and 29 in first
+    c.execute("UPDATE best_pick SET q=0.99 WHERE match_id IN (1, 16)")  # unul început, unul nu
+    B.rank_top(c, "2027-01-02T12:00:00Z")
+    assert len(top()) == B.TOP_N and {i for i in top() if i <= 15} == {i for i in first if i <= 15} and 16 in top()
+    d = B.top_doc(c, datetime(2027, 1, 2, 12, tzinfo=timezone.utc))["days"]["2027-01-02"]
+    assert len(d) == B.TOP_N and d[0]["match_id"] == 16 and d[0]["label"] == "2–5 goluri în meci" and d[0]["market"] == "sb"

@@ -1,11 +1,12 @@
 import { Fragment, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAsync, getJSON } from '@/lib/fetcher';
-import { dayLabel } from '@/lib/format';
+import { addDays, dayLabel } from '@/lib/format';
 import { Loading, Empty } from '@/components/kit';
 import { cn } from '@/lib/utils';
 import { More, acc } from '@/components/nova/ui';
-import { PickRow, pickTone, teamLogo } from '@/components/PickRow';
+import { LineRow, pickTone } from '@/components/PickRow';
+import { TopPicks, type BestDoc, type TopDoc } from '@/components/TopPicks';
 import { useSuperAvantaj, type SaRow } from '@/lib/superavantaj';
 import { back } from '@/lib/value';
 import type { TicketLeg } from '@/lib/types';
@@ -68,11 +69,11 @@ function SaList({ rows, day, today, byP, short }: { rows: SaRow[]; day: string |
     <>
       {!short && <p className="text-[13.5px] leading-snug text-muted-foreground">Pariul câștigă și dacă echipa conduce la un moment dat cu 2 goluri. La 100 de lei jucați pe 1.069 de meciuri verificate s-au întors cam 100, față de 96 fără regula asta.</p>}
       {!short && <Hits won={done?.won} n={done?.n} when="de la 19 noiembrie" />}
-      <div className="pk-list">
+      <div className="tp-list">
         {xs.map((r, i) => (
           <Fragment key={r.match_id}>
             {!day && !byP && (i === 0 || xs[i - 1].day !== r.day) && <div className="pk-day">{r.day === today ? 'Azi' : dayLabel(r.day)}</div>}
-            <PickRow id={r.match_id} day={r.day} kickoff={r.kickoff_utc} home={r.home} away={r.away} homeLogo={teamLogo(r.home_id)} awayLogo={teamLogo(r.away_id)} league={r.league} pick={`Victorie ${r.sel === 'HOME' ? r.home : r.away}`} p={r.p} odds={r.odds} leg={saLeg(r)} tone="sec-sa"
+            <LineRow id={r.match_id} day={r.day} kickoff={r.kickoff_utc} home={r.home} away={r.away} league={r.league} pick={`Victorie ${r.sel === 'HOME' ? r.home : r.away}`} p={r.p} odds={r.odds} leg={saLeg(r)} tone="sec-sa"
               more={<p>La 100 de lei jucați pe predicții ca asta se întorc, în medie, cam <b className="num text-foreground">{Math.round(r.q * 100)} lei</b>, calculat la cota de acum.{r.odds < 1.4 ? ' Cota e sub 1,40, deci nu prinde SuperBonus.' : ''}</p>} />
           </Fragment>
         ))}
@@ -84,6 +85,8 @@ function SaList({ rows, day, today, byP, short }: { rows: SaRow[]; day: string |
 /** Selecțiile recomandate: piețele din care Robotul face biletele, cu motivul din istoric. Filtre: piață, doar cluburi. */
 export function RecommendedList({ day, today }: { day: string | null; today: string }) {
   const q = useAsync(() => getJSON<Doc>('api/recommended.json').catch(() => null), []);
+  const top = useAsync(() => getJSON<TopDoc>('api/top.json').catch(() => null), []).data;
+  const best = useAsync(() => getJSON<BestDoc>('api/stats/best_pick.json').catch(() => null), []).data;
   const [sort, setSort] = useState<Sort>('value');
   const [market, setMarket] = useState('');
   const [clubs, setClubs] = useState(true);
@@ -105,7 +108,11 @@ export function RecommendedList({ day, today }: { day: string | null; today: str
     return sort === 'p' ? [...xs].sort((a, b) => b.p - a.p) : xs;
   }, [ofDay, clubs, market, sort]);
   if (q.loading) return <Loading />;
-  if (!q.data) return <Empty title="Lista recomandată nu e încă publicată">Apare după următoarea rulare a Robotului.</Empty>;
+  // „Toate zilele”: topul primei zile care mai are meciuri
+  const topDay = day ?? Object.keys(top?.days ?? {}).sort().find((d) => top!.days[d].some((r) => Date.parse(r.kickoff_utc) > now));
+  const topRows = (topDay && top?.days[topDay]) || [];
+  const topView = topDay && topRows.length > 0 ? <TopPicks key={topDay} rows={topRows} day={topDay} name={topDay === today ? 'azi' : topDay === addDays(today, 1) ? 'mâine' : dayLabel(topDay)} best={best} /> : null;
+  if (!q.data) return topView ?? <Empty title="Lista recomandată nu e încă publicată">Apare după următoarea rulare a Robotului.</Empty>;
   const activeMarket = market && labels.some(([l]) => l === market) ? market : '';
   const hit = (l: string) => q.data?.markets?.find((m) => m.label.toLowerCase() === l.toLowerCase());
   const shown = activeMarket ? hit(activeMarket) : undefined;
@@ -118,18 +125,20 @@ export function RecommendedList({ day, today }: { day: string | null; today: str
   const item = (r: Row, i: number, arr: Row[]) => (
     <Fragment key={`${r.match_id}-${r.label}`}>
       {!day && sort !== 'p' && (i === 0 || arr[i - 1].day !== r.day) && <div className="pk-day">{r.day === today ? 'Azi' : dayLabel(r.day ?? '')}</div>}
-      <PickRow id={r.match_id} day={r.day} kickoff={r.kickoff_utc} home={r.home} away={r.away} homeLogo={teamLogo(r.home_id)} awayLogo={teamLogo(r.away_id)} league={r.league} pick={r.label} p={r.p} odds={r.odds}
+      <LineRow id={r.match_id} day={r.day} kickoff={r.kickoff_utc} home={r.home} away={r.away} league={r.league} pick={r.label.replace(/(\d)\.(\d)/g, '$1,$2')} p={r.p} odds={r.odds}
         leg={toLeg(r)} started={Date.parse(r.kickoff_utc) <= now}
         badge={warn(r) && <span className="text-warn"> · {warn(r)}</span>}
         more={<><Hits won={hit(r.label)?.won} n={hit(r.label)?.n} when="pe piața asta, în ultimele 30 de zile" /><p>La 100 de lei jucați pe predicții ca asta se întorc, în medie, cam <b className="num text-foreground">{Math.round(rowValue(r) * 100)} lei</b>. {r.why}{r.bonus_ok ? ' Intră la SuperBonus.' : ''}</p></>} />
     </Fragment>
   );
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      {topView}
+      <div className="tp-head tp-head-2"><h2>Pentru bilete</h2><p>Din ele își face Robotul biletele</p></div>
       <div className="pk-chips" role="group" aria-label="Piață">
         <button type="button" className={cn('chip', !activeMarket && !saOn && 'chip-on')} aria-pressed={!activeMarket && !saOn} onClick={() => pick('')}>Toate <span className="num">{total + saRows.length}</span></button>
         {(saRows.length > 0 || saOn) && <button type="button" className={cn('chip', saOn && 'chip-on')} aria-pressed={saOn} style={acc('sec-sa')} onClick={() => pick('', true)}><i className="pk-dot" aria-hidden />SuperAvantaj <span className="num">{saRows.length}</span></button>}
-        {labels.map(([l, n]) => <button key={l} type="button" className={cn('chip', !saOn && activeMarket === l && 'chip-on')} aria-pressed={!saOn && activeMarket === l} style={acc(pickTone(l))} onClick={() => pick(l)}><i className="pk-dot" aria-hidden />{l} <span className="num">{n}</span></button>)}
+        {labels.map(([l, n]) => <button key={l} type="button" className={cn('chip', !saOn && activeMarket === l && 'chip-on')} aria-pressed={!saOn && activeMarket === l} style={acc(pickTone(l))} onClick={() => pick(l)}><i className="pk-dot" aria-hidden />{l.replace(/(\d)\.(\d)/g, '$1,$2')} <span className="num">{n}</span></button>)}
       </div>
       <div className="pk-bar">
         {saOn ? <span>Victorii la preț bun</span> : intl > 0 ? <button type="button" className="min-h-10 text-left" onClick={() => setClubs(!clubs)}>{clubs ? <>{intl} internaționale ascunse. <b className="text-primary">Arată-le</b></> : <>Cu internaționale. <b className="text-primary">Doar cluburi</b></>}</button> : <span />}
@@ -137,16 +146,16 @@ export function RecommendedList({ day, today }: { day: string | null; today: str
       </div>
       {!saOn && shown && <Hits won={shown.won} n={shown.n} when={`în ultimele ${shown.days} de zile`} />}
       {saOn ? (saRows.length ? <SaList rows={saRows} day={day} today={today} byP={sort === 'p'} /> : <Empty title="Nicio victorie SuperAvantaj la preț bun">Alege altă zi sau „Toate zilele”.</Empty>) : !rows.length && !saTop.length ? <Empty title="Nicio predicție recomandată aici">Alege altă zi sau „Toate zilele”.</Empty> : (
-        <div className="pk-list">
+        <div className="tp-groups">
           {saTop.length > 0 && <>
             <div className="pk-grp" style={acc('sec-sa')}><b>Cel mai bun preț: SuperAvantaj</b><span>La 100 de lei se întorc cam 100. Câștigă și la 2 goluri avans.</span></div>
             <SaList rows={saTop} day={day} today={today} byP={false} short />
           </>}
           {split && good.length > 0 && saTop.length > 0 && <div className="pk-grp"><b>Restul selecțiilor bune</b><span>La 100 de lei se întorc cam 95.</span></div>}
-          {(split ? good : rows).slice(0, limit).map((r, i, arr) => item(r, i, arr))}
+          {(split ? good : rows).length > 0 && <div className="tp-list">{(split ? good : rows).slice(0, limit).map((r, i, arr) => item(r, i, arr))}</div>}
         </div>
       )}
-      {split && weak.length > 0 && <More title={`La preț mai slab (${weak.length})`} hint="La 100 de lei se întorc, în medie, sub 94"><div className="pk-list">{weak.map((r, i, arr) => item(r, i, arr))}</div></More>}
+      {split && weak.length > 0 && <More title={`La preț mai slab (${weak.length})`} hint="La 100 de lei se întorc, în medie, sub 94"><div className="tp-list tp-flat">{weak.map((r, i, arr) => item(r, i, arr))}</div></More>}
       {!saOn && (split ? good : rows).length > limit && <button type="button" className="btn btn-outline min-h-11 w-full" onClick={() => setLimit((l) => l + 40)}>Încă {Math.min(40, (split ? good : rows).length - limit)}</button>}
       <div className="nv-list"><More title="Despre piețe" hint="Cum merg pe Superbet și ce a găsit Robotul nou"><div className="space-y-3">
       <div className="nv-prose"><p>{q.data.note}</p></div>
