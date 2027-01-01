@@ -1,9 +1,13 @@
 """„Ce joc azi”: lista scurtă a zilei și ce se alege de ea (28.12.2026; refăcută pe 1.01.2027, aprobată de Alin).
 
-Alin juca 20–30 de bilete pe zi și voia și câștiguri dese, și lovituri. Lista are locuri fixe (``ROLES``): în primul rând trei big win pe
-7 zile (două cu 20–24 de meciuri, cote ~1.500 și ~5.000, și unul cu 10–14 victorii SuperAvantaj), mereu în așteptare; pe lângă ele un bilet de ~10 pe zi (SuperAvantaj sau Claude, cel care
-valorează mai mult) și câte unul de ~50, ~100 și ~300–500. Când unul se pierde, la rularea următoare intră altul. Robotul, Cornerele și Muse
+Alin juca 20–30 de bilete pe zi și voia și câștiguri dese, și lovituri. Lista are locuri fixe (``ROLES``): două big win pe
+7 zile (~1.500: unul cu 20–22 de meciuri și unul cu 10–14 victorii SuperAvantaj), două bilete de ~300–500, unul de ~10 pe zi (SuperAvantaj
+sau Claude, cel care valorează mai mult) și câte unul de ~50 și ~100. Când unul se pierde, la rularea următoare intră altul. Robotul, Cornerele și Muse
 nu intră: pe biletele de ~10 întorceau 0,72–0,76 din 1 leu.
+
+1.01.2027, seara (Alin: „îți las mâna liberă”): big win-ul de 4.000+ (1 din ~10.000) a ieșit din listă, rămâne la rubrica „Pe zile”; în locul lui
+al doilea bilet de ~300–500, iar mizele de 5 / 3 / 2,5 au coborât la 3 / 2 / 2. Simulare pe 13 săptămâni, banca 700 de lei: șansa unui câștig de
+peste 1.000 de lei 10% → 16%, banca ține 89% → 100%, se joacă ~58 de lei pe săptămână în loc de ~78. În medie lista tot pierde.
 
 Un bilet intrat în listă nu mai iese și nu-și mai schimbă miza; peste zi se completează doar rolurile rămase goale. Câștigul se socotește
 la cotele de atunci. Alături se ține „modul vechi”: TOATE biletele făcute de aplicație în aceleași zile, câte ``OLD_LEI`` lei pe fiecare."""
@@ -19,7 +23,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 from betpredict.timeutil import RO_TZ, canon_utc
 
 SINCE = "2027-01-01"
-BUDGET = 95                              # lei pe săptămână, luni–duminică
+BUDGET = 65                              # lei pe săptămână, luni–duminică
 DAY_CAP = 20
 HOURS = (8, 21)                          # ora României: prima rulare face lista, următoarele completează ce lipsește
 FLOOR = 0.80                             # sub atât la 1 leu biletul nu intră (big win e loterie: fără prag)
@@ -41,15 +45,14 @@ class Role:
     floor: float = FLOOR
 
 
-# mizele: cât joacă Alin de obicei (1.01.2027)
-ROLES = (Role("big", 2, (("acca_week", "w3"),), floor=0.0),
-         Role("big1", 2, (("acca_week", "w4"),), floor=0.0),
+TUN = (("claude", "week"), ("acca_week", "w2"), ("claude", "e500"))
+ROLES = (Role("big1", 2, (("acca_week", "w4"),), floor=0.0),
          Role("big2", 2, (("acca_week", "w5"),), floor=0.0),
-         Role("zece", 5, (("acca_sa", "sa10"), ("claude", "e10")), daily=True),
-         Role("cincizeci", 3, (("acca_sa", "sa50"),)),
-         Role("suta", 2.5, (("claude", "e100"), ("acca_sa", "sa100"))),
-         Role("tun", 2, (("claude", "week"), ("acca_week", "w2"), ("claude", "e500"))))
-BIG = ("big", "big1", "big2")
+         Role("zece", 3, (("acca_sa", "sa10"), ("claude", "e10")), daily=True),
+         Role("cincizeci", 2, (("acca_sa", "sa50"),)),
+         Role("suta", 2, (("claude", "e100"), ("acca_sa", "sa100"))),
+         Role("tun", 2, TUN), Role("tun2", 2, TUN))
+BIG = ("big", "big1", "big2")          # „big” (4.000+) nu mai intră în listă; biletele puse deja se termină normal
 
 
 def ensure(conn: sqlite3.Connection) -> None:
@@ -191,7 +194,7 @@ def doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, A
     cur.row_factory = sqlite3.Row
     saved = dict(conn.execute("SELECT day, created_at FROM list_day").fetchall())
     days: Dict[str, Dict[str, Any]] = {d: {"day": d, "tickets": []} for d in sorted(saved)}
-    rank = {r.id: i for i, r in enumerate(ROLES)}
+    rank = {r: i for i, r in enumerate(("big", *(x.id for x in ROLES)))}
     mine, live = [], []
     for r in sorted(cur.execute("""SELECT p.day AS pday, p.role, p.lei, p.value, p.p, p.pays, p.ratio, p.added_at, t.*,
                                           EXISTS (SELECT 1 FROM ticket_leg x WHERE x.ticket_id=t.id AND x.result='lost') AS dead
@@ -226,6 +229,6 @@ def doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, A
             "today": (days.get(today) or {}).get("tickets"), "live": live, "week_lei": sum(x["lei"] for d in days.values() if d["day"] >= monday for x in d["tickets"]),
             "total": {"days": len(days), **_sum(mine), "won_exp": round(sum(x["p"] for x in done), 2), "back_exp": round(sum(x["lei"] * x["value"] for x in done), 2)},
             "old": {"stake": OLD_LEI, **_sum(old)},
-            "roles": [{"role": r.id, **_sum(xs), "won_exp": round(sum(x["p"] for x in xs if x["back"] is not None), 2)}
-                      for r in ROLES for xs in [[x for x in mine if x["role"] == r.id]]],
+            "roles": [{"role": k, **_sum(xs), "won_exp": round(sum(x["p"] for x in xs if x["back"] is not None), 2)}
+                      for k in rank for xs in [[x for x in mine if x["role"] == k]] if xs or k != "big"],
             "chart": chart[-CHART_DAYS:], "days": list(days.values())[:-KEEP_DAYS - 1:-1]}

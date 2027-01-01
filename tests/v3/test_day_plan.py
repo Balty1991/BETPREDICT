@@ -48,7 +48,7 @@ def test_list_is_filled_once_per_role_and_measured_against_all_tickets(conn):
     g = ticket(conn, "acca_sa", "sa50", 50, [1, 13, 14, 15, 16, 17], 1.95, 0.1)
     assert P.save(conn, NOW + timedelta(hours=1)) == 1 and P.save(conn, NOW + timedelta(hours=2)) == 0   # se completează doar ce lipsea
     d = P.doc(conn, NOW)
-    assert [(x["id"], x["role"], x["lei"]) for x in d["today"]] == [(a, "zece", 5), (g, "cincizeci", 3)] and d["week_lei"] == 8
+    assert [(x["id"], x["role"], x["lei"]) for x in d["today"]] == [(a, "zece", 3), (g, "cincizeci", 2)] and d["week_lei"] == 5
     assert [x["ticket"]["id"] for x in d["live"]] == [a, g] and "reasons" not in d["live"][0]["ticket"]
     settle(conn, a, "won", NOW + timedelta(hours=9))
     for x in (b, r, f):
@@ -56,31 +56,32 @@ def test_list_is_filled_once_per_role_and_measured_against_all_tickets(conn):
     d = P.doc(conn, NOW + timedelta(hours=10))
     t, o = d["total"], d["old"]
     won = 1.8 ** 4 + 0.04 * (1.8 ** 4 - 1)
-    assert (t["made"], t["n"], t["won"], t["lei"], t["pending"]) == (2, 1, 1, 5, 1) and t["back"] == pytest.approx(5 * won, abs=0.05)
+    assert (t["made"], t["n"], t["won"], t["lei"], t["pending"]) == (2, 1, 1, 3, 1) and t["back"] == pytest.approx(3 * won, abs=0.05)
     assert (o["made"], o["n"], o["won"], o["lei"]) == (5, 4, 1, 8) and o["back"] == pytest.approx(2 * won, abs=0.05)
-    assert d["chart"] == [{"day": "2026-12-29", "list": round(t["back"] - 5, 2), "old": round(o["back"] - 8, 2)}]
+    assert d["chart"] == [{"day": "2026-12-29", "list": round(t["back"] - 3, 2), "old": round(o["back"] - 8, 2)}]
     assert next(x for x in d["roles"] if x["role"] == "zece")["won"] == 1
 
 
 def test_two_big_wins_and_one_of_each_always_in_play(conn):
     def at(day): return NOW + timedelta(days=day)
     conn.execute("UPDATE match SET kickoff_utc='2027-01-20T18:00:00Z'")
-    a = ticket(conn, "acca_week", "w3", 5000, list(range(1, 22)), 1.5, 0.8)
+    ticket(conn, "acca_week", "w3", 5000, list(range(1, 22)), 1.5, 0.8)    # big win-ul de 4.000+ nu mai intră în listă
+    a = ticket(conn, "acca_week", "w5", 1200, list(range(1, 13)), 1.8, 0.35)
     b = ticket(conn, "acca_week", "w4", 1500, list(range(18, 38)), 1.44, 0.75)
     ticket(conn, "acca_sa", "sa50", 50, [1, 2, 3, 4, 5, 6], 1.95, 0.1)       # meciurile comune cu un big win nu contează
     x = ticket(conn, "claude", "e100", 100, [7, 8, 9, 10, 11, 12], 2.15, 0.4)
     ticket(conn, "claude", "week", 300, [38, 39, 40, 41, 42, 43, 44, 45], 2.05, 0.6)
     ticket(conn, "acca_week", "w2", 300, [46, 47, 48, 49, 50, 51, 52, 53], 2.05, 0.6)
     roles = lambda: [r[0] for r in conn.execute("SELECT role FROM list_ticket ORDER BY rowid")]  # noqa: E731
-    assert P.save(conn, at(0)) == 5 and sorted(roles()) == ["big", "big1", "cincizeci", "suta", "tun"]
+    assert P.save(conn, at(0)) == 6 and sorted(roles()) == ["big1", "big2", "cincizeci", "suta", "tun", "tun2"]
     ticket(conn, "acca_sa", "sa100", 100, [8, 9, 10, 11, 12, 59], 2.15, 0.1)
-    c_ = ticket(conn, "acca_week", "w3", 5000, [*range(18, 39)], 1.5, 0.8)    # 20 de meciuri comune cu celălalt big win
+    c_ = ticket(conn, "acca_week", "w5", 1200, [*range(18, 31)], 1.8, 0.35)    # 13 meciuri comune cu celălalt big win
     assert P.save(conn, at(1)) == 0                                          # toate locurile sunt ocupate
     for t, m in ((x, 7), (a, 1)):
         conn.execute("UPDATE ticket_leg SET result='lost' WHERE ticket_id=? AND match_id=?", (t, m))
     assert P.save(conn, at(1)) == 1 and roles().count("suta") == 2           # pierdut → altul, chiar în aceeași zi
     conn.execute("UPDATE ticket_leg SET result='lost' WHERE ticket_id=? AND match_id=18", (b,))
-    assert P.save(conn, at(1)) == 1 and conn.execute("SELECT role FROM list_ticket WHERE ticket_id=?", (c_,)).fetchone()[0] == "big"
+    assert P.save(conn, at(1)) == 1 and conn.execute("SELECT role FROM list_ticket WHERE ticket_id=?", (c_,)).fetchone()[0] == "big2"
 
 
 def test_week_budget_stops_the_list(conn):
@@ -97,7 +98,7 @@ def test_announcements(conn):
     P.save(conn, NOW)
     items = {i["id"]: i for i in N.doc(conn, P.doc(conn, NOW), NOW)["items"]}
     plan = items["plan-2026-12-29"]
-    assert plan["title"] == "Ce joc azi: 2 bilete, 7 lei" and plan["ch"] == "daily" and plan["lines"] == ["SuperAvantaj ~10 · cota 10,50 · 5 lei", "Claude pe 7 zile · cota 312 · 2 lei"]
+    assert plan["title"] == "Ce joc azi: 2 bilete, 5 lei" and plan["ch"] == "daily" and plan["lines"] == ["SuperAvantaj ~10 · cota 10,50 · 3 lei", "Claude pe 7 zile · cota 312 · 2 lei"]
     new = ticket(conn, "acca_r2", "r2_50", 50, [30, 31, 32, 33, 34, 35, 36], 1.75, 0.6, created=NOW + timedelta(hours=1))
     add = ticket(conn, "acca_sa", "sa50", 50, [37, 38, 39, 44, 45, 46, 47], 1.75, 0.1, created=NOW + timedelta(hours=1))
     later = NOW + timedelta(hours=2)
@@ -128,7 +129,7 @@ def test_announcements_carry_the_tier_and_its_group(conn):
     P.save(conn, NOW)
     plan = next(i for i in N.doc(conn, P.doc(conn, NOW), NOW)["items"] if i["id"].startswith("plan-"))
     # telefonul reface planul din „pool” când e limitată vreo cotă: trebuie să iasă aceeași listă
-    assert [x["line"] for x in plan["pool"]] == plan["lines"] and plan["slots"] == [1] and plan["left"] == 5 and "tier" not in plan["pool"][0] and plan["pool"][0]["m"] == []
+    assert [x["line"] for x in plan["pool"]] == plan["lines"] and plan["slots"] == [1] and plan["left"] == 3 and "tier" not in plan["pool"][0] and plan["pool"][0]["m"] == []
     night = NOW + timedelta(hours=14)
     settle(conn, a, "won", night)
     settle(conn, old, "lost", night, lost=20)
