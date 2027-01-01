@@ -3,9 +3,10 @@
 Regula: cota 1,30–1,50 și prețul cel mai bun față de șansa corectă, adică media dintre Pinnacle (40%) și Superbet fără marjă (60%).
 Predicția principală veche se alege doar din 5 piețe, iar acolo Superbet ține mai mult pentru el.
 
-Verificare pe 1.699 de meciuri (24.11–31.12.2026), cotele citite înainte de start:
-  * principala veche: a ieșit 67,5% la cota medie 1,39; 1 leu a adus 0,935;
-  * regula asta: a ieșit 72,3% la cota 1,37; 1 leu a adus 0,988 (diferență +0,053 ± 0,020; +0,032 și +0,074 pe cele două jumătăți);
+Verificare pe 2.110 meciuri (13.11–31.12.2026), refăcută independent, cu Superbet și Pinnacle din același moment dinainte de start:
+  * principala veche: 1 leu a adus 0,920;
+  * regula asta: a ieșit 70,9% la cota 1,367; 1 leu a adus 0,968 ± 0,014 (diferență +0,047 ± 0,018, plus în toate cele trei perioade);
+    prima socoteală, 0,988 pe 1.699 de meciuri, era puțin prea bună: fără 13–23.11 și cu Pinnacle până la start;
   * fără preț Pinnacle (600 de meciuri) a ieșit doar 67%, deci acolo rămâne principala veche.
 Selecțiile se păstrează în ``best_pick`` până la start și se compară mai departe cu principala veche (``api/stats/best_pick.json``)."""
 from __future__ import annotations

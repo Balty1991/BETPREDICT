@@ -391,8 +391,9 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
     for key in ("superbonus", "extra", "test", "one_in_n", "p_market", "market_ev", "breakeven_leg_roi", "safer_swap", "stuck_reason", "no_data", "p_mc", "p_mc_lo", "p_mc_hi", "ev_mc"):
         if notes.get(key) is not None:
             d[key] = notes[key]
-    if isinstance(d.get("superbonus"), (int, float)) and d["superbonus"] > 1.0:
-        d["superbonus"] = round(d["superbonus"] / 100, 4)  # biletele de cornere îl țin în procente (75), aplicația așteaptă 0.75
+    if isinstance(d.get("superbonus"), (int, float)) and (d["superbonus"] > 1.0 or d["superbonus"] == 1.0 and t["kind"] == "acca_corners"):
+        # biletele de cornere de până la 1.01.2027 îl țin în procente (75, dar și 1 = 1%), aplicația așteaptă 0.75; 100% cere 25 de selecții
+        d["superbonus"] = round(d["superbonus"] / 100, 4)
     if notes.get("market_ev") is not None:
         d["ev"] = notes["market_ev"]
         d["p_ticket"] = notes.get("p_market", d.get("p_ticket"))

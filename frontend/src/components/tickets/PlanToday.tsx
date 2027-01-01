@@ -11,6 +11,7 @@ import { ROLE_NAME, usePlan, type PlanDoc, type PlanLive, type PlanRole, type Pl
 import { SECTIONS } from '@/lib/sections';
 import { actions, useStore } from '@/lib/store';
 import { weekStart } from '@/lib/stake';
+import { afterTax } from '@/lib/value';
 import type { Ticket } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -164,7 +165,7 @@ function Row({ x, mine, stake, now }: { x: PlanLive; /** copia pusă de mine */ 
         <span className="nv-slot-m">{started ? `${pr.won} din ${n} intrate` : `${meciuri(n)}, ${pr.next ? `${low(roDay(pr.next))} de la ${roTime(pr.next)}` : 'ora se anunță'}`}</span>
         {started && !won && <span className="nv-slot-bar"><LegBar st={pr.st} /></span>}
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={title(t)} subtitle={`Dacă iese: ${lei(Math.round(wins(t, stake)))}`}>
+      <Sheet open={open} onClose={() => setOpen(false)} title={title(t)} subtitle={`Dacă iese: ${lei(Math.round(wins(t, stake)))}${wins(t, stake) > 10_000 ? `, cam ${lei(Math.round(afterTax(wins(t, stake)) / 100) * 100)} după impozit` : ''}`}>
         {(mine ? !won && !lost : !started) && <StakeEdit value={stake}
           onChange={(v) => (mine ? actions.saveTicket({ ...mine, stake: v, stake_lei: v }) : actions.setSettings({ planStakes: { ...stakes, [x.role]: v } }))}
           note={mine ? 'Se schimbă doar la biletul ăsta, pe care l-ai pus deja.' : `O țin minte și pentru următoarele: ${ROLE_NAME[x.role]}.`} />}
@@ -198,7 +199,9 @@ export function PlanToday() {
   // miza: cea pusă de mine la bilet, apoi cea aleasă pentru felul ăsta de bilet, apoi cea din listă
   const stakeOf = (x: PlanLive) => have.get(String(x.ticket.id))?.stake_lei ?? (kick(x) > now ? stakes?.[x.role] : undefined) ?? x.lei;
   const sum = (xs: PlanLive[]) => xs.reduce((a, x) => a + stakeOf(x), 0);
-  const week = (d?.week_lei ?? 0) + live.filter((x) => x.day >= weekStart(new Date(now))).reduce((a, x) => a + stakeOf(x) - x.lei, 0);
+  // toate biletele săptămânii, și cele terminate, cu miza pusă de mine
+  const liveStake = new Map(live.map((x) => [x.ticket.id, stakeOf(x)]));
+  const week = (d?.days ?? []).filter((x) => x.day >= weekStart(new Date(now))).flatMap((x) => x.tickets).reduce((a, x) => a + (have.get(String(x.id))?.stake_lei ?? liveStake.get(x.id) ?? x.lei), 0);
   const mark = () => {
     const at = new Date().toISOString();
     todo.map((x) => ({ t: x.ticket, n: stakeOf(x) })).forEach(({ t, n }) => actions.saveTicket({ ...t, id: `${t.id}`, created_by: t.created_by ?? 'robot', followed: true, played_at: at, stake_lei: n, stake: n } as Ticket));

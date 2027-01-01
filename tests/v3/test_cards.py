@@ -117,3 +117,14 @@ def test_recount_fixes_old_count_and_reopens_card_tickets():
     assert c.execute("SELECT status FROM ticket WHERE id=9").fetchone()[0] == "pending"
     assert c.execute("SELECT result FROM ss_track").fetchone()[0] is None
     assert IC.collect(c, Client(), now=datetime(2026, 10, 20, 10, tzinfo=timezone.utc))["recount"] == 0   # o singură dată
+
+
+def test_coach_bench_and_substituted_cards_do_not_count():
+    """Regulamentul Superbet, cap. 7: cartonașele antrenorilor, rezervelor și ale celor deja înlocuiți nu se pun (ex. real: I. Abate, 20.12.2026)."""
+    card = lambda pid, minute, home=True, **k: {"type": "card", "card_type": "yellow", "player_id": pid, "minute": minute, "is_home": home, **k}  # noqa: E731
+    sub = {"type": "substitution", "minute": 60, "player_out_id": 7, "player_in_id": 8}
+    end = {"type": "period", "text": "FT"}
+    assert IC.parse({"incidents": [end, sub, card(1, 30), card(None, 86, is_manager=True)]}) == (1, 0)
+    assert IC.parse({"incidents": [end, sub, card(7, 59), card(7, 60), card(7, 61)]}) == (2, 0)  # după înlocuire nu
+    assert IC.parse({"incidents": [end, sub, card(8, 59, home=False), card(8, 61, home=False)]}) == (0, 1)  # de pe bancă nu
+    assert IC.parse({"incidents": [end, card(None, 10), card(3, 90, added_time=2)]}) == (2, 0)  # jucător necunoscut: se pune

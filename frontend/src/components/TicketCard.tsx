@@ -20,7 +20,7 @@ import { SECTIONS, isWon, paid, sectionTitle } from '@/lib/sections';
 import { isWeek } from '@/lib/board';
 import { useNow } from '@/lib/clock';
 import { InsurePanel } from './InsurePanel';
-import { ticketValue, valueTxt } from '@/lib/value';
+import { ticketValue } from '@/lib/value';
 
 const pctTxt = (p: number) => (p < 0.001 ? `1/${Math.round(1 / p).toLocaleString('ro-RO')}` : `${(p * 100).toLocaleString('ro-RO', { maximumFractionDigits: p < 0.1 ? 1 : 0 })}%`);
 
@@ -52,12 +52,21 @@ function FunBanner({ t }: { t: Ticket }) {
   );
 }
 
-/** Cât valorează 1 leu pe bilet: marja casei pe fiecare selecție, plus SuperBonusul. */
+/** Cât se întoarce în medie la 100 de lei: marja casei pe fiecare selecție, plus SuperBonusul. */
 function ValueLine({ t }: { t: Ticket }) {
   const v = ticketValue(t);
   if (v == null) return null;
-  if (t.kind === 'acca_sa') return <p className="mx-4 mb-1.5 text-[13px] leading-snug text-muted-foreground"><b className="num text-foreground">1 leu valorează {valueTxt(v)} lei</b> după calcul: la 2 goluri avans pariul e plătit și dacă echipa nu mai câștigă. Pe bilete întregi încă nu e dovedit, deci miză mică.</p>;
-  return <p className="mx-4 mb-1.5 text-[13px] leading-snug text-muted-foreground"><b className="num text-foreground">1 leu valorează {valueTxt(v)} lei</b>, cu tot cu SuperBonus. Restul e marja casei pe {t.legs.length} {t.legs.length === 1 ? 'selecție' : 'selecții'}.</p>;
+  const sa = t.kind === 'acca_sa' || t.variant === 'w5';
+  const n = t.legs.length, bonus = t.superbonus ?? 0;
+  // la biletele doar din SuperAvantaj o spun deja motivele biletului
+  const bare = t.kind !== 'acca_sa' && bonus > 0 && t.legs.some((l) => l.sa) ? Math.round(100 * (t.play?.odds || t.total_odds)) / 100 : 0;
+  return (
+    <p className="mx-4 mb-1.5 text-[13px] leading-snug text-muted-foreground">
+      La 100 de lei se întorc, în medie, cam <b className="num text-foreground">{Math.round(v * 100)}</b>, cu tot cu SuperBonus{sa || v >= 1
+        ? '. E doar calculul: pe bilete întregi încă nu e dovedit, deci miză mică.' : `. Restul e marja casei pe ${n} ${n === 1 ? 'selecție' : 'selecții'}.`}
+      {bare > 0 && <> Dacă o selecție iese doar prin SuperAvantaj (2 goluri avans), biletul se plătește fără SuperBonus, la cota <b className="num text-foreground">{fo(bare)}</b>.</>}
+    </p>
+  );
 }
 
 function LegIcon({ r }: { r?: string | null }) {
@@ -609,7 +618,7 @@ export function TicketRow({ t, title, hero, lead, near }: { t: Ticket; /** pierd
       : null,
     (!t.status || t.status === 'pending') && !lost && t.cashout_lei == null && p ? (p < 0.001 ? `șansă 1 din ${Math.round(1 / p).toLocaleString('ro-RO')}` : `șansă ${pctTxt(p)}`) : null,
     t.cashout_lei != null ? `retras ${leiTxt(t.cashout_lei)}` : null,
-    val != null ? `1 leu valorează ${valueTxt(val)}` : null,
+    val != null ? `la 100 de lei se întorc ~${Math.round(val * 100)}` : null,
     t.status === 'won' && settledOdds(t) != null ? `cota redusă de la ${fo(t.total_odds)}` : null,
   ].filter(Boolean) as string[];
   return (

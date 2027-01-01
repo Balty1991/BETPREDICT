@@ -510,7 +510,7 @@ def _insert(conn, shape: str, legs: List[Dict[str, Any]], today: date, created: 
     label, why, overlap = _copy(shape, len(legs), total)
     notes = {
         "paper": True, "experimental": True, "risk_acknowledged": True,
-        "tier": shape, "label": label, "fp": _fp(shape, legs), "superbonus": round(bonus * 100),
+        "tier": shape, "label": label, "fp": _fp(shape, legs), "superbonus": round(bonus, 4),
         "payout_bonus": round(back, 2), **({"extra": True} if extra else {}), **({"test": True} if test else {}), **_mc(legs, bonus),
         "leg_p": {f"{c['match_id']}|{c['market']}|{c['outcome']}": round(c["p"] or 0.0, 4) for c in legs},
         "reasons": [why, overlap,

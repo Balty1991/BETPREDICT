@@ -54,7 +54,7 @@ export function TopPicks({ rows, day, name, best }: { rows: TopRow[]; day: strin
     <section className="tp" aria-label={`Top ${rows.length} ${name}`}>
       <div className="tp-head">
         <h2>Top {rows.length} <span>{name}</span></h2>
-        <p>{done.length > 0 ? <><b>{won} din {done.length}</b> au ieșit până acum</> : t ? <>Au ieșit <b>{Math.round((t.won / t.n) * 100)} din 100</b> până acum</> : <>Regula a scos <b>72 din 100</b> la verificare</>}</p>
+        <p>{done.length > 0 ? <><b>{won} din {done.length}</b> au ieșit până acum</> : t ? <>Au ieșit <b>{Math.round((t.won / t.n) * 100)} din 100</b> până acum</> : <>Regula a scos <b>71 din 100</b> la verificare</>}</p>
       </div>
       {first && <Spot r={first} day={day} />}
       {shown.length > 0 && <div className="tp-list">

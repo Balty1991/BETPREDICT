@@ -67,7 +67,7 @@ function SaList({ rows, day, today, byP, short }: { rows: SaRow[]; day: string |
   const done = useAsync(() => getJSON<{ total: { n: number; won?: number } }>('api/stats/superavantaj.json').catch(() => null), []).data?.total;
   return (
     <>
-      {!short && <p className="text-[13.5px] leading-snug text-muted-foreground">Pariul câștigă și dacă echipa conduce la un moment dat cu 2 goluri. La 100 de lei jucați pe 1.069 de meciuri verificate s-au întors cam 100, față de 96 fără regula asta.</p>}
+      {!short && <p className="text-[13.5px] leading-snug text-muted-foreground">Pariul câștigă și dacă echipa conduce la un moment dat cu 2 goluri. La verificare, la 100 de lei jucați s-au întors cam 100, față de 96 fără regula asta.</p>}
       {!short && <Hits won={done?.won} n={done?.n} when="de la 19 noiembrie" />}
       <div className="tp-list">
         {xs.map((r, i) => (

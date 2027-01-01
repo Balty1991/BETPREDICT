@@ -134,6 +134,17 @@ def test_superavantaj_wins_enter_with_a_common_limit(monkeypatch):
     assert "SuperAvantaj" in c.execute("SELECT notes FROM ticket WHERE variant='w1'").fetchone()[0]
 
 
+def test_big_wins_share_at_most_a_quarter():
+    """Un big win nou trebuie să încapă și în „Ce joc azi” (``day_plan.choose``): cel mult un sfert din meciurile celui mai scurt."""
+    legs = [_leg(i, f"2026-12-{27 + i % 7:02d}", 0.97, league=i) for i in range(24)]
+    live = set(range(12))  # un big win SuperAvantaj de 12 meciuri
+    free = W.assemble(legs, (16, 16), (100.0, 1000.0), per_day=4)
+    n = lambda xs: len(live & {x["m"].match_id for x in xs})  # noqa: E731
+    assert len(free) == 16 and n(free) >= 4 and W.assemble(legs, (16, 16), (100.0, 1000.0), per_day=4, big=[live]) == []  # rămân doar 12 + 3
+    kept = W.assemble(legs, (14, 14), (100.0, 1000.0), per_day=4, big=[live])
+    assert len(kept) == 14 and n(kept) <= 3
+
+
 def test_superavantaj_big_win_takes_no_room(monkeypatch):
     from betpredict.builder import match_cap, sa_tickets as SA
 

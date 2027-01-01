@@ -291,7 +291,7 @@ export default function PredictionsPage() {
     <div className="nv-page">
       <PageTop title={MODE_TITLE[marketMode]} sub={MODE_SUB[marketMode]} back={main ? undefined : { to: '/predictii', label: 'Predicții' }} help={<>
         <p><b>Top 10</b>: cele mai bine plătite predicții ale zilei, câte una pe meci, căutate în toate piețele de goluri Superbet la cote de 1,30–1,50. <b>Pentru bilete</b>: predicțiile din care își face Robotul biletele. Atinge una ca să vezi de ce e aleasă.</p>
-        <p><b>Toate meciurile</b>: cea mai bună predicție la fiecare meci, căutată în toate piețele de goluri Superbet la cote de 1,30–1,50. La 1.699 de meciuri verificate au ieșit 72 din 100, față de 67 cu regula veche. Din filtre poți cere o piață, o șansă minimă sau toate predicțiile.</p>
+        <p><b>Toate meciurile</b>: cea mai bună predicție la fiecare meci, căutată în toate piețele de goluri Superbet la cote de 1,30–1,50. La 2.110 meciuri verificate au ieșit 71 din 100. Din filtre poți cere o piață, o șansă minimă sau toate predicțiile.</p>
         <p><b>SuperAvantaj</b> (în Recomandate): victorii care se plătesc și dacă echipa conduce la un moment dat cu 2 goluri, la un preț bun acum.</p>
         <p><b>Șansa</b> (procentul din cerc) spune cât de des ar trebui să iasă predicția: 70% = cam 7 din 10. <b>Cota</b> din dreapta se pune pe biletul tău când o atingi.</p>
         <p>Nicio predicție nu bate sigur casa: la 100 de lei jucați se întorc în medie cam 95. Toate orele sunt în ora României.</p>

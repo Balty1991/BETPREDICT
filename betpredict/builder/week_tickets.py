@@ -79,9 +79,12 @@ def active(conn: sqlite3.Connection, kind: str, variant: str) -> int:
                         (kind, variant)).fetchone()[0]
 
 
+BIG = ("w3", "w4", "w5")
+
+
 def _live_matches(conn: sqlite3.Connection, big: bool = False) -> List[Set[int]]:
-    """Meciurile biletelor în joc. Big win-ul SuperAvantaj (w5) nu ține loc pentru nimeni și se ferește doar de celelalte big win (``big``)."""
-    only = "t.kind='acca_week' AND t.variant IN ('w3','w4')" if big else "t.variant!='w5'"
+    """Meciurile biletelor în joc. Big win-ul SuperAvantaj (w5) contează doar între big win-uri (``big``): altfel nu ține loc pentru nimeni."""
+    only = "t.kind='acca_week' AND t.variant IN ('w3','w4','w5')" if big else "t.variant!='w5'"
     per: Dict[int, Set[int]] = {}
     for tid, mid in conn.execute(f"""SELECT t.id, l.match_id FROM ticket t JOIN ticket_leg l ON l.ticket_id=t.id
                                     WHERE t.status='pending' AND {only} AND (t.kind=? OR (t.kind='claude' AND t.variant=?))
@@ -146,9 +149,10 @@ def sa_legs(conn: sqlite3.Connection, now: datetime, free: bool = False) -> List
 
 
 def assemble(legs: Sequence[Dict[str, Any]], n: Tuple[int, int], total: Tuple[float, float], others: Sequence[Set[int]] = (),
-             per_day: int = PER_DAY, every_day: bool = True, sa_only: bool = False) -> List[Dict[str, Any]]:
+             per_day: int = PER_DAY, every_day: bool = True, sa_only: bool = False, big: Sequence[Set[int]] = ()) -> List[Dict[str, Any]]:
     """Combinația care valorează cel mai mult la 1 leu: cota în interval, un meci o dată, cel mult ``per_day`` pe zi și, dacă se poate,
-    cel puțin unul din fiecare zi (``every_day``); cel mult jumătate SuperAvantaj, cel mult 3 dintr-o ligă și 3 comune cu alt bilet în joc."""
+    cel puțin unul din fiecare zi (``every_day``); cel mult jumătate SuperAvantaj, cel mult 3 dintr-o ligă și 3 comune cu alt bilet în joc.
+    ``big`` = big win-urile în joc: cu ele, cel mult un sfert din meciurile celui mai scurt, ca în ``day_plan.choose`` (altfel nu intră în listă)."""
     import numpy as np
     from scipy.optimize import Bounds, LinearConstraint, milp
 
@@ -169,6 +173,7 @@ def assemble(legs: Sequence[Dict[str, Any]], n: Tuple[int, int], total: Tuple[fl
         best, best_v = [], 0.0
         for k in range(n[0], n[1] + 1):
             rules = base + [(row(lambda x: x["m"].day == d), least, per_day) for d in keys(lambda x: x["m"].day)]
+            rules += [(row(lambda x: x["m"].match_id in o), 0, min(MAX_SHARED, max(1, min(k, len(o)) // 4))) for o in big]
             rules += [(np.ones(len(legs)), k, k), (row(lambda x: x["sa"]), 0, k if sa_only else (k + 1) // 2)]
             a, lo, hi = zip(*rules)
             r = milp(gain, constraints=LinearConstraint(np.array(a), lo, hi), integrality=np.ones(len(legs)), bounds=Bounds(0, 1), options={"time_limit": 2, "mip_rel_gap": 0.01})
@@ -227,15 +232,16 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
     for s, k in todo:  # al doilea și al treilea lasă un loc liber pe meci pentru biletele zilei
         legs = sa_legs(conn, now, free=True) if s.sa_only else market_legs(conn, cap.keep(matches, reserve=min(k, 1)), now, *GOALS) + sa_legs(conn, now)
-        others = _live_matches(conn, big=s.sa_only)
+        bigs = _live_matches(conn, big=True) if s.variant in BIG else []
+        others = [] if s.sa_only else _live_matches(conn)
         days = sorted({x["m"].day for x in legs})
         pick: List[Dict[str, Any]] = []
         for i in range(max(1, len(days) - s.days + 1)):  # primele zile cu meciuri; dacă nu iese, următoarele la rând
-            pick = assemble([x for x in legs if x["m"].day in days[i:i + s.days]], s.legs, s.total, others, s.per_day, sa_only=s.sa_only)
+            pick = assemble([x for x in legs if x["m"].day in days[i:i + s.days]], s.legs, s.total, others, s.per_day, sa_only=s.sa_only, big=bigs)
             if pick:
                 break
         if not pick and s.days < DAYS and not k:  # zile sărace: primul se întinde pe toată săptămâna
-            pick = assemble(legs, s.legs, s.total, others, s.per_day)
+            pick = assemble(legs, s.legs, s.total, others, s.per_day, big=bigs)
         if not pick:
             rep.setdefault(s.variant, []).append({"skipped": f"din {len(legs)} selecții nu iese un bilet de {s.legs[0]}+ meciuri"})
             continue

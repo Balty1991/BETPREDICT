@@ -228,7 +228,7 @@ export default function TicketsPage() {
           {!off('acca_sa:sa10', saT.filter((t) => t.variant === 'sa10')) && <Group icon={<Goal className="h-5 w-5" />} tone="sec-sa" title="Cotă ~10" count={busy ? undefined : saT.filter((t) => t.variant === 'sa10').length} agg={saAgg('sa10')}
             sub={<>
               Doar „1” sau „2” la meciurile unde Superbet plătește pariul și dacă echipa conduce <b>oricând cu 2 goluri</b>, chiar dacă la final nu câștigă. Pariul trebuie pus înainte de meci, la „Final”, nu la Super Cota.
-              Pe 1.069 de meciuri, din 1 leu s-au întors 1,00 lei pe selecție, față de 0,96 după scorul final. Pe bilete întregi e prea devreme să știm. Dacă o selecție e salvată de cele 2 goluri, biletul se plătește fără SuperBonus.
+              La verificare, la 100 de lei jucați pe câte o selecție s-au întors cam 100, față de 96 după scorul final. Pe bilete întregi e prea devreme să știm. Dacă o selecție e salvată de cele 2 goluri, biletul se plătește fără SuperBonus.
             </>}>
             <Heroes list={saT.filter((t) => t.variant === 'sa10')} busy={busy} label="SuperAvantaj ~10"
               empty={<p className="nv-none">Niciun bilet de ~10 în joc. Robotul face unul pe zi, când sunt destule meciuri în ofertă la un preț bun.</p>} />

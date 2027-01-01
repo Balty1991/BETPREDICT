@@ -61,3 +61,6 @@ export function slipInfo(legs: TicketLeg[], isSa: (l: TicketLeg) => boolean): Sl
   }
   return { total, bonus, pct, value, tips };
 }
+
+/** Cât rămâne în mână dintr-un câștig retras o dată, după impozitul reținut (Legea 141/2025): 4% până la 10.000 lei, 20% din ce trece, 40% peste 66.750. */
+export const afterTax = (x: number) => x - (x <= 10_000 ? 0.04 * x : x <= 66_750 ? 400 + 0.2 * (x - 10_000) : 11_750 + 0.4 * (x - 66_750));

@@ -9,14 +9,15 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from betpredict.timeutil import canon_utc
 
 FETCH = "CREATE TABLE IF NOT EXISTS card_fetch (match_id INTEGER PRIMARY KEY, fetched_at TEXT NOT NULL, ok INTEGER NOT NULL)"
 BACKFILL_FROM = "2026-07-01"
-# v2: roșul = 2. Meciurile numărate înainte (roșu = 1) din RECOUNT_FROM se renumără, cel mult RECOUNT pe rulare.
-CARDS_V = 2
+# v2: roșul = 2. v3: fără antrenori, rezerve și jucători deja înlocuiți (regulamentul Superbet, cap. 7). Meciurile numărate înainte
+# din RECOUNT_FROM se renumără, cel mult RECOUNT pe rulare.
+CARDS_V = 3
 RECOUNT_FROM = "2026-10-01"
 RECOUNT = 250
 RED = ("red", "yellowred", "yellow_red", "secondyellow", "second_yellow")
@@ -32,6 +33,22 @@ def ensure(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE match ADD COLUMN {c} INTEGER")
 
 
+def _minute(i: Dict[str, Any]) -> Tuple[int, int]:
+    return int(i.get("minute") or 0), int(i.get("added_time") or 0)
+
+
+def _off_pitch(card: Dict[str, Any], subs: List[Dict[str, Any]]) -> bool:
+    """Cartonaș care nu se pune: antrenor, jucător deja înlocuit sau rezervă care intră abia mai târziu. La același minut se pune."""
+    if card.get("is_manager"):
+        return True
+    pid, at = card.get("player_id"), _minute(card)
+    if pid is None:
+        return False
+    came = [_minute(s) for s in subs if s.get("player_in_id") == pid]
+    left = [_minute(s) for s in subs if s.get("player_out_id") == pid]
+    return bool(left and max(left) < at and not (came and max(came) > max(left))) or bool(came and not left and min(came) > at)
+
+
 def parse(js: Any) -> Optional[Tuple[int, int]]:
     """(puncte cartonașe gazde, oaspeți) — galben 1, roșu 2 — sau None dacă incidentele lipsesc / meciul nu are final."""
     if isinstance(js, dict):
@@ -43,8 +60,9 @@ def parse(js: Any) -> Optional[Tuple[int, int]]:
     if not any(i.get("type") == "period" and i.get("text") in ("FT", "AET", "AP") for i in inc if isinstance(i, dict)):
         return None  # fără final: incidentele pot fi incomplete
     h = a = 0
+    subs = [i for i in inc if isinstance(i, dict) and i.get("type") == "substitution"]
     for i in inc:
-        if isinstance(i, dict) and i.get("type") == "card":
+        if isinstance(i, dict) and i.get("type") == "card" and not _off_pitch(i, subs):
             w = 2 if str(i.get("card_type") or "").lower().replace("-", "").replace(" ", "") in RED else 1
             if i.get("is_home"):
                 h += w
