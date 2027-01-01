@@ -49,9 +49,10 @@ def test_always_live_and_refill(monkeypatch):
     c = _db()
     monkeypatch.setattr(W, "SLOTS", tuple(replace(s, live=min(2, s.live)) for s in W.SLOTS))
     rep = W.build(c, DAY, NOW)
-    assert rep["tickets"] == 8 and [len(rep[v]) for v in ("w1", "w2", "week", "w3", "w4")] == [2, 2, 2, 1, 1], rep
+    assert rep["tickets"] == 8 and [len(rep[v]) for v in ("w1", "w2", "week", "w3", "w4", "w5")] == [2, 2, 2, 1, 1, 1] and "skipped" in rep["w5"][0], rep
     ts = c.execute("SELECT * FROM ticket ORDER BY id").fetchall()
-    slots = [*W.SLOTS, *W.SLOTS[2:]]
+    goals = [s for s in W.SLOTS if not s.sa_only]  # aici nu sunt meciuri SuperAvantaj
+    slots = [*goals, *goals[2:]]
     assert [(t["kind"], t["variant"], t["created_by"]) for t in ts] == [(s.kind, s.variant, s.by) for s in slots]
     sets = [set(_legs(c, t["id"])) for t in ts]
     assert all(s.legs[0] <= len(x) <= s.legs[1] for s, x in zip(slots, sets)), [len(x) for x in sets]
@@ -63,7 +64,8 @@ def test_always_live_and_refill(monkeypatch):
     n2 = json.loads(ts[3]["notes"])
     assert json.loads(ts[0]["notes"])["superbonus"] >= 0.8 and n2["superbonus"] >= 0.35 and n2["payout_bonus"] > ts[3]["total_odds"]
     assert min(r[0] for r in c.execute("SELECT odds FROM ticket_leg")) >= 1.42  # toate intră la SuperBonus
-    assert W.build(c, DAY, NOW) == {"tickets": 0, "active": 8}
+    again = W.build(c, DAY, NOW)
+    assert (again["tickets"], again["active"]) == (0, 8)
     # o selecție pierdută: biletul nu mai contează și vine altul; celelalte rămân neatinse
     c.execute("UPDATE ticket_leg SET result='lost' WHERE rowid=(SELECT MIN(rowid) FROM ticket_leg WHERE ticket_id=?)", (ts[2]["id"],))
     rep = W.build(c, DAY, NOW + timedelta(hours=1))
@@ -125,10 +127,32 @@ def test_superavantaj_wins_enter_with_a_common_limit(monkeypatch):
         {"m": ms[i], "selection": "HOME", "odds": 1.5, "p0": 0.64, "extra": 0.026, "p": 0.666, "q": 0.999, "team": "Gazde"} for i in range(1, 80, 3)])
     assert W.build(c, DAY, NOW)["tickets"] >= 5
     sa = c.execute("SELECT ticket_id, COUNT(*) FROM ticket_leg WHERE market='1x2|0' GROUP BY 1").fetchall()
+    assert not c.execute("SELECT 1 FROM ticket WHERE variant='w5'").fetchone()  # cote de 1,50: prea mici pentru big win-ul SuperAvantaj
     n = dict(c.execute("SELECT ticket_id, COUNT(*) FROM ticket_leg GROUP BY 1").fetchall())
     assert len(sa) >= 4 and all(k <= (n[t] + 1) // 2 for t, k in sa)
     assert max(match_cap.sa_uses(c).values()) <= match_cap.MATCH_CAP
     assert "SuperAvantaj" in c.execute("SELECT notes FROM ticket WHERE variant='w1'").fetchone()[0]
+
+
+def test_superavantaj_big_win_takes_no_room(monkeypatch):
+    from betpredict.builder import match_cap, sa_tickets as SA
+
+    _patch_teams(monkeypatch)
+    c = _db()
+    monkeypatch.setattr(W, "SLOTS", tuple(s for s in W.SLOTS if s.variant == "w5"))
+    ms = {m.match_id: m for m in W.upcoming(c, NOW)}
+    monkeypatch.setattr(SA, "pool", lambda conn, now, lo=1.42: [
+        {"m": ms[i], "selection": "HOME", "odds": 1.8, "p0": 0.53, "extra": 0.026, "p": 0.55, "q": 0.99, "team": "Gazde"} for i in range(1, 80, 2)])
+    other = c.execute("INSERT INTO ticket (kind, variant, created_by, status, day, created_at) VALUES ('acca_week','w4','robot','pending','2026-12-28','2026-12-28T05:00:00Z')").lastrowid
+    c.executemany("INSERT INTO ticket_leg (ticket_id, match_id, market, selection, odds) VALUES (?,?,'sb|0','x',1.5)", [(other, i) for i in range(1, 41)])
+    before = match_cap.load(c, DAY, planned=False).uses, match_cap.sa_uses(c)
+    rep = W.build(c, DAY, NOW)
+    t = c.execute("SELECT * FROM ticket WHERE variant='w5'").fetchone()
+    legs = c.execute("SELECT match_id, market, selection FROM ticket_leg WHERE ticket_id=?", (t["id"],)).fetchall()
+    assert rep["tickets"] == 1 and 900 <= t["total_odds"] <= 1500 and len(legs) == 12 and {(x[1], x[2]) for x in legs} == {("1x2|0", "HOME")}
+    assert sum(x[0] <= 40 for x in legs) <= W.MAX_SHARED                     # cu celelalte big win: cel mult 3 comune
+    assert (match_cap.load(c, DAY, planned=False).uses, match_cap.sa_uses(c)) == before   # nu ocupă locuri la alte rubrici
+    assert W._live_matches(c) == [set(range(1, 41))] and W.build(c, DAY, NOW)["tickets"] == 0
 
 
 def test_ticket_json(monkeypatch, tmp_path):

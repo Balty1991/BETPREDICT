@@ -7,6 +7,7 @@ Biletele de ~10 ale zilei se limitează doar între ele (``small``): pe 29.12 bi
 niciunul de ~10, nici la Robot, nici la Cornere. Ele țin loc și pentru cele mari, dar cele mari nu mai țin loc pentru ele.
 Biletele de cornere de la ~50 în sus (30.12) se limitează doar între cornere (``corners``) și nu ocupă locuri pentru celelalte: folosesc
 altă piață (goluri + cornere), iar la comun mai rămâneau 9 meciuri libere din 21 și nu ieșea niciunul.
+Big win-ul SuperAvantaj (w5, 1.01.2027) nu ocupă locuri: iese o dată la peste o mie, deci nu strică șansele celorlalte.
 Biletele Claude scrise pentru azi și încă nepublicate își țin locul (altfel Robotul le-ar putea lua meciurile între timp)."""
 from __future__ import annotations
 
@@ -42,7 +43,7 @@ def load(conn: sqlite3.Connection, today: Optional[date] = None, planned: bool =
     uses: Counter = Counter()
     for (mid,) in conn.execute(
             f"""SELECT l.match_id FROM ticket t JOIN ticket_leg l ON l.ticket_id=t.id
-                WHERE t.status='pending' AND t.kind IN ({','.join('?' * len(KINDS))}){only}
+                WHERE t.status='pending' AND t.kind IN ({','.join('?' * len(KINDS))}) AND COALESCE(t.variant,'')!='w5'{only}
                   AND NOT EXISTS (SELECT 1 FROM ticket_leg x WHERE x.ticket_id=t.id AND x.result='lost')
                 GROUP BY t.id, l.match_id""", (*KINDS, *(SMALL if small else ()))):
         uses[mid] += 1
@@ -61,6 +62,6 @@ def sa_uses(conn: sqlite3.Connection) -> Counter:
     „Pe zile” folosesc aceleași câteva zeci de victorii: cel mult ``MATCH_CAP`` bilete pe fiecare, ca să nu cadă toate deodată."""
     return Counter({r[0]: r[1] for r in conn.execute(
         """SELECT l.match_id, COUNT(DISTINCT t.id) FROM ticket t JOIN ticket_leg l ON l.ticket_id=t.id
-           WHERE t.status='pending' AND t.kind NOT IN ('muse','pyramid')
+           WHERE t.status='pending' AND t.kind NOT IN ('muse','pyramid') AND COALESCE(t.variant,'')!='w5'
              AND (l.market LIKE '1x2%' AND l.selection IN ('HOME','AWAY') OR l.selection IN ('SB:Final|1','SB:Final|2'))
              AND NOT EXISTS (SELECT 1 FROM ticket_leg x WHERE x.ticket_id=t.id AND x.result='lost') GROUP BY l.match_id""")})

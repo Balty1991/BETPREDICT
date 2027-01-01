@@ -29,7 +29,7 @@ MAX_ITEMS = 40
 TIERS = {"acca_super:s10": True, "acca_super:s50": True, "acca_super:s100": False, "acca_super:s500": False,
          "acca_corners:10": True, "acca_corners:50": True, "acca_corners:100": False, "acca_corners:500": False,
          "acca_sa:sa10": True, "acca_sa:sa50": False, "acca_sa:sa100": False,
-         "acca_week:w1": False, "acca_week:w2": False, "acca_week:w3": False, "acca_week:w4": False,
+         "acca_week:w1": False, "acca_week:w2": False, "acca_week:w3": False, "acca_week:w4": False, "acca_week:w5": False,
          "claude:e10": True, "claude:e100": True, "claude:e500": True, "claude:e1000": True, "claude:week": False,
          "muse:m10": True, "muse:m50": True, "muse:m100": True, "muse:m500": True,
          "acca_r2:r2_10": True, "acca_r2:r2_50": False, "acca_r2:r2_100": False}
@@ -96,7 +96,7 @@ def name(t: Dict[str, Any]) -> str:
     k, target = t.get("kind"), int(t.get("target_odds") or 0)
     around = f"~{target:,}".replace(",", ".")
     if k == "acca_week":
-        return {"w1": "Bilet pe 3 zile", "w3": "Big win 4.000+", "w4": "Big win 1.000+"}.get(t.get("variant"), "Bilet pe 7 zile")
+        return {"w1": "Bilet pe 3 zile", "w3": "Big win 4.000+", "w4": "Big win 1.000+", "w5": "Big win SuperAvantaj"}.get(t.get("variant"), "Bilet pe 7 zile")
     if k == "claude":
         return "Claude pe 7 zile" if t.get("variant") == "week" else f"Claude {around}"
     if k == "pyramid":

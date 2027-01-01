@@ -1,7 +1,7 @@
 """„Ce joc azi”: lista scurtă a zilei și ce se alege de ea (28.12.2026; refăcută pe 1.01.2027, aprobată de Alin).
 
-Alin juca 20–30 de bilete pe zi și voia și câștiguri dese, și lovituri. Lista are locuri fixe (``ROLES``): în primul rând două big win pe
-7 zile (20–24 de meciuri, cote ~1.500 și ~5.000), mereu în așteptare; pe lângă ele un bilet de ~10 pe zi (SuperAvantaj sau Claude, cel care
+Alin juca 20–30 de bilete pe zi și voia și câștiguri dese, și lovituri. Lista are locuri fixe (``ROLES``): în primul rând trei big win pe
+7 zile (două cu 20–24 de meciuri, cote ~1.500 și ~5.000, și unul cu 10–14 victorii SuperAvantaj), mereu în așteptare; pe lângă ele un bilet de ~10 pe zi (SuperAvantaj sau Claude, cel care
 valorează mai mult) și câte unul de ~50, ~100 și ~300–500. Când unul se pierde, la rularea următoare intră altul. Robotul, Cornerele și Muse
 nu intră: pe biletele de ~10 întorceau 0,72–0,76 din 1 leu.
 
@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 from betpredict.timeutil import RO_TZ, canon_utc
 
 SINCE = "2027-01-01"
-BUDGET = 90                              # lei pe săptămână, luni–duminică
+BUDGET = 95                              # lei pe săptămână, luni–duminică
 DAY_CAP = 20
 HOURS = (8, 21)                          # ora României: prima rulare face lista, următoarele completează ce lipsește
 FLOOR = 0.80                             # sub atât la 1 leu biletul nu intră (big win e loterie: fără prag)
@@ -44,11 +44,12 @@ class Role:
 # mizele: cât joacă Alin de obicei (1.01.2027)
 ROLES = (Role("big", 2, (("acca_week", "w3"),), floor=0.0),
          Role("big1", 2, (("acca_week", "w4"),), floor=0.0),
+         Role("big2", 2, (("acca_week", "w5"),), floor=0.0),
          Role("zece", 5, (("acca_sa", "sa10"), ("claude", "e10")), daily=True),
          Role("cincizeci", 3, (("acca_sa", "sa50"),)),
          Role("suta", 2.5, (("claude", "e100"), ("acca_sa", "sa100"))),
          Role("tun", 2, (("claude", "week"), ("acca_week", "w2"), ("claude", "e500"))))
-BIG = ("big", "big1")
+BIG = ("big", "big1", "big2")
 
 
 def ensure(conn: sqlite3.Connection) -> None:
