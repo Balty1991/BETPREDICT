@@ -1,37 +1,61 @@
-"""„Ce joc azi”, salvat și măsurat (28.12.2026, cerut de Alin).
+"""„Ce joc azi”: lista scurtă a zilei și ce se alege de ea (28.12.2026; refăcută pe 1.01.2027, aprobată de Alin).
 
-Aplicația face planul în telefon, după bugetul și biletele fiecăruia, deci nu rămâne nicăieri. Aici se salvează o dată pe zi, dimineața,
-planul cuiva care are 50 de lei pe săptămână și îl urmează întocmai: aceleași reguli ca în ``frontend/src/lib/plan.ts`` (o schimbare acolo
-se face și aici). Planul nu se mai modifică după aceea, iar câștigul se socotește la cotele de la salvare."""
+Alin juca 20–30 de bilete pe zi și voia și câștiguri dese, și lovituri. Lista are roluri fixe (``ROLES``), cam 40 de lei pe săptămână:
+partea deasă e un bilet de ~10 pe zi (SuperAvantaj sau Claude, cel care valorează mai mult); loviturile sunt câte unul de ~50 și ~100 în așteptare, două
+bilete pe 7 zile și un big win pe săptămână. Robotul, Cornerele și Muse nu intră: pe biletele de ~10 întorceau 0,72–0,76 din 1 leu.
+
+Un bilet intrat în listă nu mai iese și nu-și mai schimbă miza; peste zi se completează doar rolurile rămase goale. Câștigul se socotește
+la cotele de atunci. Alături se ține „modul vechi”: TOATE biletele făcute de aplicație în aceleași zile, câte ``OLD_LEI`` lei pe fiecare."""
 from __future__ import annotations
 
 import math
 import sqlite3
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from betpredict.timeutil import RO_TZ, canon_utc
 
-SINCE = "2026-12-29"
+SINCE = "2027-01-01"
 BUDGET = 50                              # lei pe săptămână, luni–duminică
-DAY_CAP = 15                             # 30% din buget, ca în aplicație
-HOURS = (8, 14)                          # ora României: prima rulare din interval salvează planul
-SLOTS = ((25.0, 3), (150.0, 1), (math.inf, 1))  # cota până la, câte bilete
-FLOOR = 0.70
+DAY_CAP = 15
+HOURS = (8, 21)                          # ora României: prima rulare face lista, următoarele completează ce lipsește
+FLOOR = 0.80                             # sub atât la 1 leu biletul nu intră (big win e loterie: fără prag)
 MARGIN_MIN = 20
 KINDS = ("acca_super", "acca_corners", "acca_week", "acca_sa", "acca_r2", "claude", "muse")
+OLD_LEI = 2
+COMMON = 4                               # două bilete din listă au în comun cel mult un sfert din meciurile celui mai scurt (măcar unul)
+CHART_DAYS = 120
 KEEP_DAYS = 60
 
 
+@dataclass(frozen=True)
+class Role:
+    id: str
+    lei: int
+    src: Tuple[Tuple[str, str], ...]     # (rubrica, treapta)
+    week: int = 7                        # cel mult atâtea pe săptămână
+    live: int = 99                       # cel mult atâtea în așteptare
+    gap: int = 1                         # cel puțin atâtea zile între două
+    floor: float = FLOOR
+
+
+ROLES = (Role("zece", 3, (("acca_sa", "sa10"), ("claude", "e10"))),
+         Role("cincizeci", 2, (("acca_sa", "sa50"),), live=1),
+         Role("suta", 2, (("claude", "e100"), ("acca_sa", "sa100")), live=1),
+         Role("tun", 2, (("claude", "week"), ("acca_week", "w2")), week=2, gap=2),
+         Role("big", 2, (("acca_week", "w3"),), week=1, floor=0.0))
+
+
 def ensure(conn: sqlite3.Connection) -> None:
-    conn.execute("CREATE TABLE IF NOT EXISTS plan_day (day TEXT PRIMARY KEY, created_at TEXT NOT NULL) WITHOUT ROWID")
-    conn.execute("""CREATE TABLE IF NOT EXISTS plan_ticket (day TEXT NOT NULL, ticket_id INTEGER NOT NULL, pos INTEGER NOT NULL, lei REAL NOT NULL,
-                    value REAL NOT NULL, p REAL NOT NULL, pays REAL NOT NULL, ratio REAL NOT NULL, PRIMARY KEY (day, ticket_id)) WITHOUT ROWID""")
+    conn.execute("CREATE TABLE IF NOT EXISTS list_day (day TEXT PRIMARY KEY, created_at TEXT NOT NULL) WITHOUT ROWID")
+    conn.execute("""CREATE TABLE IF NOT EXISTS list_ticket (ticket_id INTEGER PRIMARY KEY, day TEXT NOT NULL, role TEXT NOT NULL, lei REAL NOT NULL,
+                    value REAL NOT NULL, p REAL NOT NULL, pays REAL NOT NULL, ratio REAL NOT NULL, added_at TEXT NOT NULL)""")
 
 
 def value(t: Dict[str, Any]) -> Optional[float]:
-    """Cât valorează 1 leu pe bilet la cotele de acum (``ticketValue`` + ``valueNow`` din aplicație); None = nu se poate pune sau nu e măsurat."""
+    """Cât valorează 1 leu pe bilet la cotele de acum (``ticketValue`` din aplicație); None = nu se poate pune sau nu e măsurat."""
     from betpredict.builder.calea100 import bonus_on
     from betpredict.builder.r2_tickets import _back
 
@@ -48,113 +72,156 @@ def value(t: Dict[str, Any]) -> Optional[float]:
     return v * min(1.0, play["pays"] / play["pays_was"]) if play and (play.get("pays_was") or 0) > 0 else v
 
 
-def stake(odds: float) -> int:
-    return 1 if odds >= 100 else 2 if odds >= 20 else 3
-
-
-def slot(odds: float) -> int:
-    return next(i for i, (top, _) in enumerate(SLOTS) if odds <= top)
-
-
 def first_kick(t: Dict[str, Any]) -> str:
     return min((canon_utc(l["kickoff_utc"]) if l.get("kickoff_utc") else "" for l in t.get("legs") or [{}]), default="")
 
 
-def ranked(tickets: Sequence[Dict[str, Any]], now: datetime) -> List[Dict[str, Any]]:
-    """Biletele care se mai pot pune întregi și trec de prag, cele mai valoroase întâi."""
-    start, pool = canon_utc((now + timedelta(minutes=MARGIN_MIN)).isoformat()), []
-    for t in tickets:
-        if t.get("kind") not in KINDS or t.get("extra") or t.get("variant") == "r43" or t.get("status") not in (None, "pending") or first_kick(t) <= start:
+def _ids(t: Dict[str, Any]) -> Set[int]:
+    return {l["match_id"] for l in t["legs"]}
+
+
+def choose(tickets: Sequence[Dict[str, Any]], now: datetime, taken: Sequence[Dict[str, Any]] = ()) -> List[Dict[str, Any]]:
+    """Ce se adaugă azi la listă. ``taken`` = ce e deja în listă: {day, role, lei, live, ids}, din toate zilele."""
+    today = now.astimezone(RO_TZ).date()
+    monday, start = today - timedelta(days=today.weekday()), canon_utc((now + timedelta(minutes=MARGIN_MIN)).isoformat())
+    taken, out = list(taken), []
+    for r in ROLES:
+        mine = [x for x in taken if x["role"] == r.id]
+        days = [date.fromisoformat(x["day"]) for x in mine]
+        if sum(d >= monday for d in days) >= r.week or sum(x["live"] for x in mine) >= r.live or days and (today - max(days)).days < r.gap:
             continue
-        v = value(t)
-        if v is not None and v >= FLOOR:
-            pool.append({"t": t, "lei": stake(t["total_odds"]), "value": v})
-    return sorted(pool, key=lambda x: (-x["value"], -(x["t"].get("p_ticket") or 0)))
-
-
-def choose(tickets: Sequence[Dict[str, Any]], left: float, now: datetime, busy: Sequence[Set[int]] = ()) -> List[Dict[str, Any]]:
-    """Cel mult trei bilete cu cota până la 25, unul de 25–150 și unul mare, după valoare, fără meciuri comune cu altele din plan sau din ``busy``."""
-    pool = ranked(tickets, now)
-    out, sets = [], [set(b) for b in busy]
-    for i, (_, n) in enumerate(SLOTS):
-        for x in pool:
-            if n <= 0:
-                break
-            ids = {l["match_id"] for l in x["t"]["legs"]}
-            if slot(x["t"]["total_odds"]) != i or x["lei"] > left or any(ids & s for s in sets):
+        left = min(DAY_CAP - sum(x["lei"] for x in taken if x["day"] == today.isoformat()),
+                   BUDGET - sum(x["lei"] for x in taken if x["day"] >= monday.isoformat()))
+        best = None
+        for t in tickets:
+            if (t.get("kind"), t.get("variant")) not in r.src or t.get("status") not in (None, "pending") or first_kick(t) <= start or r.lei > left:
                 continue
-            out.append(x)
-            sets.append(ids)
-            left -= x["lei"]
-            n -= 1
+            v, ids = value(t), _ids(t)
+            if v is None or v < r.floor or any(len(ids & x["ids"]) > max(1, min(len(ids), len(x["ids"])) // COMMON) for x in taken if x["live"]):
+                continue
+            key = (v, t.get("p_ticket") or 0)
+            if best is None or key > best[0]:
+                best = (key, {"t": t, "role": r.id, "lei": r.lei, "value": v})
+        if best:
+            out.append(best[1])
+            taken.append({"day": today.isoformat(), "role": r.id, "lei": r.lei, "live": True, "ids": _ids(best[1]["t"])})
     return out
 
 
-def options(conn: sqlite3.Connection, now: datetime) -> Tuple[List[Dict[str, Any]], float, List[Set[int]]]:
-    """Din ce se alege planul zilei: biletele în joc care n-au fost în planul altei zile, lei rămași și meciurile deja puse."""
+def _taken(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    legs: Dict[int, Set[int]] = defaultdict(set)
+    for tid, mid in conn.execute("SELECT l.ticket_id, l.match_id FROM list_ticket p JOIN ticket_leg l ON l.ticket_id=p.ticket_id"):
+        legs[tid].add(mid)
+    return [{"id": r[0], "day": r[1], "role": r[2], "lei": r[3], "live": bool(r[4]), "ids": legs[r[0]]} for r in conn.execute(
+        """SELECT p.ticket_id, p.day, p.role, p.lei, t.status='pending' AND NOT EXISTS (SELECT 1 FROM ticket_leg x WHERE x.ticket_id=t.id AND x.result='lost')
+           FROM list_ticket p JOIN ticket t ON t.id=p.ticket_id""")]
+
+
+def ticket_docs(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    """Biletele în joc din rubricile care pot intra în listă."""
     from betpredict.publish.outputs import ticket_json
 
-    ro = now.astimezone(RO_TZ).date()
-    day, monday = ro.isoformat(), (ro - timedelta(days=ro.weekday())).isoformat()
-    spent = conn.execute("SELECT COALESCE(SUM(lei),0) FROM plan_ticket WHERE day>=? AND day<?", (monday, day)).fetchone()[0]
-    old = {r[0] for r in conn.execute("SELECT ticket_id FROM plan_ticket WHERE day<?", (day,))}
-    busy: Dict[int, Set[int]] = defaultdict(set)
-    for tid, mid in conn.execute("""SELECT t.id, l.match_id FROM plan_ticket p JOIN ticket t ON t.id=p.ticket_id JOIN ticket_leg l ON l.ticket_id=t.id
-                                    WHERE t.status='pending' AND p.day<?""", (day,)):
-        busy[tid].add(mid)
+    src = sorted({s for r in ROLES for s in r.src})
     cur = conn.cursor()
     cur.row_factory = sqlite3.Row
-    rows = cur.execute(f"SELECT * FROM ticket WHERE status='pending' AND kind IN ({','.join('?' * len(KINDS))}) ORDER BY id", KINDS).fetchall()
-    return [ticket_json(conn, r, with_reasons=False) for r in rows if r["id"] not in old], min(DAY_CAP, max(0, BUDGET - spent)), list(busy.values())
+    return [ticket_json(conn, r, with_reasons=False) for r in cur.execute(
+        f"SELECT * FROM ticket WHERE status='pending' AND ({' OR '.join(['(kind=? AND variant=?)'] * len(src))}) ORDER BY id", [x for s in src for x in s]).fetchall()]
 
 
 def save(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Optional[int]:
-    """Planul de azi, o singură dată; întoarce câte bilete are (None = nu e ora sau e deja salvat)."""
+    """Face lista de azi sau completează rolurile goale; întoarce câte bilete a adăugat (None = nu e ora)."""
     now = now or datetime.now(timezone.utc)
-    ro = now.astimezone(RO_TZ)
+    ro, at = now.astimezone(RO_TZ), now.isoformat(timespec="seconds").replace("+00:00", "Z")
     day = ro.date().isoformat()
     ensure(conn)
-    if day < SINCE or not HOURS[0] <= ro.hour < HOURS[1] or conn.execute("SELECT 1 FROM plan_day WHERE day=?", (day,)).fetchone():
+    if day < SINCE or not HOURS[0] <= ro.hour < HOURS[1]:
         return None
-    tickets, left, busy = options(conn, now)
-    got = choose(tickets, left, now, busy)
+    taken = _taken(conn)
+    old = {x["id"] for x in taken}
+    got = choose([t for t in ticket_docs(conn) if t["id"] not in old], now, taken)
     with conn:
-        conn.execute("INSERT INTO plan_day VALUES (?,?)", (day, now.isoformat(timespec="seconds").replace("+00:00", "Z")))
-        for i, x in enumerate(got):
+        conn.execute("INSERT OR IGNORE INTO list_day VALUES (?,?)", (day, at))
+        for x in got:
             t, play = x["t"], x["t"].get("play") or {}
             ratio = play["pays"] / play["pays_was"] if play.get("pays_was") else 1.0
             pays = play.get("pays") or t["total_odds"] + (t.get("superbonus") or 0) * (t["total_odds"] - 1)
-            conn.execute("INSERT INTO plan_ticket VALUES (?,?,?,?,?,?,?,?)",
-                         (day, t["id"], i, x["lei"], round(x["value"], 4), t.get("p_ticket") or 0, round(pays, 2), round(ratio, 5)))
+            conn.execute("INSERT INTO list_ticket VALUES (?,?,?,?,?,?,?,?,?)",
+                         (t["id"], day, x["role"], x["lei"], round(x["value"], 4), t.get("p_ticket") or 0, round(pays, 2), round(ratio, 5), at))
     return len(got)
 
 
+def _back(conn: sqlite3.Connection, r: sqlite3.Row) -> Optional[float]:
+    """Cât s-a întors la 1 leu, ca la Superbet; None = încă în joc."""
+    from betpredict.settle import leg_factor, settled_odds, won_multiplier
+
+    st = r["status"]
+    if st == "won":
+        if r["kind"] == "muse":  # biletele Muse vin fără SuperBonus scris; Superbet îl plătește și pe ele
+            from betpredict.builder.calea100 import bonus_on
+
+            legs = conn.execute("SELECT odds, result, market FROM ticket_leg WHERE ticket_id=?", (r["id"],)).fetchall()
+            o = settled_odds(conn, r["id"]) or r["total_odds"] or 0
+            return o + bonus_on([leg_factor(x[1], x[0]) or 0.0 for x in legs], [str(x[2]).startswith("boost") for x in legs]) * max(0.0, o - 1)
+        return won_multiplier(conn, r["id"], r["total_odds"], r["notes"])
+    return 1.0 if st == "void" else (settled_odds(conn, r["id"]) or 0.0) if st == "partial" else 0.0 if st == "lost" else None
+
+
+def _ro_day(at: Optional[str]) -> str:
+    return datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone(RO_TZ).date().isoformat() if at else ""
+
+
+def _sum(xs: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    done = [x for x in xs if x["back"] is not None]
+    return {"made": len(xs), "n": len(done), "won": sum(x["status"] == "won" for x in done), "pending": len(xs) - len(done),
+            "lei": round(sum(x["lei"] for x in done), 2), "back": round(sum(x["back"] for x in done), 2), "hits": sum(x["back"] >= 500 for x in done)}
+
+
 def doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, Any]:
-    """api/stats/plan.json: planul de azi și cât s-a pus și s-a întors de la început."""
-    from betpredict.publish.contest import _outcome
+    """api/stats/plan.json: lista de azi, biletele din listă încă în joc și bilanțul ei față de „modul vechi”."""
     from betpredict.publish.outputs import ticket_json
 
     now = now or datetime.now(timezone.utc)
-    today: date = now.astimezone(RO_TZ).date()
+    today = now.astimezone(RO_TZ).date().isoformat()
     ensure(conn)
     cur = conn.cursor()
     cur.row_factory = sqlite3.Row
-    days: Dict[str, Dict[str, Any]] = {r[0]: {"day": r[0], "tickets": []} for r in conn.execute("SELECT day FROM plan_day ORDER BY day")}
-    for r in cur.execute("SELECT p.*, t.id AS tid FROM plan_ticket p JOIN ticket t ON t.id=p.ticket_id ORDER BY p.day, p.pos").fetchall():
-        t = ticket_json(conn, cur.execute("SELECT * FROM ticket WHERE id=?", (r["tid"],)).fetchone(), with_reasons=False)
-        back = _outcome(t)
-        void = t["status"] == "void"
-        days[r["day"]]["tickets"].append({
-            "id": r["tid"], "kind": t["kind"], "variant": t["variant"], "target_odds": t["target_odds"], "variant_label": t["variant_label"], "odds": t["total_odds"], "legs": t["legs_count"],
-            "lei": r["lei"], "value": r["value"], "p": r["p"], "pays": r["pays"], "first_kick": first_kick(t),
-            "status": "void" if void else "pending" if back is None else "won" if back > 0 else "lost",
-            "back": round(r["lei"], 2) if void else None if back is None else round(r["lei"] * back * r["ratio"], 2)})
-    done = [x for d in days.values() for x in d["tickets"] if x["back"] is not None]
-    staked = sum(x["lei"] for x in done)
-    return {"schema": "betpredict.plan.v1", "since": SINCE, "budget": BUDGET, "day": today.isoformat(),
-            "saved_at": (conn.execute("SELECT created_at FROM plan_day WHERE day=?", (today.isoformat(),)).fetchone() or [None])[0],
-            "today": (days.get(today.isoformat()) or {}).get("tickets"),
-            "total": {"days": len(days), "n": len(done), "won": sum(x["status"] == "won" for x in done), "won_exp": round(sum(x["p"] for x in done), 2),
-                      "lei": staked, "back": round(sum(x["back"] for x in done), 2), "back_exp": round(sum(x["lei"] * x["value"] for x in done), 2),
-                      "pending": sum(x["back"] is None for d in days.values() for x in d["tickets"])},
-            "days": list(days.values())[:-KEEP_DAYS - 1:-1]}
+    saved = dict(conn.execute("SELECT day, created_at FROM list_day").fetchall())
+    days: Dict[str, Dict[str, Any]] = {d: {"day": d, "tickets": []} for d in sorted(saved)}
+    rank = {r.id: i for i, r in enumerate(ROLES)}
+    mine, live = [], []
+    for r in sorted(cur.execute("""SELECT p.day AS pday, p.role, p.lei, p.value, p.p, p.pays, p.ratio, p.added_at, t.*,
+                                          EXISTS (SELECT 1 FROM ticket_leg x WHERE x.ticket_id=t.id AND x.result='lost') AS dead
+                                   FROM list_ticket p JOIN ticket t ON t.id=p.ticket_id""").fetchall(), key=lambda r: (r["pday"], rank.get(r["role"], 9))):
+        b = _back(conn, r)
+        t = ticket_json(conn, r, with_reasons=False)
+        x = {"id": r["id"], "role": r["role"], "kind": t["kind"], "variant": t["variant"], "target_odds": t["target_odds"], "variant_label": t["variant_label"],
+             "odds": t["total_odds"], "legs": t["legs_count"], "lei": r["lei"], "value": r["value"], "p": r["p"], "pays": r["pays"], "first_kick": first_kick(t),
+             "added_at": r["added_at"], "status": r["status"] if b is not None else "pending",
+             "back": None if b is None else round(r["lei"] * b * (r["ratio"] if r["status"] == "won" else 1), 2)}
+        mine.append({**x, "at": _ro_day(r["settled_at"])})
+        days[r["pday"]]["tickets"].append(x)
+        if r["pday"] == today or b is None and not r["dead"]:
+            live.append({"day": r["pday"], "role": r["role"], "lei": r["lei"], "ticket": {k: v for k, v in t.items() if k != "reasons"}})
+    first = min(saved, default=None)
+    old = []
+    if first:
+        for r in cur.execute(f"""SELECT * FROM ticket WHERE day>=? AND status!='replaced' AND kind IN ({','.join('?' * len(KINDS))}) AND COALESCE(variant,'')!='r43'
+                                 AND COALESCE(json_extract(notes,'$.extra'),0)=0 AND (kind IN ('acca_sa','acca_r2') OR COALESCE(json_extract(notes,'$.test'),0)=0)""",
+                             (first, *KINDS)).fetchall():
+            b = _back(conn, r)
+            old.append({"lei": OLD_LEI, "status": r["status"], "back": None if b is None else round(OLD_LEI * b, 2), "at": _ro_day(r["settled_at"])})
+    chart, a, o = [], 0.0, 0.0
+    for d in sorted({x["at"] for x in (*mine, *old) if x["back"] is not None and x["at"]}):
+        a += sum(x["back"] - x["lei"] for x in mine if x["back"] is not None and x["at"] == d)
+        o += sum(x["back"] - x["lei"] for x in old if x["back"] is not None and x["at"] == d)
+        chart.append({"day": d, "list": round(a, 2), "old": round(o, 2)})
+    done = [x for x in mine if x["back"] is not None]
+    now_d = date.fromisoformat(today)
+    monday = (now_d - timedelta(days=now_d.weekday())).isoformat()
+    return {"schema": "betpredict.plan.v2", "since": first or SINCE, "budget": BUDGET, "day": today, "saved_at": saved.get(today),
+            "today": (days.get(today) or {}).get("tickets"), "live": live, "week_lei": sum(x["lei"] for d in days.values() if d["day"] >= monday for x in d["tickets"]),
+            "total": {"days": len(days), **_sum(mine), "won_exp": round(sum(x["p"] for x in done), 2), "back_exp": round(sum(x["lei"] * x["value"] for x in done), 2)},
+            "old": {"stake": OLD_LEI, **_sum(old)},
+            "roles": [{"role": r.id, **_sum(xs), "won_exp": round(sum(x["p"] for x in xs if x["back"] is not None), 2)}
+                      for r in ROLES for xs in [[x for x in mine if x["role"] == r.id]]],
+            "chart": chart[-CHART_DAYS:], "days": list(days.values())[:-KEEP_DAYS - 1:-1]}

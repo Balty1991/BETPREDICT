@@ -142,7 +142,7 @@ export default function TicketsPage() {
         right={tab !== 'test' && tab !== 'extra' && <Link to="/setari?grup=bilete" className="nv-help" aria-label="Câte bilete vrei"><SlidersHorizontal className="h-[18px] w-[18px]" aria-hidden /></Link>}
         help={<>
           <p><b>Rubrici</b>: toate biletele în joc, după cine le face.</p>
-          <p><b>Ce joc azi</b>: câteva bilete alese pentru bugetul tău, cu miza fiecăruia, și primele trei după șansă.</p>
+          <p><b>Ce joc azi</b>: lista scurtă de azi, cu miza fiecărui bilet, progresul ei față de modul vechi și primele trei bilete după șansă.</p>
           <p><b>Terminate</b>: tot ce s-a încheiat, câștigat sau pierdut, cu filtre și căutare după echipă.</p>
           <p><b>La limită</b>: biletele pierdute din cauza unui singur meci (din minimum 4) sau a două (din minimum 6), cu meciul care le-a stricat.</p>
           <p><b>L-am jucat altfel</b>: pe orice bilet deschis. Scoți meciurile pe care nu le-ai pus și treci cota, miza și suma luată la închidere, ca la Superbet.</p>

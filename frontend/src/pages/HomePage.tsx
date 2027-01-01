@@ -44,6 +44,7 @@ export default function HomePage() {
   const muse = useAsync(() => getJSON<Analyst>('api/muse.json').catch(() => null), []);
   const brief = useAsync(() => getJSON<Brief>('api/brief/today.json').catch(() => null), []);
   const plan = usePlan();
+  const azi = (plan.data?.day === today ? plan.data.today : null) ?? [];
   const [order, setOrder] = useHomeOrder();
 
   const s10 = full.filter((t) => t.kind === 'acca_super' && t.variant === 's10');
@@ -128,7 +129,7 @@ export default function HomePage() {
       <div className="nv-list"><NavRow to="/bilete?fila=sa" mark={<SecMark id="sa" />} name="Bilete SuperAvantaj" hint={`Plătite și la 2 goluri avans${sa ? ` · ${sa} în joc` : ''}`} /></div>
 
       <nav className="nv-grid" aria-label="Rubrici">
-        <Tile to="/bilete?fila=top" tone="sec-robot" mark={<SecMark id="robot" size="sm" />} name="Ce joc azi" value={plan.loading ? '…' : plan.plan.items.length ? `${plan.plan.items.length} ${plan.plan.items.length === 1 ? 'bilet' : 'bilete'} · ${plan.plan.lei} lei` : plan.left < 1 && plan.count ? 'bugetul e jucat' : 'vezi topul'} />
+        <Tile to="/bilete?fila=top" tone="sec-robot" mark={<SecMark id="robot" size="sm" />} name="Ce joc azi" value={plan.loading ? '…' : azi.length ? `${azi.length} ${azi.length === 1 ? 'bilet' : 'bilete'} · ${azi.reduce((a, x) => a + x.lei, 0)} lei` : 'vezi lista'} />
         <Tile to="/bilete?fila=cornere" tone="sec-cornere" mark={<SecMark id="cornere" size="sm" />} name="Cornere" value={loading ? '…' : cornere ? `${cornere} ${cornere === 1 ? 'bilet' : 'bilete'}` : 'vezi rubrica'} />
         <Tile to="/bilete?fila=claude" tone="sec-claude" mark={<SecMark id="claude" size="sm" />} name="Claude" value={count(claude)} />
         <Tile to="/bilete?fila=muse" tone="sec-muse" mark={<SecMark id="muse" size="sm" />} name="Muse" value={count(muse)} />

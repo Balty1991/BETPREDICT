@@ -5,7 +5,7 @@ import { Card } from '@/components/kit';
 import { APK_URL, isAndroidBrowser, isNativeApp, latestApk, nativeNotify, type NativeStatus, type NotifyPrefs, type NotifyType } from '@/lib/native';
 
 const TYPES: Array<{ key: NotifyType; title: string; desc: string; icon: typeof Bell }> = [
-  { key: 'daily', title: 'Ce joc azi', desc: 'Dimineața: ce bilete se potrivesc în buget și cu ce miză.', icon: Star },
+  { key: 'daily', title: 'Ce joc azi', desc: 'Lista de dimineață, cu miza fiecărui bilet, și ce se adaugă peste zi.', icon: Star },
   { key: 'tickets_won', title: 'Bilete câștigătoare', desc: 'Când un bilet intră sau îi mai lipsește un singur meci.', icon: Trophy },
   { key: 'tickets_lost', title: 'Bilete pierdute', desc: 'Doar cele din „Ce joc azi”.', icon: XCircle },
   { key: 'tickets_new', title: 'Bilete noi', desc: 'Când apare peste zi un bilet bun, de la 0,90 la 1 leu.', icon: Ticket },

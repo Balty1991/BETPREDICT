@@ -6,7 +6,8 @@ de acum nu mai anunța nimic. Acum serverul scrie anunțurile, iar aplicația do
 
 30.12: anunțurile țin cont de „Câte bilete vrei” din Setări. Alegerea stă doar în telefon, deci serverul trimite treapta biletului (``tier``)
 și biletele cu care își împarte locurile (``group``), iar telefonul hotărăște (``Choice.java``), cu aceeași regulă ca ``frontend/src/lib/counts.ts``.
-La „Ce joc azi” trimite și toate biletele din care se poate alege (``pool``), ca planul să se refacă doar din cele alese."""
+„Ce joc azi” e de la 1.01.2027 o listă fixă: nu ține cont de trepte. Telefonul reface planul din ``pool`` când ai limitat ceva, deci ``pool``
+e chiar lista, cu câte un loc (``slot``) pentru fiecare bilet și fără meciuri (``m``), altfel ar sări biletele cu un meci comun."""
 from __future__ import annotations
 
 import json
@@ -15,7 +16,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Mapping, Optional
 
-from betpredict.publish.day_plan import KINDS, SLOTS, first_kick, options, ranked, slot, value
+from betpredict.publish.day_plan import KINDS, first_kick, value
 from betpredict.timeutil import canon_utc
 
 FRESH_H = 24            # un bilet terminat se anunță cel mult o zi mai târziu
@@ -24,7 +25,6 @@ NEW_VALUE = 0.90        # bilet apărut după planul de dimineață: se anunță
 ONE_LEFT_ODDS = 10.0
 PYRAMIDS = ("p120", "psa")
 MAX_ITEMS = 40
-POOL_MAX = 40
 # treptele din Setări → „Câte bilete vrei”: True = se numără pe zi, False = câte stau în joc deodată (la fel ca în counts.ts)
 TIERS = {"acca_super:s10": True, "acca_super:s50": True, "acca_super:s100": False, "acca_super:s500": False,
          "acca_corners:10": True, "acca_corners:50": True, "acca_corners:100": False, "acca_corners:500": False,
@@ -134,18 +134,17 @@ def doc(conn: sqlite3.Connection, plan: Dict[str, Any], now: Optional[datetime] 
     groups = Groups(conn, t0)
     if today is not None:
         if today and min(x["first_kick"] for x in today) > t0:
-            free, left, busy = options(conn, now)
-            pool = [x for x in ranked(free, now) if not any(b & {l["match_id"] for l in x["t"]["legs"]} for b in busy)][:POOL_MAX]
-            rows = {r["id"]: r for r in groups.rows}
+            lines = [_plan_line(x, x["odds"], x["lei"]) for x in today]
             add(f"plan-{plan['day']}", "daily", f"Ce joc azi: {_n(len(today), 'bilet', 'bilete')}, {_lei(sum(x['lei'] for x in today))}",
-                "Alese după valoarea la 1 leu, fără meciuri comune.", "#/bilete?fila=top", min(x["first_kick"] for x in today),
-                [_plan_line(x, x["odds"], x["lei"]) for x in today],
-                {"left": left, "slots": [n for _, n in SLOTS], "pool": [
-                    {"line": _plan_line(x["t"], x["t"]["total_odds"], x["lei"]), "lei": x["lei"], "slot": slot(x["t"]["total_odds"]),
-                     "m": [l["match_id"] for l in x["t"]["legs"]], **(groups.of(rows[x["t"]["id"]]) if x["t"]["id"] in rows else {})} for x in pool]})
-        elif not today:
+                "Lista de azi, cu miza fiecărui bilet.", "#/bilete?fila=top", min(x["first_kick"] for x in today),
+                lines, {"left": sum(x["lei"] for x in today), "slots": [1] * len(today),
+                        "pool": [{"line": s, "lei": x["lei"], "slot": i, "m": []} for i, (s, x) in enumerate(zip(lines, today))]})
+        for x in today:  # completat peste zi, după anunțul de dimineață
+            if canon_utc(x["added_at"]) > canon_utc(plan["saved_at"]):
+                add(f"add-{x['id']}", "daily", f"Ce joc azi, încă un bilet: {name(x)}", f"Cota {_odds(x['odds'])}, miză {_lei(x['lei'])}.", "#/bilete?fila=top", x["first_kick"])
+        if not today:
             noon = datetime.fromisoformat(f"{plan['day']}T14:00:00+00:00")
-            add(f"plan-{plan['day']}", "daily", "Azi mai bine sari peste", "Niciun bilet nu trece de pragul de valoare. Banii rămân pentru altă zi.",
+            add(f"plan-{plan['day']}", "daily", "Azi nimic nou de jucat", "Niciun bilet nou nu se potrivește în listă. Banii rămân pentru altă zi.",
                 "#/bilete?fila=top", iso(noon))
 
     cur = conn.cursor()

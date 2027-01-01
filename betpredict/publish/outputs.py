@@ -707,7 +707,7 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
         write_json(out_root / "api" / "stats" / "superavantaj.json", sa_watch_doc(conn))
     except Exception as exc:  # noqa: BLE001
         _soft("verificarea SuperAvantaj", exc)
-    try:  # „Ce joc azi” salvat dimineața și măsurat; din el și din bilete ies anunțurile pentru telefon
+    try:  # „Ce joc azi”: lista zilei, salvată și măsurată față de toate biletele; din el și din bilete ies anunțurile pentru telefon
         from betpredict.publish import day_plan, notify
 
         day_plan.save(conn)
