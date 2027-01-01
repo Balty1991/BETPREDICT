@@ -21,7 +21,7 @@ export function PlanHero({ lei, n, before, placed, week, budget, ready, off }: {
       <span className="nv-hero-k">{n ? 'De pus azi' : 'Ce joc azi'}</span>
       {(n || placed) > 0 && <span className="nv-hero-v num">{n ? lei : placed}<small>{n ? (lei === '1' ? 'leu' : 'lei') : placed === 1 ? 'bilet' : 'bilete'}</small></span>}
       {n || placed ? <span className="nv-hero-s">{n ? `${b(n)}, înainte de ${before}` : 'puse de tine, în joc'}</span>
-        : <span className="nv-hero-t">{off ? 'Nu pot citi lista acum' : ready ? 'Azi nu mai e nimic de pus' : 'Lista de azi vine după ora 8'}</span>}
+        : <span className="nv-hero-t">{off ? 'Nu pot citi lista acum' : ready ? 'Azi nu mai e nimic de pus' : 'Lista de azi vine după miezul nopții'}</span>}
       <span className="nv-tear" aria-hidden />
       <span className="flex w-full items-center gap-3">
         <span className="min-w-0 flex-1">

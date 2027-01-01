@@ -28,7 +28,8 @@ from betpredict.timeutil import RO_TZ, canon_utc
 SINCE = "2027-01-01"
 BUDGET = 65                              # lei pe săptămână, luni–duminică
 DAY_CAP = 20
-HOURS = (8, 21)                          # ora României: prima rulare face lista, următoarele completează ce lipsește
+HOURS = (0, 21)                          # ora României: rularea de la miezul nopții face lista, următoarele completează ce lipsește (Alin, 2.01.2027)
+MORNING = 8                              # lista făcută noaptea ia doar bilete care se mai pot pune la ora asta; tot atunci se termină orele de liniște
 FLOOR = 0.80                             # sub atât la 1 leu biletul nu intră (big win e loterie: fără prag)
 MARGIN_MIN = 20
 KINDS = ("acca_super", "acca_corners", "acca_week", "acca_sa", "acca_r2", "claude", "muse")
@@ -87,6 +88,10 @@ def first_kick(t: Dict[str, Any]) -> str:
     return min((canon_utc(l["kickoff_utc"]) if l.get("kickoff_utc") else "" for l in t.get("legs") or [{}]), default="")
 
 
+def morning(day: str) -> str:
+    return canon_utc(datetime.fromisoformat(day).replace(hour=MORNING, tzinfo=RO_TZ).isoformat())
+
+
 def _ids(t: Dict[str, Any]) -> Set[int]:
     return {l["match_id"] for l in t["legs"]}
 
@@ -94,7 +99,8 @@ def _ids(t: Dict[str, Any]) -> Set[int]:
 def choose(tickets: Sequence[Dict[str, Any]], now: datetime, taken: Sequence[Dict[str, Any]] = ()) -> List[Dict[str, Any]]:
     """Ce se adaugă azi la listă. ``taken`` = ce e deja în listă: {day, role, lei, live, ids}, din toate zilele."""
     today = now.astimezone(RO_TZ).date()
-    monday, start = today - timedelta(days=today.weekday()), canon_utc((now + timedelta(minutes=MARGIN_MIN)).isoformat())
+    monday = today - timedelta(days=today.weekday())
+    start = max(canon_utc((now + timedelta(minutes=MARGIN_MIN)).isoformat()), morning(today.isoformat()))
     taken, out = list(taken), []
     # din banii săptămânii rămâne loc pentru biletul zilnic de ~10 până duminică; altfel se terminau vineri și lipsea tocmai el
     daily = next(r for r in ROLES if r.daily)

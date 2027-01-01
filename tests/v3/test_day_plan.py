@@ -43,7 +43,7 @@ def test_list_is_filled_once_per_role_and_measured_against_all_tickets(conn):
     b = ticket(conn, "claude", "e10", 10, [5, 6, 7, 8], 1.8, 0.0)           # al doilea de ~10: valorează mai puțin
     r = ticket(conn, "acca_super", "s10", 10, [9, 10, 11, 12], 1.8, 0.04)   # Robotul nu intră în listă
     f = ticket(conn, "acca_sa", "sa50", 50, [1, 2, 13, 14, 15, 16], 1.95, 0.1)   # două meciuri comune cu cel de ~10
-    assert P.save(conn, NOW - timedelta(hours=1)) is None                   # 07:30: prea devreme
+    assert P.save(conn, NOW - timedelta(hours=11)) is None                  # 21:30: lista zilei s-a încheiat
     assert P.save(conn, NOW) == 1
     g = ticket(conn, "acca_sa", "sa50", 50, [1, 13, 14, 15, 16, 17], 1.95, 0.1)
     assert P.save(conn, NOW + timedelta(hours=1)) == 1 and P.save(conn, NOW + timedelta(hours=2)) == 0   # se completează doar ce lipsea
@@ -97,6 +97,20 @@ def test_long_places_take_superavantaj_first_and_claude_only_as_reserve(conn):
     conn.execute("UPDATE ticket SET status='lost' WHERE kind='acca_sa'")
     got = {x["role"]: x["t"]["kind"] for x in P.choose(P.ticket_docs(conn), NOW)}
     assert got == {"suta": "claude", "tun": "claude", "tun2": "acca_week"}
+
+
+def test_list_is_ready_at_midnight_with_tickets_still_good_in_the_morning(conn):
+    night = datetime(2026, 12, 28, 22, 20, tzinfo=timezone.utc)   # marți, 00:20 la București
+    conn.execute("UPDATE match SET kickoff_utc='2026-12-29T03:00:00Z' WHERE id=5")
+    ticket(conn, "claude", "e10", 10, [5, 6, 7, 8], 1.8, 0.9, created=night - timedelta(minutes=9))   # începe la 05:00: dimineața nu se mai poate pune
+    d = P.doc(conn, night) if P.save(conn, night) == 0 else None
+    assert d and d["day"] == "2026-12-29" and not N.doc(conn, d, night)["items"]   # „nimic nou” nu se spune noaptea
+    a = ticket(conn, "acca_sa", "sa10", 10, [1, 2, 3, 4], 1.8, 0.04, created=night)
+    later = night + timedelta(hours=6)
+    b_ = ticket(conn, "acca_r2", "r2_50", 50, [30, 31, 32, 33, 34, 35, 36], 1.75, 0.6, created=later - timedelta(minutes=5))
+    assert P.save(conn, later) == 1
+    ids = {i["id"] for i in N.doc(conn, P.doc(conn, later), later)["items"]}
+    assert f"add-{a}" in ids and f"new-{b_}" not in ids   # biletele făcute până la 8 nu sunt „bilete noi”
 
 
 def test_week_budget_stops_the_list(conn):

@@ -16,7 +16,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Mapping, Optional
 
-from betpredict.publish.day_plan import KINDS, first_kick, value
+from betpredict.publish.day_plan import KINDS, first_kick, morning, value
 from betpredict.timeutil import RO_TZ, canon_utc
 
 FRESH_H = 24            # un bilet terminat se anunță cel mult o zi mai târziu
@@ -156,7 +156,7 @@ def doc(conn: sqlite3.Connection, plan: Dict[str, Any], now: Optional[datetime] 
             add(id_, "daily", f"Ce joc azi, încă {len(left)} bilete, {_lei(lei)}" if at else f"Ce joc azi: {_n(len(left), 'bilet', 'bilete')}, {_lei(lei)}",
                 _by(min(x["first_kick"] for x in left), now, "Primul, de pus"), "#/bilete?fila=top", until, lines,
                 None if at else {"left": lei, "slots": [1] * len(left), "pool": [{"line": s, "lei": x["lei"], "slot": i, "m": []} for i, (s, x) in enumerate(zip(lines, left))]})
-        if not today:
+        if not today and t0 >= morning(plan["day"]):  # noaptea e prea devreme: se mai pot face bilete până dimineață
             noon = datetime.fromisoformat(f"{plan['day']}T14:00:00+00:00")
             spent = plan.get("budget") and plan["budget"] - (plan.get("week_lei") or 0) < 2
             add(f"plan-{plan['day']}", "daily", "Azi nimic nou de jucat", f"Ai ajuns la cei {_lei(plan['budget'])} ai săptămânii. Lista pornește din nou luni." if spent
@@ -213,7 +213,7 @@ def doc(conn: sqlite3.Connection, plan: Dict[str, Any], now: Optional[datetime] 
                 f"Rămâne {l['home']} – {l['away']}: {_label(l)}. Vezi pe Superbet dacă ai cash-out.", "#/bilete", end, more=groups.of(r))
         elif today is not None and r["id"] not in planned and len(open_) == len(legs) and canon_utc(r["created_at"]) >= iso(now - timedelta(hours=NEW_H)):
             v = value(t)
-            if v is not None and v >= NEW_VALUE and canon_utc(r["created_at"]) > canon_utc(plan["saved_at"]):
+            if v is not None and v >= NEW_VALUE and canon_utc(r["created_at"]) > max(canon_utc(plan["saved_at"]), morning(plan["day"])):
                 add(f"new-{r['id']}", "tickets_new", f"Bilet nou: {name(t)}, cota {_odds(t['total_odds'])}",
                     f"{_n(len(legs), 'meci', 'meciuri')}. {_by(first_kick(t), now)}", "#/bilete", first_kick(t), more=groups.of(r))
     return {"schema": "betpredict.notify.v1", "generated_at": t0, "items": items[:MAX_ITEMS]}
