@@ -9,6 +9,9 @@ nu intră: pe biletele de ~10 întorceau 0,72–0,76 din 1 leu.
 al doilea bilet de ~300–500, iar mizele de 5 / 3 / 2,5 au coborât la 3 / 2 / 2. Simulare pe 13 săptămâni, banca 700 de lei: șansa unui câștig de
 peste 1.000 de lei 10% → 16%, banca ține 89% → 100%, se joacă ~58 de lei pe săptămână în loc de ~78. În medie lista tot pierde.
 
+2.01.2027 (Alin: „dacă crezi că are mai multe șanse, fă așa”): ~100 și unul din cele două de ~300–500 se iau întâi din SuperAvantaj, singura
+sursă unde selecțiile au întors cam cât s-a pus pe ele; Claude și „Pe zile” intră doar când SuperAvantaj n-are bilet.
+
 Un bilet intrat în listă nu mai iese și nu-și mai schimbă miza; peste zi se completează doar rolurile rămase goale. Câștigul se socotește
 la cotele de atunci. Alături se ține „modul vechi”: TOATE biletele făcute de aplicație în aceleași zile, câte ``OLD_LEI`` lei pe fiecare."""
 from __future__ import annotations
@@ -43,6 +46,7 @@ class Role:
     src: Tuple[Tuple[str, str], ...]     # (rubrica, treapta)
     daily: bool = False                  # True = unul pe zi; False = unul în așteptare, următorul când se încheie
     floor: float = FLOOR
+    first: Optional[Tuple[str, str]] = None   # rubrica încercată prima; celelalte doar când ea n-are bilet bun
 
 
 TUN = (("claude", "week"), ("acca_week", "w2"), ("claude", "e500"))
@@ -50,8 +54,8 @@ ROLES = (Role("big1", 2, (("acca_week", "w4"),), floor=0.0),
          Role("big2", 2, (("acca_week", "w5"),), floor=0.0),
          Role("zece", 3, (("acca_sa", "sa10"), ("claude", "e10")), daily=True),
          Role("cincizeci", 2, (("acca_sa", "sa50"),)),
-         Role("suta", 2, (("claude", "e100"), ("acca_sa", "sa100"))),
-         Role("tun", 2, TUN), Role("tun2", 2, TUN))
+         Role("suta", 2, (("claude", "e100"), ("acca_sa", "sa100")), first=("acca_sa", "sa100")),
+         Role("tun", 2, TUN), Role("tun2", 2, (("acca_sa", "sa400"), *TUN), first=("acca_sa", "sa400")))
 BIG = ("big", "big1", "big2")          # „big” (4.000+) nu mai intră în listă; biletele puse deja se termină normal
 
 
@@ -109,7 +113,7 @@ def choose(tickets: Sequence[Dict[str, Any]], now: datetime, taken: Sequence[Dic
             if v is None or v < r.floor or any(len(ids & x["ids"]) > max(1, min(len(ids), len(x["ids"])) // COMMON)
                                                      for x in taken if x["live"] and (x["role"] in BIG) == (r.id in BIG)):
                 continue
-            key = (v, t.get("p_ticket") or 0)
+            key = ((t["kind"], t["variant"]) == r.first, v, t.get("p_ticket") or 0)
             if best is None or key > best[0]:
                 best = (key, {"t": t, "role": r.id, "lei": r.lei, "value": v})
         if best:

@@ -1,4 +1,4 @@
-"""Rubrica SuperAvantaj (28.12.2026, cerută de Alin): bilete de ~10, ~50 și ~100 doar din „1” sau „2” la meciurile din oferta
+"""Rubrica SuperAvantaj (28.12.2026, cerută de Alin): bilete de ~10, ~50, ~100 și (din 2.01.2027) ~300–500, doar din „1” sau „2” la meciurile din oferta
 SuperAvantaj, unde pariul câștigă și dacă echipa conduce oricând cu 2 goluri.
 
 Șansa selecției = șansa corectă Pinnacle + șansa ca echipa să conducă cu 2 goluri și să nu câștige. A doua se ia din distribuția
@@ -7,7 +7,10 @@ C(h+a, a+2) / C(h+a, h).
 
 Verificare pe 1.069 de meciuri din ofertă (19.11–28.12), selecții la cote de 1,30–2,40 și cota de închidere: din 1 leu s-au întors
 0,998 ± 0,034, față de 0,959 la scorul final; calculul de aici spunea 1,005. Pe bilete întregi sunt doar 35 de zile de date, prea puțin
-ca să fie dovedit. Un bilet salvat de SuperAvantaj nu mai primește SuperBonus, așa că bonusul se socotește doar pe șansa simplă."""
+ca să fie dovedit. Un bilet salvat de SuperAvantaj nu mai primește SuperBonus, așa că bonusul se socotește doar pe șansa simplă.
+
+Verificat din nou pe 2.01.2027: 712 selecții la 1,42–2,40 au întors 1,00 ± 0,04 din 1 leu, față de ~0,94 la selecțiile obișnuite din aceeași plajă.
+La ~100 și peste, biletele refăcute pe zilele trecute au ieșit mai rar decât spunea calculul, deci acolo avantajul nu e confirmat."""
 from __future__ import annotations
 
 import itertools
@@ -46,7 +49,9 @@ class Tier:
 
 TIERS = (Tier("sa10", 10.0, (8.5, 13.0), (3, 6), (0, 1), 14, 2, True),
          Tier("sa50", 50.0, (45.0, 70.0), (5, 9), (1, 2), 16, 3, False),
-         Tier("sa100", 100.0, (90.0, 140.0), (6, 11), (1, 2, 3), 16, 3, False))
+         Tier("sa100", 100.0, (90.0, 140.0), (6, 11), (1, 2, 3), 16, 3, False),
+         Tier("sa400", 400.0, (280.0, 500.0), (8, 13), (2, 3, 4), 16, 3, False))
+LONG = "sa400"               # iese o dată la câteva sute: își lasă meciurile celorlalte trepte când altfel nu s-ar putea face
 
 
 def pool(conn: sqlite3.Connection, now: datetime, lo: float = ODDS[0]) -> List[Dict[str, Any]]:
@@ -117,7 +122,8 @@ def _live(conn: sqlite3.Connection) -> Dict[int, Tuple[str, Set[int]]]:
 
 
 def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
-    """~10: unul pe zi. ~50 și ~100: mereu câte unul în joc; altul vine după ce se termină. Un meci stă pe un singur bilet din rubrică.
+    """~10: unul pe zi. ~50, ~100 și ~300–500: mereu câte unul în joc; altul vine după ce se termină. Un meci stă pe un singur bilet din rubrică;
+    doar meciurile biletului lung (``LONG``) se pot folosi a doua oară, dacă fără ele un bilet mai mic nu s-ar putea face.
 
     Rubrica nu intră la limita comună de 3 bilete pe meci (match_cap): cele câteva zeci de meciuri din ofertă sunt aproape toate ocupate de
     Robot și Claude, iar biletele de ~50 și ~100 n-ar mai ieși. Aceeași victorie nu stă însă pe mai mult de 3 bilete din toată aplicația (``match_cap.sa_uses``)."""
@@ -130,16 +136,17 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
                                               (KIND, t.variant, today.isoformat())).fetchone() is None if t.daily else t.variant not in have)]
     if not need:
         return {"tickets": 0, "have": True}
-    used = {m for _, ids in live.values() for m in ids}
+    used = {m for v, ids in live.values() if v != LONG for m in ids}
+    long_ids = {m for v, ids in live.values() if v == LONG for m in ids}
     uses = match_cap.sa_uses(conn)  # aceeași victorie, cel mult 3 bilete în toate rubricile
     cands = [x for x in pool(conn, now) if x["m"].match_id not in used and uses[x["m"].match_id] < match_cap.MATCH_CAP]
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
     made, skipped = [], []
     for t in need:
         legs = None
-        for d in t.days:
+        for taken, d in itertools.product((used | long_ids, used) if long_ids else (used,), t.days):
             days = {str(ro_date_of(canon_utc((now + timedelta(days=k)).isoformat()))) for k in range(d + 1)}
-            legs = choose([x for x in cands if x["m"].day in days and x["m"].match_id not in used], t)
+            legs = choose([x for x in cands if x["m"].day in days and x["m"].match_id not in taken], t)
             if legs:
                 break
         if not legs:

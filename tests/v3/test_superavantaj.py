@@ -115,7 +115,7 @@ def test_daily_ticket_only_from_offer_matches(monkeypatch):
     c = _future(6)
     c.execute("UPDATE sb_flags SET sa=0 WHERE match_id=100")
     r = T.build(c, date(2026, 12, 28), NOW)
-    assert r["tickets"] == 1 and T.TIERS[0].total[0] <= r["made"][0]["odds"] <= T.TIERS[0].total[1] and r["skipped"] == ["sa50", "sa100"], r
+    assert r["tickets"] == 1 and T.TIERS[0].total[0] <= r["made"][0]["odds"] <= T.TIERS[0].total[1] and r["skipped"] == ["sa50", "sa100", "sa400"], r
     legs = c.execute("SELECT l.match_id, l.selection FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.kind='acca_sa'").fetchall()
     assert all(x[0] > 100 and x[1] == "HOME" for x in legs)
     n = json.loads(c.execute("SELECT notes FROM ticket WHERE kind='acca_sa'").fetchone()[0])
@@ -130,10 +130,10 @@ def test_three_tiers_no_shared_match_and_refill(monkeypatch):
     monkeypatch.setattr(MS, "teams", lambda raw, home=None: ("Gazde", "Oaspeti"))
     c = _future(40)
     # toate cotele din probă sunt 1,85, deci cel mai apropiat bilet de ~50 are 7 selecții și cota 74
-    monkeypatch.setattr(T, "TIERS", (T.TIERS[0], replace(T.TIERS[1], total=(45.0, 80.0)), T.TIERS[2]))
+    monkeypatch.setattr(T, "TIERS", (T.TIERS[0], replace(T.TIERS[1], total=(45.0, 80.0)), *T.TIERS[2:]))
     c.execute("INSERT INTO ticket (id, kind, variant, created_by, status, created_at, day, notes) VALUES (900,'acca_sa','sa10','robot','lost','2026-12-27T08:00:00Z','2026-12-27','{\"test\": true, \"sa\": true}')")
     r = T.build(c, date(2026, 12, 28), NOW)
-    assert [m["variant"] for m in r["made"]] == ["sa10", "sa50", "sa100"], r
+    assert [m["variant"] for m in r["made"]] == ["sa10", "sa50", "sa100", "sa400"], r
     for m, t in zip(r["made"], T.TIERS):
         assert t.total[0] <= m["odds"] <= t.total[1]
     rows = [x[0] for x in c.execute("SELECT l.match_id FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.kind='acca_sa'")]
@@ -142,6 +142,24 @@ def test_three_tiers_no_shared_match_and_refill(monkeypatch):
     assert T.build(c, date(2026, 12, 28), NOW) == {"tickets": 0, "have": True}
     c.execute("UPDATE ticket_leg SET result='lost' WHERE rowid=(SELECT MIN(l.rowid) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.variant='sa50')")
     assert [m["variant"] for m in T.build(c, date(2026, 12, 28), NOW)["made"]] == ["sa50"]  # ~50 pierdut → altul; ~10 rămâne unul pe zi
+
+
+def test_long_ticket_does_not_block_the_smaller_ones(monkeypatch):
+    """~300–500 iese rar: când nu sunt alte meciuri, biletul de ~10 le poate folosi pe ale lui; când sunt, le ocolește."""
+    from betpredict.builder import match_cap, market_settle as MS
+
+    monkeypatch.setattr(MS, "teams", lambda raw, home=None: ("Gazde", "Oaspeti"))
+    small, long_ = T.TIERS[0], next(t for t in T.TIERS if t.variant == T.LONG)
+    for n, shared in ((11, True), (30, False)):
+        c = _future(n)
+        monkeypatch.setattr(T, "TIERS", (long_,))
+        made = T.build(c, date(2026, 12, 28), NOW)["made"]
+        assert [m["variant"] for m in made] == [T.LONG] and long_.total[0] <= made[0]["odds"] <= long_.total[1]
+        assert not match_cap.sa_uses(c)   # nu ocupă locuri la limita pe meci
+        monkeypatch.setattr(T, "TIERS", (small, long_))
+        assert [m["variant"] for m in T.build(c, date(2026, 12, 28), NOW)["made"]] == ["sa10"]
+        ids = [{r[0] for r in c.execute("SELECT l.match_id FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.variant=?", (v,))} for v in ("sa10", T.LONG)]
+        assert bool(ids[0] & ids[1]) == shared
 
 
 def test_list_claude_and_start_price_count_the_two_goal_lead(monkeypatch):

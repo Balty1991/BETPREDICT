@@ -249,6 +249,10 @@ export default function TicketsPage() {
             sub="Mereu unul în joc, din meciurile următoarelor 2–4 zile. Iese cam 1 din 130.">
             <Rows list={saT.filter((t) => t.variant === 'sa100')} busy={busy} title={rowTitle} empty="Niciun bilet de ~100 în joc. Apare când sunt destule meciuri în ofertă." />
           </Group>}
+          {!off('acca_sa:sa400', saT.filter((t) => t.variant === 'sa400')) && <Group icon={<Rocket className="h-5 w-5" />} tone="sec-sa" title="Cotă ~300–500" count={busy ? undefined : saT.filter((t) => t.variant === 'sa400').length} agg={saAgg('sa400')}
+            sub="Mereu unul în joc, din meciurile următoarelor 3–5 zile. Iese foarte rar: cam 1 din 400.">
+            <Rows list={saT.filter((t) => t.variant === 'sa400')} busy={busy} title={rowTitle} empty="Niciun bilet de ~300–500 în joc. Apare când sunt destule meciuri în ofertă." />
+          </Group>}
           <SaWatch />
           <StatsLink id="sa" />
         </div>

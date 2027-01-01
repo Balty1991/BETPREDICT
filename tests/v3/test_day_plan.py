@@ -84,6 +84,21 @@ def test_two_big_wins_and_one_of_each_always_in_play(conn):
     assert P.save(conn, at(1)) == 1 and conn.execute("SELECT role FROM list_ticket WHERE ticket_id=?", (c_,)).fetchone()[0] == "big2"
 
 
+def test_long_places_take_superavantaj_first_and_claude_only_as_reserve(conn):
+    """~100 și al doilea ~300–500 (2.01.2027): SuperAvantaj întâi, chiar dacă alt bilet are valoarea trecută mai mare."""
+    conn.execute("UPDATE match SET kickoff_utc='2026-12-30T18:00:00Z'")
+    ticket(conn, "claude", "e100", 100, [1, 2, 3, 4, 5, 6], 2.15, 0.9)
+    week = ticket(conn, "claude", "week", 300, [7, 8, 9, 10, 11, 12, 13, 14], 2.05, 0.9)
+    ticket(conn, "acca_week", "w2", 300, [15, 16, 17, 18, 19, 20, 21, 22], 2.05, 0.8)
+    a = ticket(conn, "acca_sa", "sa100", 100, [23, 24, 25, 26, 27, 28], 2.15, 0.08)
+    b = ticket(conn, "acca_sa", "sa400", 400, [30, 31, 32, 33, 34, 35, 36, 37, 38], 1.95, 0.2)
+    got = {x["role"]: x["t"]["id"] for x in P.choose(P.ticket_docs(conn), NOW)}
+    assert got == {"suta": a, "tun": week, "tun2": b}
+    conn.execute("UPDATE ticket SET status='lost' WHERE kind='acca_sa'")
+    got = {x["role"]: x["t"]["kind"] for x in P.choose(P.ticket_docs(conn), NOW)}
+    assert got == {"suta": "claude", "tun": "claude", "tun2": "acca_week"}
+
+
 def test_week_budget_stops_the_list(conn):
     ticket(conn, "acca_sa", "sa10", 10, [1, 2, 3, 4], 1.8, 0.04)
     row = P.ticket_docs(conn)

@@ -223,7 +223,7 @@ export function PlanToday() {
         <section key={g.name} aria-label={g.name}>
           <Head title={<>{g.name} <span className="nv-head-s">{g.hint}</span></>} help={i === 0 ? <>
             <p><b>Big win:</b> două bilete pe 7 zile, cel mult 5 meciuri pe zi: unul la cota 1.000–1.800, cu 20–22 de meciuri, și unul la 900–1.500 din 10–14 victorii SuperAvantaj, plătite și la 2 goluri avans. Când unul se pierde, vine altul. Ies foarte rar: șansa o vezi pe bilet. Cel de 4.000+ îl găsești la Rubrici → Pe zile.</p>
-            <p><b>Zi de zi:</b> un bilet de ~10 în fiecare zi, pentru câștiguri mai dese, câte unul de ~50 și ~100 și două de ~300–500, mereu în așteptare.</p>
+            <p><b>Zi de zi:</b> un bilet de ~10 în fiecare zi, pentru câștiguri mai dese, câte unul de ~50 și ~100 și două de ~300–500, mereu în așteptare. Cele de ~10, ~50, ~100 și unul de ~300–500 se iau întâi din SuperAvantaj, unde pariul câștigă și la 2 goluri avans. Claude intră când acolo nu sunt destule meciuri.</p>
             <p>În total cel mult {d.budget} de lei pe săptămână, cu mizele scrise pe bilete.</p>
             <p>Lista se face dimineața, după ora 8. Un bilet intrat rămâne; peste zi se adaugă doar ce lipsește. Biletele de același fel au în comun cel mult un sfert din meciuri.</p>
             <p>Miza o schimbi atingând biletul. La „Progres” se socotesc mizele din listă, nu cele schimbate de tine.</p>

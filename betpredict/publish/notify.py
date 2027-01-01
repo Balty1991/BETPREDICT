@@ -28,7 +28,7 @@ MAX_ITEMS = 40
 # treptele din Setări → „Câte bilete vrei”: True = se numără pe zi, False = câte stau în joc deodată (la fel ca în counts.ts)
 TIERS = {"acca_super:s10": True, "acca_super:s50": True, "acca_super:s100": False, "acca_super:s500": False,
          "acca_corners:10": True, "acca_corners:50": True, "acca_corners:100": False, "acca_corners:500": False,
-         "acca_sa:sa10": True, "acca_sa:sa50": False, "acca_sa:sa100": False,
+         "acca_sa:sa10": True, "acca_sa:sa50": False, "acca_sa:sa100": False, "acca_sa:sa400": False,
          "acca_week:w1": False, "acca_week:w2": False, "acca_week:w3": False, "acca_week:w4": False, "acca_week:w5": False,
          "claude:e10": True, "claude:e100": True, "claude:e500": True, "claude:e1000": True, "claude:week": False,
          "muse:m10": True, "muse:m50": True, "muse:m100": True, "muse:m500": True,
