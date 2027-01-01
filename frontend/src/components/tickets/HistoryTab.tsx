@@ -8,7 +8,7 @@ import { TicketRow, tierLabel } from '@/components/TicketCard';
 import { Empty, Skeleton } from '@/components/kit';
 import type { Ticket } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { paid, sectionTitle, wonOdds } from '@/lib/sections';
+import { cashed, isWon, paid, sectionTitle, wonOdds } from '@/lib/sections';
 import { Switcher, acc } from '@/components/nova/ui';
 
 /** Fila „Istoric” din pagina Bilete. Primește toate biletele încheiate deja filtrate
@@ -32,9 +32,8 @@ const isClaude = (t: Ticket) => t.kind === 'claude';
 const isCorner = (t: Ticket) => t.kind === 'acca_corners';
 const mine = (t: Ticket) => t.created_by === 'user' || !!t.followed;
 const dayOf = (t: Ticket) => t.date ?? t.created_at?.slice(0, 10) ?? '';
-const finished = (t: Ticket) => t.status === 'won' || t.status === 'lost' || t.status === 'void' || isLostTicket(t);
-const isWon = (t: Ticket) => t.status === 'won';
-const isVoid = (t: Ticket) => t.status === 'void';
+const finished = (t: Ticket) => cashed(t) != null || t.status === 'won' || t.status === 'lost' || t.status === 'void' || isLostTicket(t);
+const isVoid = (t: Ticket) => cashed(t) == null && t.status === 'void';
 const isLost = (t: Ticket) => !isWon(t) && !isVoid(t);
 
 const inProd = (t: Ticket, p: Prod) => {
@@ -53,7 +52,7 @@ const inProd = (t: Ticket, p: Prod) => {
 const inRes = (t: Ticket, r: Res) => r === 'all' || (r === 'won' ? isWon(t) : isLost(t));
 
 /** Profit pe bilet la miză 1 leu: câștigat = cota − 1, pierdut = −1, anulat = 0. */
-const profit = (t: Ticket) => (isWon(t) ? paid(t) - 1 : isVoid(t) ? 0 : -1);
+const profit = (t: Ticket) => (isWon(t) || cashed(t) != null ? paid(t) - 1 : isVoid(t) ? 0 : -1);
 
 const rowTitle = (t: Ticket) => {
   if (isWeek(t) || t.kind === 'acca_sa' || t.kind === 'acca_r2') return sectionTitle(t);
@@ -178,7 +177,7 @@ export function HistoryTab({ done: doneAll, tests, busy, focusId }: HistoryTabPr
       </label>
       {shown.length > 0 && (
         <p className="nv-sum">
-          <b className="num">{shown.length}</b> bilete{settled && res !== 'won' ? <> · <b className="num">{won}</b> câștigate</> : null} · la 1 leu pe bilet <b className={cn('num', pnl > 0 ? 'text-win' : pnl < 0 ? 'text-loss' : '')}>{lei1(pnl)}</b>
+          <b className="num">{shown.length}</b> {shown.length === 1 ? 'bilet' : 'bilete'}{settled && res !== 'won' ? <> · <b className="num">{won}</b> {won === 1 ? 'câștigat' : 'câștigate'}</> : null} · la 1 leu pe bilet <b className={cn('num', pnl > 0 ? 'text-win' : pnl < 0 ? 'text-loss' : '')}>{lei1(pnl)}</b>
           {best && <> · cel mai mare <b className="num">{oddsTxt(wonOdds(best))}</b></>}
         </p>
       )}

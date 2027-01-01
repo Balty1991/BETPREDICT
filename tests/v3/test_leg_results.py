@@ -31,8 +31,9 @@ def test_near_doc_keeps_tickets_lost_by_one_or_two():
 
     d = near_doc([
         t(1, "won", "won", "won", "lost"), t(2, "won", "won", "lost"), t(3, *["won"] * 4, "lost", "lost"), t(4, "won", "won", "won", "lost", "lost"),
+        t(8, "won", "won", "won", "lost", *["half_lost"] * 3), t(9, *["won"] * 4, "half_lost", "lost"),
         t(5, "won", "won", "won", None, "lost"), t(6, *["won"] * 5, "lost", "lost", "lost"), t(7, "won", "won", "won", status="won")])
-    assert [x["id"] for x in d["tickets"]] == [1, 3]
+    assert [x["id"] for x in d["tickets"]] == [1, 3, 9]
     assert d["tickets"][0]["legs"][0] == {"match_id": 0, "result": "won"}
 
 

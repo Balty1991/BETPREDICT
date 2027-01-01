@@ -38,21 +38,24 @@ export const SECTIONS: SectionDef[] = [
 
 export const sectionOf = (id: string | null | undefined) => SECTIONS.find((s) => s.id === id);
 
-export const isWon = (t: Ticket) => t.status === 'won';
-export const isSettled = (t: Ticket) => t.status === 'won' || t.status === 'lost' || t.status === 'partial' || isLostTicket(t);
+/** Cât am primit la 1 leu când am închis biletul mai devreme (cash out); null dacă nu l-am închis. */
+export const cashed = (t: Ticket) => (t.cashout_lei != null && Number(t.stake_lei) > 0 ? t.cashout_lei / Number(t.stake_lei) : null);
+/** Câștigat: a intrat tot sau l-am închis mai devreme cu mai mult decât miza. */
+export const isWon = (t: Ticket) => { const c = cashed(t); return c != null ? c > 1 : t.status === 'won'; };
+export const isSettled = (t: Ticket) => cashed(t) != null || t.status === 'won' || t.status === 'lost' || t.status === 'partial' || isLostTicket(t);
 /** Cota la care s-a plătit biletul: cea scrisă, sau cea recalculată când o selecție a fost anulată ori pe jumătate. */
-export const wonOdds = (t: Ticket) => settledOdds(t) ?? t.total_odds ?? 0;
+export const wonOdds = (t: Ticket) => cashed(t) ?? settledOdds(t) ?? t.total_odds ?? 0;
 /** Cât încasezi la 1 leu: cota plătită, plus SuperBonusul aplicat pe câștig (ca în pipeline). */
-export const paid = (t: Ticket) => { const o = wonOdds(t); return o + (t.superbonus ?? 0) * Math.max(0, o - 1); };
+export const paid = (t: Ticket) => { const c = cashed(t); if (c != null) return c; const o = wonOdds(t); return o + (t.superbonus ?? 0) * Math.max(0, o - 1); };
 
 export interface Tally { n: number; won: number; pending: number; profit: number; roi: number | null; best: number | null; expected: number }
 /** Câștigate, terminate și rezultatul la miză egală (1 leu pe bilet). */
 export function tally(list: Ticket[]): Tally {
   const done = list.filter(isSettled);
   const won = done.filter(isWon);
-  const profit = won.reduce((s, t) => s + paid(t), 0) - done.length;
+  const profit = done.reduce((s, t) => s + (cashed(t) ?? (isWon(t) ? paid(t) : 0)), 0) - done.length;
   return {
-    n: done.length, won: won.length, pending: list.filter((t) => (!t.status || t.status === 'pending') && !isLostTicket(t)).length,
+    n: done.length, won: won.length, pending: list.filter((t) => cashed(t) == null && (!t.status || t.status === 'pending') && !isLostTicket(t)).length,
     profit, roi: done.length ? profit / done.length : null, best: won.length ? Math.max(...won.map(wonOdds)) : null,
     expected: done.reduce((s, t) => s + (t.p_ticket ?? 0), 0),
   };

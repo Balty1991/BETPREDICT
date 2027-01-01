@@ -127,7 +127,7 @@ export function useTicketLimit() {
     const list = [...lite, ...(day?.tickets ?? []), ...[claude, muse].flatMap((d) => [...(d?.history ?? []), ...(d?.today ?? [])])].filter((t) => (t.date ?? '') >= from);
     return [...new Map(list.map((t) => [String(t.id), t])).values()];
   }, [on, today]);
-  const hidden = useMemo(() => hiddenTickets(all.data ?? NONE, counts, new Set(my.filter((t) => t.followed).map((t) => String(t.id)))), [all.data, counts, my]);
+  const hidden = useMemo(() => hiddenTickets(all.data ?? NONE, counts, new Set(my.filter((t) => t.followed).flatMap((t) => [String(t.id), ...(t.played_as ? [t.played_as] : [])]))), [all.data, counts, my]);
   return useMemo(() => ({
     on, loading: on && all.loading && !all.data?.length,
     show: (t: { id: Ticket['id'] }) => !hidden.has(String(t.id)),

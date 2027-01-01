@@ -67,10 +67,12 @@ const listeners = new Set<() => void>();
  * (Pont ≈ 16% din buget, piramidă = doar miza de start). Duplicatele (același id) se elimină. */
 export function sanitizeMine(list: Ticket[], budget: number): Ticket[] {
   const seen = new Set<string>();
+  // „L-am jucat altfel” ia locul copiei simple „Plasat” a aceluiași bilet
+  const replaced = new Set(list.map((t) => (t.played_as !== String(t.id) ? t.played_as : undefined)).filter(Boolean));
   const out: Ticket[] = [];
   for (const t of list) {
     const id = String(t.id);
-    if (seen.has(id)) continue;
+    if (seen.has(id) || replaced.has(id)) continue;
     seen.add(id);
     if (!t.followed || t.stake_lei != null) { out.push(t); continue; }
     // 25.10: nu mai inventăm stake_lei din miza internă (umfla bugetul); budgetCost folosește miza de bază a regulii
@@ -104,8 +106,11 @@ interface MinePayload { at?: number; tickets?: Ticket[] }
  *  Câmpurile reîmprospătate de server (scor, rezultat, cote) NU intră: ele se schimbă
  *  fără ca bifarea să se fi schimbat și nu au voie să facă stocarea locală să pară
  *  „mai nouă" decât copia din IndexedDB. */
+const myLegs = (t: Ticket) => t.legs.map((l) => `${l.match_id}${l.selection}${l.my_result ? l.result : ''}`).join(',');
+/** Ce am schimbat eu pe bilet („L-am jucat altfel”); gol la biletele obișnuite, ca semnătura lor să rămână cea veche. */
+const mySig = (t: Ticket) => (t.played_as != null || t.cashout_lei != null ? `:${t.total_odds}:${t.cashout_lei ?? ''}:${myLegs(t)}` : '');
 export function mineSignature(tickets: Ticket[]): string {
-  return tickets.map((t) => `${String(t.id)}:${t.followed ? 1 : 0}:${t.stake_lei ?? ''}:${t.stake ?? ''}`).join('|');
+  return tickets.map((t) => `${String(t.id)}:${t.followed ? 1 : 0}:${t.stake_lei ?? ''}:${t.stake ?? ''}${mySig(t)}`).join('|');
 }
 
 function writeMine(tickets: Ticket[]): boolean {
@@ -256,13 +261,16 @@ export const actions = {
     });
   },
   clearSlip() { setState((s) => ({ ...s, slip: [] })); },
-  saveTicket(t: Ticket) { setState((s) => ({ ...s, myTickets: [t, ...s.myTickets.filter((x) => x.id !== t.id)] })); },
+  saveTicket(t: Ticket) { setState((s) => ({ ...s, myTickets: [t, ...s.myTickets.filter((x) => String(x.id) !== String(t.id) && String(x.id) !== t.played_as)] })); },
   removeTicket(id: Ticket['id']) { setState((s) => ({ ...s, myTickets: s.myTickets.filter((x) => x.id !== id) })); },
   updateTickets(list: Ticket[]) {
     setState((s) => {
       const byId = new Map(list.map((t) => [t.id, t]));
       // rezultatele vin de la server, dar miza, „jucat” și autorul rămân cele ale lui Alin
-      return { ...s, myTickets: s.myTickets.map((t) => { const n = byId.get(t.id); return n ? { ...n, followed: t.followed, stake: t.stake, stake_lei: t.stake_lei, created_by: t.created_by ?? n.created_by } : t; }) };
+      return { ...s, myTickets: s.myTickets.map((t) => { const n = byId.get(t.id);
+        // biletul schimbat de mine între timp („L-am jucat altfel”) nu se suprascrie cu o decontare a variantei vechi
+        if (n && mySig(n) !== mySig(t)) return t;
+        return n ? { ...n, followed: t.followed, stake: t.stake, stake_lei: t.stake_lei, created_by: t.created_by ?? n.created_by } : t; }) };
     });
   },
   logRobotTickets(date: string, tickets: Ticket[], replace = false) {

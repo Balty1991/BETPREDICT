@@ -21,7 +21,7 @@ export function WinWatcher() {
       const f = await loadTickets(todayRo());
       const all: Ticket[] = [...(f?.tickets ?? []), ...mine];
       const s = seen(); const first = !localStorage.getItem(KEY);
-      const fresh = all.filter((t) => t.status === 'won' && !s.has(String(t.id)));
+      const fresh = all.filter((t) => t.status === 'won' && t.cashout_lei == null && !s.has(String(t.id)));
       fresh.forEach((t) => s.add(String(t.id))); save(s);
       if (!first && fresh.length && alive) { haptic(40); setWin(fresh[0]); }
     };

@@ -10,7 +10,7 @@ import { todayRo } from '@/lib/format';
 import { BudgetLine } from '@/components/BudgetBar';
 import { TicketRow } from '@/components/TicketCard';
 import { Head, More, NavRow, PageTop, SecMark, Switcher, acc } from '@/components/nova/ui';
-import { sectionOf, tally, type SectionId } from '@/lib/sections';
+import { isWon, sectionOf, tally, type SectionId } from '@/lib/sections';
 import { Empty } from '@/components/kit';
 import { HistoryTab } from '@/components/tickets/HistoryTab';
 import { NearTab } from '@/components/tickets/NearTab';
@@ -98,7 +98,7 @@ export default function TicketsPage() {
   const myActive = myLeft.filter((t) => !noResult(t, now));
   const myLost = myLeft.filter((t) => noResult(t, now));
   const myDone = all.filter((t) => mine(t) && finished(t)).sort(byNewest);
-  const myWon = myDone.filter((t) => t.status === 'won').length;
+  const myWon = myDone.filter(isWon).length;
   // Istoric: toate biletele încheiate (Variante în plus / Test doar dacă sunt pornite)
   const done = all.filter((t) => finished(t) && !shownTop.has(String(t.id)) && (!t.extra || showExtra) && (!t.test || t.kind === 'acca_sa' || showTest)).sort(byNewest);
 
@@ -145,6 +145,7 @@ export default function TicketsPage() {
           <p><b>Ce joc azi</b>: câteva bilete alese pentru bugetul tău, cu miza fiecăruia, și primele trei după șansă.</p>
           <p><b>Terminate</b>: tot ce s-a încheiat, câștigat sau pierdut, cu filtre și căutare după echipă.</p>
           <p><b>La limită</b>: biletele pierdute din cauza unui singur meci (din minimum 4) sau a două (din minimum 6), cu meciul care le-a stricat.</p>
+          <p><b>L-am jucat altfel</b>: pe orice bilet deschis. Scoți meciurile pe care nu le-ai pus și treci cota, miza și suma luată la închidere, ca la Superbet.</p>
           <p>Pe bilet scrie dacă se mai poate pune întreg și cât plătește acum. Un meci stă pe cel mult 3 bilete ale aplicației, plus unul SuperAvantaj și unul Robot 2 (Muse și cornerele de la ~50 în sus nu intră la socoteală), ca să nu cadă toate odată.</p>
           <p>Atinge un bilet ca să-i vezi meciurile, să-l deschizi pe Superbet sau să-l marchezi „Îl joc”.</p>
         </>} />

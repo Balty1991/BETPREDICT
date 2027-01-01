@@ -72,7 +72,7 @@ export function plainPick(market: string, line: number | null | undefined, selec
   if (nice) return nice;
   if (/^(bb|boost)/.test(market)) { // „piața|ieșirea”, de multe ori același text de două ori
     const [a, b] = (selection || '').split('|').map((x) => x.trim());
-    return (!b || a === b ? a : `${a}: ${b}`).replace(/; /g, ' + ');
+    return (!b || a === b ? a : `${a}: ${b}`).replace(/; /g, ' + ').replace(/(\d)\.(\d)/g, '$1,$2');
   }
   const s = (selection || '').toUpperCase();
   const ln = line == null ? '' : String(Number(line));

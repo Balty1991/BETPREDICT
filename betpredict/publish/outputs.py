@@ -821,7 +821,8 @@ def near_missed(x: dict) -> int:
     legs = x.get("legs") or []
     if x.get("status") != "lost" or any(l.get("result") in (None, "pending") for l in legs):
         return 0
-    k = sum(1 for l in legs if l.get("result") == "lost")
+    # jumătatea pierdută la linii asiatice strică biletul la fel: un bilet cu 1 pierdută și 6 pe jumătate nu a fost „la un meci”
+    k = sum(1 for l in legs if l.get("result") in ("lost", "half_lost"))
     return k if (k == 1 and len(legs) >= 4) or (k == 2 and len(legs) >= 6) else 0
 
 

@@ -4,7 +4,7 @@ import { loadTickets, loadTicketsHistoryLite, loadTicketsWon } from './data';
 import { todayRo } from './format';
 import { useSettledTickets } from './hooks';
 import { useStore } from './store';
-import { SECTIONS, tally, type SectionId, type Tally } from './sections';
+import { SECTIONS, isWon, tally, type SectionId, type Tally } from './sections';
 import type { Ticket } from './types';
 
 type AnalystDoc = { today?: Ticket[]; history?: Ticket[] };
@@ -41,7 +41,7 @@ export function useWonTickets(list: Ticket[], enabled = true) {
   const full = useMemo(() => {
     const map = new Map((won.data ?? []).map((t) => [String(t.id), t]));
     // selecțiile vin din fișierul biletelor câștigate, restul (treapta corectată) rămâne din listă
-    return list.filter((t) => t.status === 'won').map((t) => (t.legs?.length ? t : { ...t, legs: map.get(String(t.id))?.legs ?? [] }));
+    return list.filter(isWon).map((t) => (t.legs?.length ? t : { ...t, legs: map.get(String(t.id))?.legs ?? [] }));
   }, [won.data, list]);
   return { tickets: full, loading: enabled && won.loading && !won.data };
 }

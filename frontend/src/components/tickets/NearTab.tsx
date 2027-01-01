@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 const PAGE = 15;
 const secOf = (t: Ticket): SectionId | undefined => (t.test && t.kind !== 'acca_sa' ? 'test' : SECTIONS.find((s) => s.match(t))?.id);
 const pickTxt = (l: TicketLeg) => plainPick(l.market, l.line, l.selection, l.label);
+const missed = (l: TicketLeg) => l.result === 'lost' || l.result === 'half_lost';
 const goals = (n: number) => (n === 1 ? 'un gol' : `${n} goluri`);
 
 /** Cât a lipsit selecției, doar când se vede sigur din scorul final. */
@@ -40,16 +41,18 @@ function gap(l: TicketLeg): string | null {
 export function NearTab() {
   const api = useAsync(loadTicketsNear, []);
   const own = useSettledTickets(useStore((s) => s.myTickets)).tickets;
-  const [k, setK] = useState<'1' | '2'>('1');
+  const [k, setK] = useState<'0' | '1' | '2'>('0');
   const [prod, setProd] = useState<SectionId | 'all'>('all');
   const [sort, setSort] = useState<'new' | 'odds'>('new');
   const [n, setN] = useState(PAGE);
+  // „L-am jucat altfel” ia locul biletului aplicației din care vine
+  const replaced = new Set(own.map((t) => (t.played_as !== String(t.id) ? t.played_as : undefined)).filter(Boolean));
 
   const byId = new Map<string, Ticket>();
-  for (const t of [...own.filter((x) => nearMissed(x) > 0), ...(api.data ?? [])]) if (secOf(t)) byId.set(String(t.id), t);
+  for (const t of [...own.filter((x) => nearMissed(x) > 0), ...(api.data ?? [])]) if (secOf(t) && !replaced.has(String(t.id))) byId.set(String(t.id), t);
   const all = [...byId.values()];
   const inProd = all.filter((t) => prod === 'all' || secOf(t) === prod);
-  const shown = inProd.filter((t) => String(nearMissed(t)) === k)
+  const shown = inProd.filter((t) => k === '0' || String(nearMissed(t)) === k)
     .sort((a, b) => (sort === 'odds' ? (b.total_odds ?? 0) - (a.total_odds ?? 0) : 0) || (b.date ?? '').localeCompare(a.date ?? '') || (b.total_odds ?? 0) - (a.total_odds ?? 0));
   const prods = SECTIONS.filter((s) => all.some((t) => secOf(t) === s.id));
 
@@ -57,7 +60,7 @@ export function NearTab() {
   const tallyBy = new Map<string, { lost: number; n: number }>();
   for (const t of shown) for (const l of t.legs) {
     const x = tallyBy.get(pickTxt(l)) ?? { lost: 0, n: 0 };
-    x.n += 1; if (l.result === 'lost') x.lost += 1;
+    x.n += 1; if (missed(l)) x.lost += 1;
     tallyBy.set(pickTxt(l), x);
   }
   const culprits = [...tallyBy.entries()].filter(([, x]) => x.lost > 0).sort((a, b) => b[1].lost - a[1].lost).slice(0, 3);
@@ -67,9 +70,10 @@ export function NearTab() {
 
   return (
     <section className="space-y-3" aria-label="Bilete pierdute la limită">
-      <Switcher<'1' | '2'> soft label="Câte meciuri au lipsit" value={k} onChange={(v) => { setK(v); setN(PAGE); }} options={[
+      <Switcher<'0' | '1' | '2'> soft label="Câte meciuri au lipsit" value={k} onChange={(v) => { setK(v); setN(PAGE); }} options={[
+        { value: '0', label: 'Toate', n: inProd.length },
         { value: '1', label: 'Un meci', n: inProd.filter((t) => nearMissed(t) === 1).length },
-        { value: '2', label: 'Două meciuri', n: inProd.filter((t) => nearMissed(t) === 2).length }]} />
+        { value: '2', label: 'Două', n: inProd.filter((t) => nearMissed(t) === 2).length }]} />
       <div className="nv-chips" role="group" aria-label="Rubrica">
         <button type="button" aria-pressed={prod === 'all'} onClick={() => { setProd('all'); setN(PAGE); }}>Toate</button>
         {prods.map((s) => <button key={s.id} type="button" aria-pressed={prod === s.id} style={acc(s.tone)} onClick={() => { setProd(s.id); setN(PAGE); }}><i aria-hidden />{s.name}</button>)}
@@ -80,10 +84,10 @@ export function NearTab() {
         </div>
         <div className="space-y-2">
           {shown.slice(0, n).map((t) => (
-            <TicketRow key={String(t.id)} t={t} title={sectionTitle(t)} near={t.legs.filter((l) => l.result === 'lost').map((l, i) => (
+            <TicketRow key={String(t.id)} t={t} title={t.created_by === 'user' ? undefined : sectionTitle(t)} near={t.legs.filter(missed).map((l, i) => (
               <span key={i} className="nv-miss"><X aria-hidden /><span>
                 <b>{l.home} – {l.away}{l.score ? <span className="num whitespace-nowrap"> {l.score}</span> : null}</b>
-                <small>{[pickTxt(l), gap(l)].filter(Boolean).join(' · ')}</small>
+                <small>{[pickTxt(l), l.result === 'half_lost' ? 'pierdută pe jumătate' : null, gap(l)].filter(Boolean).join(' · ')}</small>
               </span></span>
             ))} />
           ))}

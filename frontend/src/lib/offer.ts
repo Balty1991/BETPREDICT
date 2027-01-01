@@ -39,7 +39,7 @@ export function shortPickLabel(market: string, selection: string, fallback?: str
   if (parts.length === 2 && parts[0].trim().toLowerCase() === parts[1].trim().toLowerCase()) {
     return isMeasuredText(parts[0]) ? MEASURED_LABEL : parts[0].trim();
   }
-  if (market === 'bb' && text) return text;
+  if (market === 'bb' && text && !/^bb\b|\|/.test(text)) return text; // „bb a|a” e text brut: îl scrie plainPick
   return null;
 }
 

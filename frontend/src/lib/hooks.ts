@@ -34,7 +34,9 @@ function sameSettlement(a: Ticket[], b: Ticket[]) {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
     if (a[i] === b[i]) continue;
-    if (a[i].id !== b[i].id || a[i].status !== b[i].status || a[i].settled_legs !== b[i].settled_legs) return false;
+    if (a[i].id !== b[i].id || a[i].status !== b[i].status || a[i].settled_legs !== b[i].settled_legs
+      || a[i].total_odds !== b[i].total_odds || a[i].stake_lei !== b[i].stake_lei || a[i].cashout_lei !== b[i].cashout_lei
+      || a[i].legs.length !== b[i].legs.length || (b[i].played_as != null && a[i].legs !== b[i].legs)) return false;
   }
   return true;
 }

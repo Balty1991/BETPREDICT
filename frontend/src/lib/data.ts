@@ -110,10 +110,10 @@ export async function loadTicketsWon(): Promise<TicketsFile['tickets']> {
   return (await loadTicketsHistory()).filter((t) => t.status === 'won');
 }
 
-/** Câte selecții i-au lipsit unui bilet terminat: 1 (din minimum 4) sau 2 (din minimum 6); 0 = n-a fost la limită. La fel ca în pipeline. */
+/** Câte selecții i-au lipsit unui bilet terminat: 1 (din minimum 4) sau 2 (din minimum 6); 0 = n-a fost la limită. Jumătatea pierdută la linii asiatice se numără ca pierdută. La fel ca în pipeline. */
 export function nearMissed(t: TicketsFile['tickets'][number]): 0 | 1 | 2 {
   if (t.status !== 'lost' || !t.legs?.length || t.legs.some((l) => !l.result)) return 0;
-  const k = t.legs.filter((l) => l.result === 'lost').length;
+  const k = t.legs.filter((l) => l.result === 'lost' || l.result === 'half_lost').length;
   return k === 1 && t.legs.length >= 4 ? 1 : k === 2 && t.legs.length >= 6 ? 2 : 0;
 }
 

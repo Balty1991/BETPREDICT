@@ -145,6 +145,8 @@ export interface TicketLeg {
   score?: string | null;
   /** Câștigată la Superbet prin SuperAvantaj: echipa a condus cu 2 goluri, deși nu a câștigat meciul. */
   sa_saved?: boolean;
+  /** Rezultatul l-am pus eu, după Superbet (la noi lipsea sau selecția era anulată). */
+  my_result?: boolean;
   /** „1”/„2” în oferta SuperAvantaj: câștigă și la 2 goluri avans. */
   sa?: boolean;
   reasons?: string[];
@@ -262,6 +264,11 @@ export interface Ticket {
   /** copie a unui bilet al Robotului, marcată „jucat de mine” */
   followed?: boolean;
   played_at?: string;
+  /** „L-am jucat altfel”: id-ul biletului aplicației din care vine; `out_legs` = meciurile pe care nu le-am jucat */
+  played_as?: string;
+  out_legs?: TicketLeg[];
+  /** suma primită la închiderea anticipată (cash out), în lei */
+  cashout_lei?: number;
 }
 
 export interface TicketsFile {

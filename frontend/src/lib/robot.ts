@@ -562,8 +562,11 @@ export function legFactor(result: string | null | undefined, odds: number): numb
   return result === 'won' ? odds : result === 'lost' ? 0 : result === 'void' ? 1 : result === 'half_won' ? (1 + odds) / 2 : result === 'half_lost' ? 0.5 : null;
 }
 
+/** Cota mea de la Superbet față de produsul cotelor din aplicație („L-am jucat altfel”); 1 la celelalte bilete. */
+const myScale = (t: Pick<Ticket, 'legs' | 'played_as' | 'total_odds'>) => (t.played_as != null && t.total_odds > 0 ? t.total_odds / t.legs.reduce((a, l) => a * l.odds, 1) : 1);
+
 /** Cota reală a unui bilet decontat cu selecții anulate sau pe jumătate (cum o recalculează Superbet); null dacă nu e cazul. */
-export function settledOdds(t: Pick<Ticket, 'legs' | 'settled_odds'>): number | null {
+export function settledOdds(t: Pick<Ticket, 'legs' | 'settled_odds' | 'played_as' | 'total_odds'>): number | null {
   if (t.settled_odds) return t.settled_odds;
   if (!t.legs.length || !t.legs.some((l) => l.result === 'void' || l.result === 'half_won' || l.result === 'half_lost')) return null;
   let m = 1;
@@ -572,7 +575,7 @@ export function settledOdds(t: Pick<Ticket, 'legs' | 'settled_odds'>): number | 
     if (f == null || f === 0) return null;
     m *= f;
   }
-  return Math.round(m * 100) / 100;
+  return Math.round(m * myScale(t) * 100) / 100;
 }
 
 /** Câștigată fără ca echipa să bată: a condus cu 2 goluri (SuperAvantaj). */
@@ -602,7 +605,7 @@ export function settleTicket(t: Ticket, results: Map<number, MatchResult>): Tick
   // SuperBonus la plată: deloc dacă o selecție a fost salvată de SuperAvantaj; pe biletul făcut de mine se numără doar selecțiile câștigate
   const bonus = status === 'won' && t.superbonus
     ? legs.some(saSaved) ? 0 : t.kind === 'manual' ? bonusOn(legs.filter((l) => l.result === 'won').map((l) => l.odds)) : t.superbonus : t.superbonus;
-  return { ...t, ...(bonus === t.superbonus ? {} : { superbonus: bonus }), legs, status, settled_legs: settled, legs_count: legs.length, effective_odds: lost ? 0 : Math.round(eff * 100) / 100 };
+  return { ...t, ...(bonus === t.superbonus ? {} : { superbonus: bonus }), legs, status, settled_legs: settled, legs_count: legs.length, effective_odds: lost ? 0 : Math.round(eff * myScale(t) * 100) / 100 };
 }
 
 export function resultsFromDays(days: Array<Day | null>): Map<number, MatchResult> {
