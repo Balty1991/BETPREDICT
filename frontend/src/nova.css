@@ -503,3 +503,11 @@ button.nv-slot:active { background: hsl(var(--accent) / 0.5); }
 .nv-duel > * ~ figure, .nv-duel > * ~ .nv-duel-n { padding-top: 16px; border-top: 1px solid hsl(var(--nv-line)); }
 .nv-duel-n { font-size: 13.5px; line-height: 1.4; color: hsl(var(--muted-foreground)); }
 .nv-slot > .nv-mark { grid-column: 1; } .nv-slot > .nv-slot-go { grid-column: 4; }
+.nv-stake { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 12px; margin: 4px 0 14px; padding: 12px 14px; border: 1px solid hsl(var(--nv-line)); border-radius: 18px; background: hsl(var(--nv-surface)); }
+.nv-stake label { font-size: 16px; font-weight: 650; }
+.nv-stake-c { display: flex; align-items: center; gap: 6px; }
+.nv-stake-c button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: hsl(var(--primary) / 0.16); color: hsl(var(--primary)); }
+.nv-stake-c button:disabled { opacity: 0.4; }
+.nv-stake-c button svg { width: 20px; height: 20px; }
+.nv-stake-c input { width: 68px; height: 44px; border: 0; border-radius: 12px; background: transparent; text-align: center; font-size: 22px; font-weight: 700; color: hsl(var(--foreground)); }
+.nv-stake p { grid-column: 1 / -1; font-size: 13px; line-height: 1.35; color: hsl(var(--muted-foreground)); }

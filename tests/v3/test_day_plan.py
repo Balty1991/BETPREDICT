@@ -48,7 +48,7 @@ def test_list_is_filled_once_per_role_and_measured_against_all_tickets(conn):
     g = ticket(conn, "acca_sa", "sa50", 50, [1, 13, 14, 15, 16, 17], 1.95, 0.1)
     assert P.save(conn, NOW + timedelta(hours=1)) == 1 and P.save(conn, NOW + timedelta(hours=2)) == 0   # se completează doar ce lipsea
     d = P.doc(conn, NOW)
-    assert [(x["id"], x["role"], x["lei"]) for x in d["today"]] == [(a, "zece", 3), (g, "cincizeci", 2)] and d["week_lei"] == 5
+    assert [(x["id"], x["role"], x["lei"]) for x in d["today"]] == [(a, "zece", 5), (g, "cincizeci", 3)] and d["week_lei"] == 8
     assert [x["ticket"]["id"] for x in d["live"]] == [a, g] and "reasons" not in d["live"][0]["ticket"]
     settle(conn, a, "won", NOW + timedelta(hours=9))
     for x in (b, r, f):
@@ -56,9 +56,9 @@ def test_list_is_filled_once_per_role_and_measured_against_all_tickets(conn):
     d = P.doc(conn, NOW + timedelta(hours=10))
     t, o = d["total"], d["old"]
     won = 1.8 ** 4 + 0.04 * (1.8 ** 4 - 1)
-    assert (t["made"], t["n"], t["won"], t["lei"], t["pending"]) == (2, 1, 1, 3, 1) and t["back"] == pytest.approx(3 * won, abs=0.05)
+    assert (t["made"], t["n"], t["won"], t["lei"], t["pending"]) == (2, 1, 1, 5, 1) and t["back"] == pytest.approx(5 * won, abs=0.05)
     assert (o["made"], o["n"], o["won"], o["lei"]) == (5, 4, 1, 8) and o["back"] == pytest.approx(2 * won, abs=0.05)
-    assert d["chart"] == [{"day": "2026-12-29", "list": round(t["back"] - 3, 2), "old": round(o["back"] - 8, 2)}]
+    assert d["chart"] == [{"day": "2026-12-29", "list": round(t["back"] - 5, 2), "old": round(o["back"] - 8, 2)}]
     assert next(x for x in d["roles"] if x["role"] == "zece")["won"] == 1
 
 
@@ -97,7 +97,7 @@ def test_announcements(conn):
     P.save(conn, NOW)
     items = {i["id"]: i for i in N.doc(conn, P.doc(conn, NOW), NOW)["items"]}
     plan = items["plan-2026-12-29"]
-    assert plan["title"] == "Ce joc azi: 2 bilete, 5 lei" and plan["ch"] == "daily" and plan["lines"] == ["SuperAvantaj ~10 · cota 10,50 · 3 lei", "Claude pe 7 zile · cota 312 · 2 lei"]
+    assert plan["title"] == "Ce joc azi: 2 bilete, 7 lei" and plan["ch"] == "daily" and plan["lines"] == ["SuperAvantaj ~10 · cota 10,50 · 5 lei", "Claude pe 7 zile · cota 312 · 2 lei"]
     new = ticket(conn, "acca_r2", "r2_50", 50, [30, 31, 32, 33, 34, 35, 36], 1.75, 0.6, created=NOW + timedelta(hours=1))
     add = ticket(conn, "acca_sa", "sa50", 50, [37, 38, 39, 44, 45, 46, 47], 1.75, 0.1, created=NOW + timedelta(hours=1))
     later = NOW + timedelta(hours=2)
@@ -128,7 +128,7 @@ def test_announcements_carry_the_tier_and_its_group(conn):
     P.save(conn, NOW)
     plan = next(i for i in N.doc(conn, P.doc(conn, NOW), NOW)["items"] if i["id"].startswith("plan-"))
     # telefonul reface planul din „pool” când e limitată vreo cotă: trebuie să iasă aceeași listă
-    assert [x["line"] for x in plan["pool"]] == plan["lines"] and plan["slots"] == [1] and plan["left"] == 3 and "tier" not in plan["pool"][0] and plan["pool"][0]["m"] == []
+    assert [x["line"] for x in plan["pool"]] == plan["lines"] and plan["slots"] == [1] and plan["left"] == 5 and "tier" not in plan["pool"][0] and plan["pool"][0]["m"] == []
     night = NOW + timedelta(hours=14)
     settle(conn, a, "won", night)
     settle(conn, old, "lost", night, lost=20)

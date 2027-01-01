@@ -23,6 +23,8 @@ export interface Settings {
   showTest?: boolean;
   /** câte bilete se arată pe fiecare rubrică și cotă (vezi lib/counts); lipsă = toate */
   ticketCounts?: Record<string, number>;
+  /** miza mea pe fiecare fel de bilet din „Ce joc azi” (lei); lipsă = cea din listă */
+  planStakes?: Record<string, number>;
   pyramid: {
     startBank: number;
     withdrawSteps: number[];

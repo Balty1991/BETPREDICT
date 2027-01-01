@@ -19,8 +19,8 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 from betpredict.timeutil import RO_TZ, canon_utc
 
 SINCE = "2027-01-01"
-BUDGET = 60                              # lei pe săptămână, luni–duminică
-DAY_CAP = 15
+BUDGET = 90                              # lei pe săptămână, luni–duminică
+DAY_CAP = 20
 HOURS = (8, 21)                          # ora României: prima rulare face lista, următoarele completează ce lipsește
 FLOOR = 0.80                             # sub atât la 1 leu biletul nu intră (big win e loterie: fără prag)
 MARGIN_MIN = 20
@@ -35,17 +35,18 @@ KEEP_DAYS = 60
 @dataclass(frozen=True)
 class Role:
     id: str
-    lei: int
+    lei: float
     src: Tuple[Tuple[str, str], ...]     # (rubrica, treapta)
     daily: bool = False                  # True = unul pe zi; False = unul în așteptare, următorul când se încheie
     floor: float = FLOOR
 
 
+# mizele: cât joacă Alin de obicei (1.01.2027)
 ROLES = (Role("big", 2, (("acca_week", "w3"),), floor=0.0),
          Role("big1", 2, (("acca_week", "w4"),), floor=0.0),
-         Role("zece", 3, (("acca_sa", "sa10"), ("claude", "e10")), daily=True),
-         Role("cincizeci", 2, (("acca_sa", "sa50"),)),
-         Role("suta", 2, (("claude", "e100"), ("acca_sa", "sa100"))),
+         Role("zece", 5, (("acca_sa", "sa10"), ("claude", "e10")), daily=True),
+         Role("cincizeci", 3, (("acca_sa", "sa50"),)),
+         Role("suta", 2.5, (("claude", "e100"), ("acca_sa", "sa100"))),
          Role("tun", 2, (("claude", "week"), ("acca_week", "w2"), ("claude", "e500"))))
 BIG = ("big", "big1")
 
