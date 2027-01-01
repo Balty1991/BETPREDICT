@@ -31,9 +31,10 @@ def test_backfill(tmp_path):
 
 
 def test_widget_pick_prefers_upcoming():
-    from betpredict.publish.day import widget_pick
-    mk = lambda i, st, p: {"id": i, "status": st, "kickoff_utc": "2026-10-11T12:00:00Z", "home": {"name": f"H{i}"}, "away": {"name": "A"},
-                           "league": {"name": "L"}, "predictions": [{"recommended": True, "odds": 1.5, "p": p, "label": "1"}]}
-    out = widget_pick({"date": "2026-10-11", "matches": [mk(1, "finished", 0.9), mk(2, "notstarted", 0.7), mk(3, "notstarted", 0.6)]})
-    assert out["pick"]["match_id"] == 2
-    assert widget_pick({"matches": []})["pick"] is None
+    from betpredict.publish.best_pick import widget_pick
+    mk = lambda i, ko, res: {"match_id": i, "home": f"H{i}", "away": "A", "league": "L", "kickoff_utc": ko, "label": "1", "odds": 1.5, "p": 0.7, "result": res}
+    top = {"generated_at": "2026-10-11T12:00:00Z", "days": {"2026-10-11": [mk(1, "2026-10-11T11:00:00Z", "won"), mk(2, "2026-10-11T15:00:00Z", None), mk(3, "2026-10-11T16:00:00Z", None)]}}
+    assert widget_pick(top)["pick"]["match_id"] == 2
+    top["generated_at"] = "2026-10-11T18:00:00Z"
+    assert widget_pick(top)["pick"]["match_id"] == 3  # toate începute: ultima
+    assert widget_pick({**top, "days": {}})["pick"] is None
