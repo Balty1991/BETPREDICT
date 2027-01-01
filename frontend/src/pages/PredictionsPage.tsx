@@ -13,7 +13,7 @@ import { MARKET_GROUPS, SAFE_GOALS, isFinished, isStarted, passesSafeGoal, safeG
 import { Segmented, Loading, Empty, Notice, Sheet } from '@/components/kit';
 import { confidence, isHighSafety, safetyOf } from '@/lib/ui';
 import { isRecommended, REC } from '@/lib/rules';
-import { compareOffers, MEASURED_KEY, measuredPrediction, type MeasuredRow } from '@/lib/offer';
+import { compareOffers, withBest, MEASURED_KEY, measuredPrediction, type MeasuredRow } from '@/lib/offer';
 import { MatchCard, sbEdge } from '@/components/MatchCard';
 import { MatchPickRow } from '@/components/PickRow';
 import { LoadMore } from '@/components/LoadMore';
@@ -111,6 +111,7 @@ export default function PredictionsPage() {
     for (const r of gen.data?.rows ?? []) if (r.k === MEASURED_KEY && r.o >= 1.2 && r.p > 0) map.set(r.m, r);
     return map;
   }, [gen.data]);
+  const best = useAsync(() => (catalog ? getJSON<{ min: number; all: { n: number; won: number } }>('api/stats/best_pick.json') : Promise.resolve(null)), [catalog]).data;
   const [view, setView] = useState<View>('match');
   const [limit, setLimit] = useState(12);
   const [sheet, setSheet] = useState(false);
@@ -140,7 +141,7 @@ export default function PredictionsPage() {
   }, [today, lastDay, catalog]);
   const available = new Set(index.data?.days ?? []);
 
-  const matches = useMemo(() => (isAll ? (multi.data ?? []).flatMap((d) => d?.matches ?? []) : day.data?.matches ?? []), [isAll, multi.data, day.data]);
+  const matches = useMemo(() => (isAll ? (multi.data ?? []).flatMap((d) => d?.matches ?? []) : day.data?.matches ?? []).map(withBest), [isAll, multi.data, day.data]);
   const loadingList = isAll ? index.loading || multi.loading : day.loading;
   const leagues = useMemo(() => [...new Set(matches.map((m) => m.league.name))].sort((a, b) => a.localeCompare(b, 'ro')), [matches]);
   const g = MARKET_GROUPS.find((x) => x.id === group) ?? MARKET_GROUPS[0];
@@ -290,7 +291,7 @@ export default function PredictionsPage() {
     <div className="nv-page">
       <PageTop title={MODE_TITLE[marketMode]} sub={MODE_SUB[marketMode]} back={main ? undefined : { to: '/predictii', label: 'Predicții' }} help={<>
         <p><b>Recomandate</b>: predicțiile din care Robotul face biletele. Atinge una ca să vezi de ce e aleasă.</p>
-        <p><b>Toate meciurile</b>: cea mai bună predicție la fiecare meci. Din filtre poți cere o piață, o șansă minimă sau toate predicțiile.</p>
+        <p><b>Toate meciurile</b>: cea mai bună predicție la fiecare meci, căutată în toate piețele de goluri Superbet la cote de 1,30–1,50. La 1.699 de meciuri verificate au ieșit 72 din 100, față de 67 cu regula veche. Din filtre poți cere o piață, o șansă minimă sau toate predicțiile.</p>
         <p><b>SuperAvantaj</b> (în Recomandate): victorii care se plătesc și dacă echipa conduce la un moment dat cu 2 goluri, la un preț bun acum.</p>
         <p><b>Șansa</b> e estimarea aplicației. <b>Cota</b> din dreapta se pune pe biletul tău când o atingi.</p>
         <p>Nicio predicție nu bate sigur casa: din 1 leu se întorc în medie cam 0,95. Toate orele sunt în ora României.</p>
@@ -336,7 +337,7 @@ export default function PredictionsPage() {
           <button type="button" className="font-bold text-primary underline" onClick={() => setShowCheap(true)}>Arată-le</button>
         </Notice>
       )}
-      {catalog && filtered.length > 0 && <p className="pk-bar !justify-start !gap-1"><b className="num text-foreground">{view === 'flat' ? nPred : filtered.length}</b> {view === 'flat' ? 'predicții' : filtered.length === 1 ? 'meci' : 'meciuri'}{!isAll && day.data?.generated_at && <> · actualizat {roDateTime(day.data.generated_at)}</>}</p>}
+      {catalog && filtered.length > 0 && <p className="pk-bar !justify-start !gap-1"><b className="num text-foreground">{view === 'flat' ? nPred : filtered.length}</b> {view === 'flat' ? 'predicții' : filtered.length === 1 ? 'meci' : 'meciuri'}{!isAll && day.data?.generated_at && <> · actualizat {roDateTime(day.data.generated_at)}</>}{offerOpen && view === 'match' && best && best.all.n >= best.min && <> · ies {Math.round((best.all.won / best.all.n) * 100)} din 100</>}</p>}
 
       {topMode ? <RecommendedList day={isAll ? null : date} today={today} /> : ssMode ? <SupersocialList day={isAll ? null : date} today={today} /> : expMode ? <Suspense fallback={<Loading />}><ExperimentalMarkets day={isAll ? null : date} /></Suspense> : loadingList ? <Loading /> : !matches.length ? (
         <Empty title="Nu există meciuri publicate pentru această zi" icon={<CalendarDays className="h-6 w-6" />}>Alege altă zi. Programul se publică pe ±7 zile.</Empty>

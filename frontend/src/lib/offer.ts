@@ -1,4 +1,4 @@
-import type { Prediction } from './types';
+import type { Match, Prediction } from './types';
 import { isRecommended } from './rules';
 
 /** Singura combinație măsurată pe arhivă. Nu e un pont nou și nu e șansa biletului. */
@@ -43,9 +43,18 @@ export function shortPickLabel(market: string, selection: string, fallback?: str
   return null;
 }
 
+/** Predicțiile meciului cu cea mai bună dintre ele marcată și pusă prima (`best_pick`); fără ea, neschimbate. */
+export function withBest(m: Match): Match {
+  const b = m.best_pick;
+  if (!b) return m;
+  const same = b.same_id == null ? undefined : m.predictions.find((p) => p.id === b.same_id);
+  return { ...m, predictions: same ? [{ ...same, is_best: true }, ...m.predictions.filter((p) => p !== same)] : [{ ...b, is_best: true }, ...m.predictions] };
+}
+
 /** Ce merită pus în față. Nu schimbă modelul: doar nu promovează cota sub 1,30 și pune combinația măsurată prima. */
 export function offerTier(p: Prediction): number {
   const o = p.odds ?? 0;
+  if (p.is_best) return 6;
   if (isMeasuredPick(p) && o >= 1.2 && o <= 2.5) return 5;
   if (isRecommended(p)) return 4;
   const ev = p.ev ?? (o > 1 ? p.p * o - 1 : -1);

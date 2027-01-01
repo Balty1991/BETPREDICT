@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router';
 import { ArrowLeft, TrendingDown, TrendingUp, Minus, ShieldAlert, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 import { useAsync, getJSON } from '@/lib/fetcher';
+import { withBest } from '@/lib/offer';
 import { findMatch, loadMatchContext } from '@/lib/data';
 import { useStore } from '@/lib/store';
 import { roTime, roDay, dayLabel, odds as fo, pct } from '@/lib/format';
@@ -382,14 +383,15 @@ export default function MatchPage() {
   const tab: Tab = picked ?? (an.data ? 'an' : 'pred');
   if (!res.data && an.data) return <AnalysisOnly a={an.data} />;
   if (!res.data) return <Empty title="Meciul nu a fost găsit">Poate e în afara ferestrei publicate (−3 / +7 zile). <Link className="text-primary underline" to="/bilete">Înapoi la bilete</Link></Empty>;
-  const { match: m, day } = res.data;
+  const { match: raw, day } = res.data;
+  const m = withBest(raw);
   const grouped = new Map<string, Prediction[]>();
   for (const p of m.predictions) { const k = marketKey(p.market, p.line); grouped.set(k, [...(grouped.get(k) ?? []), p]); }
   const sorted = [...grouped.entries()].sort((a, b) => marketOrder(a[0]) - marketOrder(b[0]));
   const CORE = ['1x2', 'double_chance', 'draw_no_bet', 'over_under', 'btts'];
   const core = sorted.filter(([, ps]) => CORE.includes(ps[0].market));
   const rest = sorted.filter(([, ps]) => !CORE.includes(ps[0].market));
-  const pick = m.predictions.find((p) => p.is_pick || p.id === m.pick_id);
+  const pick = m.predictions.find((p) => p.is_best) ?? m.predictions.find((p) => p.is_pick || p.id === m.pick_id);
   return (
     <div className="space-y-4">
       <Link to="/bilete" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Bilete</Link>
@@ -408,9 +410,9 @@ export default function MatchPage() {
         {pick && (
           <div className="pick-panel relative mt-5 rounded-2xl p-3.5 text-sm">
             <div className="flex items-center gap-3">
-              <ProbRing p={pick.p} size={56} label="Probabilitate Robot" />
+              <ProbRing p={pick.p} size={56} label="Șansă" />
               <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-primary">Pontul Robotului</div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-primary">{pick.is_best ? 'Cea mai bună predicție' : 'Pontul Robotului'}</div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-2"><b className="text-xl">{pick.label}</b><GradeBadge grade={pick.grade} />{pick.recommended && <Badge tone="win">recomandat</Badge>}</div>
               </div>
               <div className="slip-odds shrink-0 rounded-2xl px-3 py-2 text-center">

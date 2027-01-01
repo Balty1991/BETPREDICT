@@ -126,6 +126,13 @@ def late_value_step(conn: sqlite3.Connection, now: Optional[datetime], report: D
 def publish_all(conn: sqlite3.Connection, out_root: Path, today: date, days_back: int, days_ahead: int,
                 report: Dict[str, Any], step: str) -> None:
     days = [today + timedelta(days=o) for o in range(-days_back, days_ahead + 1)]
+    try:  # cea mai bună predicție a fiecărui meci, din toate piețele; înaintea zilelor, care o afișează
+        from betpredict.publish import best_pick
+
+        report.setdefault("steps", {})["best_pick"] = best_pick.update(conn)
+        best_pick.publish(conn, out_root)
+    except Exception as exc:  # noqa: BLE001
+        report.setdefault("warnings", []).append({"step": "best_pick", "error": f"{type(exc).__name__}: {exc}"})
     for d in days:
         write_day(conn, d, out_root)
     try:

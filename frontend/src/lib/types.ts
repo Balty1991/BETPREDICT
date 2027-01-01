@@ -38,6 +38,8 @@ export interface Prediction {
   safety?: number | null;
   safety_high?: boolean;
   is_pick?: boolean;
+  /** cea mai bună predicție a meciului, din toate piețele Superbet */
+  is_best?: boolean;
   recommended?: boolean;
   robot_version?: string;
   market_healthy?: boolean;
@@ -104,6 +106,8 @@ export interface Match {
   superbet_event_id?: string | null;
   predictions: Prediction[];
   pick_id?: number | string | null;
+  /** cea mai bine plătită predicție a meciului la cote 1,30–1,50; `same_id` = e deja în `predictions` */
+  best_pick?: (Prediction & { same_id?: number | string }) | null;
   /** Piața aleasă pentru acest meci (valoare, cea mai sigură, sau niciun pariu). */
   market_pick?: MarketPick | null;
 }

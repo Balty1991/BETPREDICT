@@ -67,9 +67,9 @@ function statusClass(m: Match) {
 /** Etichetă doar când regula existentă o justifică. „Selecție” e fallback neutru, nu o recomandare. */
 export function PickMark({ p, fallback }: { p: Prediction; fallback?: string }) {
   const rec = isRecommended(p);
-  const text = rec ? 'Recomandat' : p.is_pick ? 'Pont' : fallback;
+  const text = p.is_best ? 'Cea mai bună' : rec ? 'Recomandat' : p.is_pick ? 'Pont' : fallback;
   if (!text) return null;
-  return <span className={cn('text-[10px] font-bold uppercase tracking-[0.14em]', rec || p.is_pick ? 'text-primary' : 'text-muted-foreground')}>{text}</span>;
+  return <span className={cn('text-[10px] font-bold uppercase tracking-[0.14em]', p.is_best || rec || p.is_pick ? 'text-primary' : 'text-muted-foreground')}>{text}</span>;
 }
 
 function MatchKick({ m }: { m: Match }) {

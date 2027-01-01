@@ -205,6 +205,12 @@ def build_day(conn: sqlite3.Connection, day: date) -> Dict[str, Any]:
             "market_pick": None,
         })
     _attach_market_picks(conn, matches)
+    try:
+        from betpredict.publish.best_pick import attach
+
+        attach(conn, matches)
+    except Exception as exc:  # noqa: BLE001 — fără ea rămâne predicția principală
+        print(f"[day] best_pick: {type(exc).__name__}: {exc}")
     return {
         "schema": DAY_SCHEMA,
         "date": day.isoformat(),
