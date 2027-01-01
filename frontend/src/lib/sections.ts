@@ -48,7 +48,7 @@ export const wonOdds = (t: Ticket) => cashed(t) ?? settledOdds(t) ?? t.total_odd
 /** Cât încasezi la 1 leu: cota plătită, plus SuperBonusul aplicat pe câștig (ca în pipeline). */
 export const paid = (t: Ticket) => { const c = cashed(t); if (c != null) return c; if (t.paid != null) return t.paid; const o = wonOdds(t); return o + (t.superbonus ?? 0) * Math.max(0, o - 1); };
 
-export interface Tally { n: number; won: number; pending: number; profit: number; roi: number | null; best: number | null; expected: number }
+export interface Tally { n: number; won: number; pending: number; profit: number; roi: number | null; best: number | null; expected: number; /** câte ar trebui să iasă după cote ca să fii pe zero */ even: number; /** cele mai multe câștigate în aceeași zi */ day: number }
 /** Câștigate, terminate și rezultatul la miză egală (1 leu pe bilet). */
 export function tally(list: Ticket[]): Tally {
   const done = list.filter(isSettled);
@@ -58,8 +58,26 @@ export function tally(list: Ticket[]): Tally {
     n: done.length, won: won.length, pending: list.filter((t) => cashed(t) == null && (!t.status || t.status === 'pending') && !isLostTicket(t)).length,
     profit, roi: done.length ? profit / done.length : null, best: won.length ? Math.max(...won.map(wonOdds)) : null,
     expected: done.reduce((s, t) => s + (t.p_ticket ?? 0), 0),
+    even: done.reduce((s, t) => s + (t.total_odds > 1 ? 1 / t.total_odds : 0), 0),
+    day: Math.max(0, ...Object.values(won.reduce<Record<string, number>>((m, t) => { const d = t.date ?? '?'; m[d] = (m[d] ?? 0) + 1; return m; }, {}))),
   };
 }
+
+/** Treptele de cotă, aceleași la toate rubricile: cote de 10 și de 5.000 într-un singur procent nu spun nimic. */
+export type Band = 'sub' | '10' | '50' | '100' | 'big';
+export const BANDS: { id: Band; label: string; says: string; has: (o: number) => boolean }[] = [
+  { id: 'sub', label: 'Sub 200', says: 'Toate biletele cu cota sub 200.', has: (o) => o < 200 },
+  { id: '10', label: '~10', says: 'Biletele cu cota între 5 și 25.', has: (o) => o >= 5 && o < 25 },
+  { id: '50', label: '~50', says: 'Biletele cu cota între 25 și 75.', has: (o) => o >= 25 && o < 75 },
+  { id: '100', label: '~100', says: 'Biletele cu cota între 75 și 200.', has: (o) => o >= 75 && o < 200 },
+  { id: 'big', label: '200+', says: 'La cotele astea iese rar câte unul. Abia după mii de bilete se vede dacă merg.', has: (o) => o >= 200 },
+];
+export const inBand = (list: Ticket[], id: Band) => { const b = BANDS.find((x) => x.id === id)!; return list.filter((t) => b.has(Number(t.total_odds) || 0)); };
+
+/** Prea puține bilete pentru o concluzie: după cote, nici nu era de așteptat să iasă măcar 3. */
+export const early = (t: Pick<Tally, 'n' | 'even'>) => t.n > 0 && t.even < 3;
+/** Peste jumătate din câștiguri au venit în aceeași zi (de obicei bilete cu aceleași meciuri). */
+export const oneDay = (t: Pick<Tally, 'won' | 'day'>) => t.won >= 3 && t.day > t.won / 2;
 
 const VAR: Record<string, string> = {
   m5: 'sub 5', m10: '~10', m50: '~50', m100: '~100', m500: '~500',

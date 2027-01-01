@@ -22,8 +22,8 @@ const names = (rs: Row[]) => rs.map(nameOf).join(', ').replace(/, ([^,]*)$/, ' �
 
 export function contestLine(d: ContestDoc): string {
   const up = d.methods.filter((r) => r.verdict === 'better'), down = d.methods.filter((r) => r.verdict === 'worse');
-  if (up.length) return `Clar mai bine decât restul: ${names(up)}`;
-  if (down.length) return `Clar mai slab decât restul: ${names(down)}`;
+  if (up.length) return `Alege meciurile cel mai bine: ${names(up)}`;
+  if (down.length) return `Alege meciurile cel mai slab: ${names(down)}`;
   const same = d.methods.filter((r) => r.verdict === 'same');
   return same.length > 1 ? `${names(same)} aleg la fel de bine` : 'Încă nicio metodă nu e clar mai bună';
 }

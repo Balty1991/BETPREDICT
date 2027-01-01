@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router';
 import { Activity, CalendarDays, Flag, LineChart, Swords, Trophy } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { todayRo, addDays } from '@/lib/format';
-import { SECTIONS, sectionOf, sectionTitle, tally, variantLabel, isSettled, isWon, wonOdds, type SectionDef } from '@/lib/sections';
+import { SECTIONS, sectionOf, sectionTitle, tally, variantLabel, isSettled, isWon, wonOdds, BANDS, inBand, early, oneDay, type Band, type SectionDef, type Tally } from '@/lib/sections';
 import { useSections, useWonTickets } from '@/lib/useSections';
 import { TicketRow } from '@/components/TicketCard';
 import { Empty, Skeleton } from '@/components/kit';
@@ -13,7 +13,7 @@ import { HealthReport, SignalsCard } from '@/components/HealthReport';
 import { Pyramid140Stats } from '@/components/Pyramid140View';
 import { CornerTrack, NearMiss, RuleCheck, TrackStats } from '@/components/tickets/stats';
 import type { CornerDoc, RuleDoc, TrackDoc } from '@/components/tickets/shared';
-import { Figures, Head, More, NavRow, PageTop, SecMark, Switcher, acc, oddTxt, roiTone, roiTxt } from '@/components/nova/ui';
+import { Figures, Head, More, NavRow, PageTop, SecMark, Switcher, acc, oddTxt, resTone, resTxt } from '@/components/nova/ui';
 import { CornerTrialPage, cornerTrialLine, useCornerTrial } from '@/components/CornerTrial';
 import { ContestPage, contestLine, useContest } from '@/components/Contest';
 import { WinsHero } from '@/components/nova/Hero';
@@ -25,7 +25,8 @@ const HELP = (
     <p><b>Câștigate din terminate</b>: 12/92 înseamnă că din 92 de bilete încheiate au ieșit 12.</p>
     <p><b>Rezultatul în procente</b> e la miză egală pe fiecare bilet, cu SuperBonus: +20% înseamnă că la 100 de lei puși ai fi rămas cu 120.</p>
     <p>O selecție anulată sau pierdută pe jumătate scade cota plătită. Cifrele folosesc cota plătită, nu pe cea scrisă la început.</p>
-    <p>La cotele mari un singur bilet câștigat mută mult procentul. Sub câteva sute de bilete, cifrele arată mai mult norocul decât metoda.</p>
+    <p><b>Prea devreme</b> înseamnă că sunt prea puține bilete ca să fi ieșit vreunul. Un procent <b>gri</b> vine din foarte puține câștiguri sau dintr-o singură zi norocoasă. Nu te baza încă pe el.</p>
+    <p><b>Cotele se judecă separat.</b> La 200+ iese rar câte un bilet, iar pus la un loc cu cele de ~10 strica procentul tuturor.</p>
   </>
 );
 
@@ -48,13 +49,14 @@ function Sub({ title, sub, children }: { title: string; sub: string; children: R
 }
 
 function Hub() {
-  const { lists, tallies, loading } = useSections();
+  const { lists, loading } = useSections();
   const contest = useContest().data;
   const trial = useCornerTrial();
   const wonAll = useMemo(() => allWon(lists), [lists]);
   const week = addDays(todayRo(), -6);
   const best = wonAll.filter((t) => t.kind !== 'pyramid').reduce<Ticket | null>((b, t) => (!b || wonOdds(t) > wonOdds(b) ? t : b), null);
-  const shown = SECTIONS.filter((s) => tallies[s.id].n + tallies[s.id].pending > 0 || s.id === 'mele');
+  const [band, setBand] = useState<Band>('sub');
+  const rows = useMemo(() => SECTIONS.map((s) => ({ s, t: tally(inBand(lists[s.id], band)) })).filter((x) => x.t.n + x.t.pending > 0 || (band === 'sub' && x.s.id === 'mele')), [lists, band]);
   return (
     <div className="nv-page">
       <PageTop title="Statistici" sub="Cifrele și biletele câștigate, pe rubrici" help={HELP} />
@@ -63,14 +65,17 @@ function Hub() {
 
       <section>
         <Head title="Pe rubrici" />
-        {loading ? <Skeleton className="h-72 w-full rounded-3xl" /> : (
+        <div className="nv-chips mb-2" role="group" aria-label="Cota biletelor">
+          {BANDS.map((b) => <button key={b.id} type="button" aria-pressed={band === b.id} onClick={() => setBand(b.id)}>{b.label}</button>)}
+        </div>
+        <p className="nv-cap mb-3 mt-0">{BANDS.find((b) => b.id === band)!.says}</p>
+        {loading ? <Skeleton className="h-72 w-full rounded-3xl" /> : !rows.length ? <Empty title="Niciun bilet la cota asta">Alege altă cotă de mai sus.</Empty> : (
           <div className="nv-list">
-            {shown.map((s) => {
-              const t = tallies[s.id];
+            {rows.map(({ s, t }) => {
               return (
                 <NavRow key={s.id} to={`/statistici?rubrica=${s.id}`} mark={<SecMark id={s.id} />} name={s.name}
-                  hint={t.n ? <><b className={cn('num', t.won && 'text-win')}>{t.won}</b> din <span className="num">{t.n}</span> câștigate{t.pending ? ` · ${t.pending} în joc` : ''}</> : t.pending ? `${t.pending} în joc, niciunul terminat` : 'niciun bilet încă'}
-                  right={<span className={cn('nv-val nv-pill num', roiTone(t.roi) === 'win' && 'text-win', roiTone(t.roi) === 'loss' && 'text-loss')}>{roiTxt(t.roi)}</span>} />
+                  hint={t.n ? <><b className={cn('num', t.won && 'text-win')}>{t.won}</b> din <span className="num">{t.n}</span> câștigate{oneDay(t) ? ` · ${t.day} într-o zi` : ''}</> : t.pending ? `${t.pending} în joc, niciunul terminat` : 'niciun bilet încă'}
+                  right={<Res t={t} />} />
               );
             })}
           </div>
@@ -88,6 +93,11 @@ function Hub() {
       </section>
     </div>
   );
+}
+
+function Res({ t }: { t: Tally }) {
+  const soon = early(t) && !t.won;
+  return <span className={cn('nv-val nv-pill num', soon && 'is-soon', resTone(t) === 'win' && 'text-win', resTone(t) === 'loss' && 'text-loss', (early(t) || oneDay(t)) && 'text-muted-foreground')}>{resTxt(t)}</span>;
 }
 
 const allWon = (lists: ReturnType<typeof useSections>['lists']) => {
@@ -141,6 +151,7 @@ function SectionStats({ sec }: { sec: SectionDef }) {
   const [view, setView] = useState<View>('won');
   const list = lists[sec.id];
   const t = tallies[sec.id];
+  const low = useMemo(() => tally(inBand(list, 'sub')), [list]), big = useMemo(() => tally(inBand(list, 'big')), [list]);
   const deep = ['robot', 'cornere', 'piramida', 'test', 'extra'].includes(sec.id);
   const last = list.filter(isSettled).slice(0, 20).reverse();
   return (
@@ -149,8 +160,8 @@ function SectionStats({ sec }: { sec: SectionDef }) {
       <div className="nv-panel nv-panel-acc">
         <Figures items={[
           { k: 'Câștigate', v: loading ? '…' : <>{t.won}<small>/{t.n}</small></>, tone: t.won ? 'win' : '' },
-          { k: 'Rezultat', v: loading ? '…' : roiTxt(t.roi), tone: roiTone(t.roi) },
-          { k: 'Cota max', v: loading ? '…' : oddTxt(t.best) },
+          { k: big.n ? 'Sub 200' : 'Rezultat', v: loading ? '…' : !low.n ? '—' : early(low) && !low.won ? <small>prea devreme</small> : resTxt(low), tone: resTone(low) },
+          big.n ? { k: 'Peste 200', v: <>{big.won}<small>/{big.n}</small></>, tone: big.won ? 'win' as const : '' as const } : { k: 'Cota max', v: loading ? '…' : oddTxt(t.best) },
           { k: 'În joc', v: loading ? '…' : t.pending },
         ]} />
         {last.length > 3 && (
@@ -159,6 +170,7 @@ function SectionStats({ sec }: { sec: SectionDef }) {
           </div>
         )}
         {last.length > 3 && <p className="nv-cap">Ultimele {last.length} terminate, cel mai nou la dreapta</p>}
+        {!loading && (oneDay(low) || (early(low) && low.won > 0)) && <p className="nv-cap">{oneDay(low) ? `${low.day} din cele ${low.won} câștigate au ieșit în aceeași zi, deci poate fi doar noroc.` : 'Sunt încă puține bilete: un singur câștig mută mult procentul.'}</p>}
       </div>
 
       <Switcher<View> label="Ce vezi" value={view} onChange={setView} options={[
@@ -195,10 +207,10 @@ function Tiers({ list }: { list: Ticket[] }) {
           <tr key={k}><th scope="row">{k}</th>
             <td className="num"><b className={t.won ? 'text-win' : ''}>{t.won}</b>/{t.n}</td>
             <td className="num">{t.n ? t.expected.toFixed(1).replace('.', ',') : '—'}</td>
-            <td className={cn('num font-bold', roiTone(t.roi) === 'win' && 'text-win', roiTone(t.roi) === 'loss' && 'text-loss')}>{roiTxt(t.roi)}</td></tr>
+            <td className={cn('num font-bold', resTone(t) === 'win' && 'text-win', resTone(t) === 'loss' && 'text-loss', (early(t) || oneDay(t)) && 'font-medium text-muted-foreground')}>{resTxt(t)}</td></tr>
         ))}</tbody>
       </table>
-      <p className="nv-cap">„Așteptat” = câte ar fi trebuit să iasă după șansele scrise pe bilete.</p>
+      <p className="nv-cap">„Așteptat” = câte ar fi trebuit să iasă după șansele scrise pe bilete. Gri sau „prea devreme” = prea puține bilete ca să tragi o concluzie.</p>
     </div>
   );
 }

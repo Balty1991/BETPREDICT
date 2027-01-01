@@ -2,7 +2,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { CalendarRange, ArrowLeft, Bot, ChevronDown, ChevronRight, Flag, FlaskConical, Goal, HelpCircle, Layers, Plus, Sparkles, Ticket as TicketIcon, Brain, Zap, type LucideIcon } from 'lucide-react';
 import { Sheet } from '@/components/kit';
-import type { SectionId } from '@/lib/sections';
+import { early, oneDay, type SectionId, type Tally } from '@/lib/sections';
 import { cn } from '@/lib/utils';
 
 /** Piesele „Nova”: aceleași pe toate paginile, ca fiecare lucru să arate și să se poarte la fel oriunde. */
@@ -113,5 +113,8 @@ export function More({ title, hint, icon, open: initial = false, children, id }:
 }
 
 export const roiTxt = (x: number | null | undefined) => (x == null ? '—' : `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(Math.round(x * 100)).toLocaleString('ro-RO')}%`);
+/** Rezultatul unei rubrici: gri cât sunt prea puține bilete sau câștigurile vin dintr-o singură zi, „prea devreme” în loc de −100% dacă încă n-avea cum să iasă vreunul. */
+export const resTxt = (t: Tally) => (early(t) && !t.won ? 'prea devreme' : roiTxt(t.roi));
+export const resTone = (t: Tally) => (early(t) || oneDay(t) ? '' : roiTone(t.roi));
 export const roiTone = (x: number | null | undefined): 'win' | 'loss' | '' => (x == null || x === 0 ? '' : x > 0 ? 'win' : 'loss');
 export const oddTxt = (n: number | null | undefined) => (n == null ? '—' : n >= 100 ? Math.round(n).toLocaleString('ro-RO') : n.toFixed(2));
