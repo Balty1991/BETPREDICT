@@ -55,7 +55,7 @@ function FunBanner({ t }: { t: Ticket }) {
 /** Cât se întoarce în medie la 100 de lei: marja casei pe fiecare selecție, plus SuperBonusul. */
 function ValueLine({ t }: { t: Ticket }) {
   const v = ticketValue(t);
-  if (v == null) return null;
+  if (v == null || t.kind === 'acca_promo') return null; // la promoție valoarea vine din pariul gratuit, spusă pe cardul ei
   const sa = t.kind === 'acca_sa' || t.variant === 'w5';
   const n = t.legs.length, bonus = t.superbonus ?? 0;
   // la biletele doar din SuperAvantaj o spun deja motivele biletului
@@ -134,6 +134,7 @@ export function ticketTitle(t: Ticket) {
     return names[t.variant ?? ''] ?? (v ? `Cornere ${v.toLocaleString('ro-RO')}+` : 'Cornere');
   }
   if (t.created_by === 'user') return t.variant === 'altfel' && t.variant_label ? `Al meu · ${t.variant_label}` : 'Biletul meu';
+  if (t.kind === 'acca_promo') return 'Promoția SuperLiga';
   if (t.kind === 'acca_sa' || t.kind === 'acca_r2') return sectionTitle(t) ?? 'SuperAvantaj';
   if (isWeek(t)) return t.kind === 'claude' ? 'Bilet Claude pe 7 zile' : sectionTitle(t) ?? '7 zile';
   if (t.kind === 'claude') return `Bilet Claude ~${(t.target_odds ?? Math.round(t.total_odds)).toLocaleString('ro-RO')}${t.variant?.startsWith('c') ? ' · clasic' : ''}`;
@@ -164,7 +165,7 @@ export function useTicketPlay(t: Ticket) {
   const dayLeft = useStore((s) => Math.max(0, dailyCapLei(s.settings) - daySpent(s.myTickets, new Date(), s.settings.weeklyBudget ?? 50)));
   const rawSugg = t.status === 'pending' || !t.status ? (budget > 0 ? budgetLei(t, budget, placed ? Math.max(0, spent - (Number(t.stake) || 0)) : spent) : suggestedLei(t, bank)) : null;
   // plafonul zilnic: miza sugerată nu trece de ce a mai rămas azi (pe toate biletele)
-  const sugg = rawSugg != null && budget > 0 && !placed ? (dayLeft >= 1 ? Math.min(rawSugg, Math.floor(dayLeft)) : null) : rawSugg;
+  const sugg = t.kind === 'acca_promo' ? 26 /* miza minimă cerută de promoție */ : rawSugg != null && budget > 0 && !placed ? (dayLeft >= 1 ? Math.min(rawSugg, Math.floor(dayLeft)) : null) : rawSugg;
   const copy = () => {
     const txt = [`BETPREDICT · ${ticketTitle(t)} · cotă ${fo(t.total_odds)}`, ...t.legs.map((l) => `${roKickoff(l.kickoff_utc)} ${l.home} – ${l.away}: ${plainPick(l.market, l.line, l.selection, l.label)} @ ${fo(l.odds)}`)].join('\n');
     navigator.clipboard?.writeText(txt).then(() => toast.success('Bilet copiat'), () => toast.error('Nu am putut copia'));
@@ -237,7 +238,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
   const safe = isSafeTicket(t) && t.created_by !== 'user';
   const ticketPlayable = t.playable === true;
   const isSupersocial = t.kind === 'acca_stil' || t.variant === 'stil_supersocial';
-  const negEv = !playMode && t.created_by !== 'user' && !t.followed && t.kind !== 'pyramid' && t.kind !== 'claude' && t.kind !== 'acca_calea' && t.kind !== 'acca_safe'
+  const negEv = !playMode && t.kind !== 'acca_promo' && t.created_by !== 'user' && !t.followed && t.kind !== 'pyramid' && t.kind !== 'claude' && t.kind !== 'acca_calea' && t.kind !== 'acca_safe'
     && (isSupersocial ? ticketPlayable && (t.informational || (t.ev ?? 0) < 0)
       : t.kind !== 'acca_stil' && t.variant !== 'stil_supersocial' && (t.informational || (t.ev ?? 0) < 0));
   const Icon = t.kind === 'pyramid' ? Triangle : t.created_by === 'user' ? User : safe ? ShieldCheck : TicketIcon;
@@ -248,7 +249,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
   const exper = !ticketPlayable && (t.paper === true || ['acca_test', 'acca_stil', 'acca_mono'].includes(t.kind ?? '') || t.variant === 'stil_supersocial');
   const hasBoost = t.kind !== 'acca_boost' && t.legs.some((l) => l.market === 'boost');
   const chip = t.variant === 't100' || t.variant === 't1000' || t.variant === 't10000' ? (t.bucket ?? '') : t.lottery ? 'Loterie' : t.kind === 'acca_stil' || t.variant === 'stil_supersocial' ? '' : (t.bucket ?? '').replace(/\(vechi\)/i, '').trim();
-  const variantNote = !isWeek(t) && t.kind !== 'acca_sa' && t.kind !== 'acca_r2' && t.kind !== 'pyramid' && t.kind !== 'claude' && t.kind !== 'acca_stil' && t.variant !== 'stil_supersocial' && !safe && t.variant_label && t.target_odds && /[a-z0-9]/i.test(t.variant_label) && !t.variant_label.includes('_') ? t.variant_label.replace(/[\s·]+$/, '') : null;
+  const variantNote = !isWeek(t) && t.kind !== 'acca_promo' && t.kind !== 'acca_sa' && t.kind !== 'acca_r2' && t.kind !== 'pyramid' && t.kind !== 'claude' && t.kind !== 'acca_stil' && t.variant !== 'stil_supersocial' && !safe && t.variant_label && t.target_odds && /[a-z0-9]/i.test(t.variant_label) && !t.variant_label.includes('_') ? t.variant_label.replace(/[\s·]+$/, '') : null;
   return (
     <article id={`bilet-${t.id}`} data-product={t.kind === 'pyramid' ? 'pyr' : t.kind === 'acca_corners' ? 'corners' : 'other'} className={cn('card card-hover flex flex-col overflow-hidden scroll-mt-24', wanted && 'bilet-focus', t.status === 'won' && 'border-[hsl(var(--win)/0.5)]', t.status === 'lost' && 'opacity-85')}>
       <header className={cn('flex items-center gap-2.5 px-4 pb-2.5 pt-3.5', t.kind === 'pyramid' ? 'ticket-top-pyr' : safe ? 'ticket-top-safe' : 'ticket-top')}>

@@ -199,6 +199,8 @@ export interface MarketPick {
 
 export interface Ticket {
   id: number | string;
+  /** biletul promoției SuperLiga: ora primului meci al etapei */
+  round_first?: string;
   kind: string; // acca_safe | acca_50 | acca_100 | acca_500 | pyramid | manual
   /** „Bilet sigur” (cote mici, publicat mereu, poate avea EV negativ) */
   safe?: boolean;

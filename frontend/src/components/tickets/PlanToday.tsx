@@ -9,6 +9,7 @@ import { dayLabel, roDay, roTime, todayRo } from '@/lib/format';
 import { useNow } from '@/lib/hooks';
 import { ROLE_NAME, usePlan, type PlanDoc, type PlanLive, type PlanRole, type PlanSum } from '@/lib/plan';
 import { SECTIONS } from '@/lib/sections';
+import { PromoCard } from './PromoCard';
 import { actions, useStore } from '@/lib/store';
 import { weekStart } from '@/lib/stake';
 import { afterTax } from '@/lib/value';
@@ -223,6 +224,8 @@ export function PlanToday() {
         </>}
         {d && <span className="nv-plan-week"><span className="nv-plan-track"><i style={{ width: `${Math.min(100, (week / d.budget) * 100)}%` }} /></span><span className="num">Săptămâna asta: {ro(week)} din {d.budget} lei</span></span>}
       </section>
+
+      <PromoCard free={live.find((x) => x.role === 'zece' && kick(x) > now)?.ticket} />
 
       {d && GROUPS.map((g, i) => (
         <section key={g.name} aria-label={g.name}>

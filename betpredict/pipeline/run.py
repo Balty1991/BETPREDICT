@@ -133,6 +133,13 @@ def publish_all(conn: sqlite3.Connection, out_root: Path, today: date, days_back
         best_pick.publish(conn, out_root)
     except Exception as exc:  # noqa: BLE001
         report.setdefault("warnings", []).append({"step": "best_pick", "error": f"{type(exc).__name__}: {exc}"})
+    try:  # modelul de cornere, pe probă: doar notat, nu intră pe bilete
+        from betpredict.publish import corner_trial
+
+        report["steps"]["corner_trial"] = corner_trial.update(conn)
+        corner_trial.publish(conn, out_root)
+    except Exception as exc:  # noqa: BLE001
+        report.setdefault("warnings", []).append({"step": "corner_trial", "error": f"{type(exc).__name__}: {exc}"})
     for d in days:
         write_day(conn, d, out_root)
     try:
@@ -352,7 +359,7 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
         """Biletele Muse și Claude (alese în afara Robotului): la fiecare tip de rulare, ca să apară la prima după publicarea lor."""
         run_builders(("muse_tickets", "betpredict.builder.muse_tickets"), ("claude_tickets", "betpredict.builder.claude_tickets"),
                      ("week_tickets", "betpredict.builder.week_tickets"), ("sa_tickets", "betpredict.builder.sa_tickets"),
-                     ("r2_tickets", "betpredict.builder.r2_tickets"))
+                     ("r2_tickets", "betpredict.builder.r2_tickets"), ("promo_tickets", "betpredict.builder.promo_tickets"))
 
     def run_builders(*steps: tuple) -> None:
         for name, mod in steps:
@@ -556,6 +563,14 @@ def run_pipeline(conn: sqlite3.Connection, mode: str, out_root: Path, client: Op
                                                **EXP.settle(conn)}
         except Exception as exc:  # noqa: BLE001
             report["warnings"].append({"step": "experimental", "error": f"{type(exc).__name__}: {exc}"})
+    if mode in ("daily", "refresh"):
+        try:  # câte cornere se așteaptă la meciurile următoare (modelul pe probă)
+            from betpredict.publish import corner_trial
+
+            report["steps"]["corner_expect"] = corner_trial.refresh(conn, now)
+        except Exception as exc:  # noqa: BLE001
+            report["warnings"].append({"step": "corner_expect", "error": f"{type(exc).__name__}: {exc}"})
+        tick("corner_expect")
     if mode in ("learn", "daily", "refresh"):
         try:  # ce surse ajută peste prețul Pinnacle (Robot, BSD, Elo, xG, șuturi): o dată pe săptămână, publicat la fiecare rulare
             from betpredict.lab import signals

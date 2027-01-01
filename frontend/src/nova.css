@@ -544,3 +544,11 @@ button.nv-slot:active { background: hsl(var(--accent) / 0.5); }
 .nv-stake-c button svg { width: 20px; height: 20px; }
 .nv-stake-c input { width: 68px; height: 44px; border: 0; border-radius: 12px; background: transparent; text-align: center; font-size: 22px; font-weight: 700; color: hsl(var(--foreground)); }
 .nv-stake p { grid-column: 1 / -1; font-size: 13px; line-height: 1.35; color: hsl(var(--muted-foreground)); }
+
+/* Promoția SuperLiga: pașii */
+.nv-promo { margin-bottom: 18px; padding: 16px; border: 1px solid hsl(var(--nv-line)); border-radius: 20px; font-size: 15px; line-height: 1.5; }
+.nv-promo ol { display: grid; gap: 12px; margin: 0 0 16px; padding: 0; list-style: none; counter-reset: pas; }
+.nv-promo li { position: relative; padding-left: 38px; counter-increment: pas; }
+.nv-promo li::before { content: counter(pas); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 99px; background: hsl(var(--primary) / 0.2); font-size: 14px; font-weight: 680; }
+.nv-promo p + p { margin-top: 10px; }
+.nv-promo .btn { min-height: 48px; gap: 8px; }

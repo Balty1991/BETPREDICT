@@ -118,7 +118,7 @@ def _legs(t: Dict[str, Any]) -> List[str]:
     return [f"{l['home']} – {l['away']}: {_label(l)} @{_odds(l['odds'] or 0)}" for l in t["legs"]]
 
 
-def doc(conn: sqlite3.Connection, plan: Dict[str, Any], now: Optional[datetime] = None) -> Dict[str, Any]:
+def doc(conn: sqlite3.Connection, plan: Dict[str, Any], now: Optional[datetime] = None, promo: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     from betpredict.publish.outputs import ticket_json
 
     now = now or datetime.now(timezone.utc)
@@ -146,6 +146,15 @@ def doc(conn: sqlite3.Connection, plan: Dict[str, Any], now: Optional[datetime] 
             noon = datetime.fromisoformat(f"{plan['day']}T14:00:00+00:00")
             add(f"plan-{plan['day']}", "daily", "Azi nimic nou de jucat", "Niciun bilet nou nu se potrivește în listă. Banii rămân pentru altă zi.",
                 "#/bilete?fila=top", iso(noon))
+
+    if promo and promo.get("now"):  # promoția SuperLiga: o dată când e gata biletul etapei și o dată când vine pariul gratuit
+        x, t = promo["now"], promo["now"]["ticket"]
+        if t["status"] == "pending":
+            add(f"promo-{t['id']}", "daily", f"Promoția SuperLiga, {x['round']}: biletul e gata",
+                f"{promo['stake']} lei la cota {_odds(t['total_odds'])}. Întâi activezi promoția în contul Superbet.", "#/bilete?fila=top", min(canon_utc(l["kickoff_utc"]) for l in t["legs"]))
+        elif t["status"] == "lost" and x["settled_at"]:
+            add(f"promo-free-{t['id']}", "daily", f"Ai primit {promo['free']} de lei Pariu Gratuit?",
+                "Dacă ai pus biletul promoției, ai 7 zile să-l joci. Vezi în aplicație pe ce.", "#/bilete?fila=top", iso(datetime.fromisoformat(canon_utc(x["settled_at"]).replace("Z", "+00:00")) + timedelta(days=5)))
 
     cur = conn.cursor()
     cur.row_factory = sqlite3.Row

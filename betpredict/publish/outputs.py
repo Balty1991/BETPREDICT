@@ -6,6 +6,7 @@ from betpredict.softwarn import soft as _soft
 
 import json
 import math
+import re
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -49,6 +50,8 @@ def _claude_label(x: Dict[str, Any]) -> str:
     h, a = x["home"], x["away"]
     win = {"1": f"Câștigă {h}", "2": f"Câștigă {a}", "X": "Egal"}
     named = oc.replace("{H}", h).replace("{A}", a)
+    if ";" in mn:  # SuperPariu: piața și ieșirea au același text
+        return " + ".join(re.sub(r"(\d)\.5", r"\1,5", named).split("; "))
     if mn == "Final":
         return win.get(oc, x["label"])
     if mn.startswith("Egal - Pariul"):
@@ -102,7 +105,7 @@ def _robot_pick(conn: sqlite3.Connection, match_id: int, market: str, line: Opti
     return {"market": r[0], "outcome": r[1], **({"ref": r[2]} if r[2] else {})} if r else None
 
 
-PLAY_KINDS = ("acca_super", "acca_corners", "acca_week", "acca_sa", "acca_r2", "claude", "muse")
+PLAY_KINDS = ("acca_super", "acca_corners", "acca_week", "acca_sa", "acca_r2", "acca_promo", "claude", "muse")
 PLAY_STALE_MIN = 20    # selecția necitită la ultima citire a meciului = scoasă din ofertă (ca la ``claude_markets``)
 PLAY_MAX_H = 12        # ofertă mai veche de atât: nu știm cât plătește acum
 
@@ -256,7 +259,7 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
                 row = None
             if row and row[0]:
                 x["sb_pick"] = {"market": row[0], "outcome": row[1], **({"ref": row[2]} if row[2] else {})}
-    if pending and t["kind"] in ("acca_stil", "acca_seg", "acca_mono", "acca_test", "acca_super", "acca_week", "acca_sa", "acca_r2", "pyramid"):  # se mai poate pune fiecare selecție pe Superbet, și la ce cotă (pyramid adăugat 15.12.2026: picioarele Stil din piramidă rămâneau fără sb_pick, doar pagină de meci)
+    if pending and t["kind"] in ("acca_stil", "acca_seg", "acca_mono", "acca_test", "acca_super", "acca_week", "acca_sa", "acca_r2", "acca_promo", "pyramid"):  # se mai poate pune fiecare selecție pe Superbet, și la ce cotă (pyramid adăugat 15.12.2026: picioarele Stil din piramidă rămâneau fără sb_pick, doar pagină de meci)
         try:
             from betpredict.experimental.supersocial import BB_KEYS, bb_legs, offer_now, playable
             from datetime import datetime as _dt, timezone as _tz
@@ -295,7 +298,7 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         why = leg_why.get((x["match_id"], x["selection"]))
         if why:
             x["reasons"] = why
-        if t["kind"] in ("claude", "acca_week") and x["market"] == "sb":
+        if t["kind"] in ("claude", "acca_week", "acca_promo") and x["market"] == "sb":
             x["label"] = _claude_label(x)
         if x["market"] == "interval" and not x["result"]:
             x["label"] = "Interval 2–6 goluri"
@@ -346,7 +349,7 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         "variant_label": VARIANTS.get(t["variant"], {"principal": "Principal", "alternativa": "Alternativă", "multi_zi": "Multi-zi",
                                                      # piramidele: numele, nu codul intern (apare și în notificările din aplicația Android)
                                                      "p120": "Piramida 1,45", "p120_alt": "Piramida 1,45",
-                                                     "sa10": "SuperAvantaj ~10", "sa50": "SuperAvantaj ~50", "sa100": "SuperAvantaj ~100", "w1": "3 zile · cotă mică", "w2": "7 zile · SuperBonus", "w3": "7 zile · big win 4.000+", "w4": "7 zile · big win 1.000+", "w5": "7 zile · big win SuperAvantaj", "week": "7 zile",
+                                                     "sa10": "SuperAvantaj ~10", "sa50": "SuperAvantaj ~50", "sa100": "SuperAvantaj ~100", "sl": "Promoția SuperLiga", "w1": "3 zile · cotă mică", "w2": "7 zile · SuperBonus", "w3": "7 zile · big win 4.000+", "w4": "7 zile · big win 1.000+", "w5": "7 zile · big win SuperAvantaj", "week": "7 zile",
                                                      "psa": "Piramida SuperAvantaj", "psa_alt": "Piramida SuperAvantaj"}.get(t["variant"], t["variant"])),
         "created_by": t["created_by"], "date": t["day"], "created_at": t["created_at"],
         "generated_label": _generated_label(t["created_at"]), "is_new": False,
@@ -388,7 +391,7 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         d["recommended"] = bool(notes.get("recommended"))
     if notes.get("paper"):
         d["paper"] = d["experimental"] = True
-    for key in ("superbonus", "extra", "test", "one_in_n", "p_market", "market_ev", "breakeven_leg_roi", "safer_swap", "stuck_reason", "no_data", "p_mc", "p_mc_lo", "p_mc_hi", "ev_mc"):
+    for key in ("superbonus", "extra", "test", "one_in_n", "p_market", "market_ev", "breakeven_leg_roi", "safer_swap", "stuck_reason", "no_data", "p_mc", "p_mc_lo", "p_mc_hi", "ev_mc", "round_first"):
         if notes.get(key) is not None:
             d[key] = notes[key]
     if isinstance(d.get("superbonus"), (int, float)) and (d["superbonus"] > 1.0 or d["superbonus"] == 1.0 and t["kind"] == "acca_corners"):
@@ -481,6 +484,8 @@ def ticket_bucket(kind: Optional[str], variant: Optional[str], notes: Optional[D
         return "Robot 2"
     if kind == "acca_sa":
         return "SuperAvantaj"
+    if kind == "acca_promo":
+        return "Promoția SuperLiga"
     if kind == "acca_week":
         return "3 zile" if variant == "w1" else "7 zile"
     if kind == "acca_safe":
@@ -708,13 +713,21 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
         write_json(out_root / "api" / "stats" / "superavantaj.json", sa_watch_doc(conn))
     except Exception as exc:  # noqa: BLE001
         _soft("verificarea SuperAvantaj", exc)
+    promo = None
+    try:  # promoția SuperLiga: biletul etapei
+        from betpredict.builder.promo_tickets import doc as promo_doc
+
+        promo = promo_doc(conn)
+        write_json(out_root / "api" / "promo.json", promo)
+    except Exception as exc:  # noqa: BLE001
+        _soft("promoția SuperLiga", exc)
     try:  # „Ce joc azi”: lista zilei, salvată și măsurată față de toate biletele; din el și din bilete ies anunțurile pentru telefon
         from betpredict.publish import day_plan, notify
 
         day_plan.save(conn)
         plan = day_plan.doc(conn)
         write_json(out_root / "api" / "stats" / "plan.json", plan)
-        write_json(out_root / "api" / "notify.json", notify.doc(conn, plan))
+        write_json(out_root / "api" / "notify.json", notify.doc(conn, plan, promo=promo))
     except Exception as exc:  # noqa: BLE001
         _soft("planul zilei", exc)
     try:  # cotele de acum la meciurile apropiate: telefonul le compară cu biletele marcate „Îl joc”

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Activity, CalendarDays, LineChart, Swords, Trophy } from 'lucide-react';
+import { Activity, CalendarDays, Flag, LineChart, Swords, Trophy } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { todayRo, addDays } from '@/lib/format';
 import { SECTIONS, sectionOf, sectionTitle, tally, variantLabel, isSettled, isWon, wonOdds, type SectionDef } from '@/lib/sections';
@@ -14,6 +14,7 @@ import { Pyramid140Stats } from '@/components/Pyramid140View';
 import { CornerTrack, NearMiss, RuleCheck, TrackStats } from '@/components/tickets/stats';
 import type { CornerDoc, RuleDoc, TrackDoc } from '@/components/tickets/shared';
 import { Figures, Head, More, NavRow, PageTop, SecMark, Switcher, acc, oddTxt, roiTone, roiTxt } from '@/components/nova/ui';
+import { CornerTrialPage, cornerTrialLine, useCornerTrial } from '@/components/CornerTrial';
 import { ContestPage, contestLine, useContest } from '@/components/Contest';
 import { WinsHero } from '@/components/nova/Hero';
 import type { Ticket } from '@/lib/types';
@@ -36,6 +37,7 @@ export default function StatsPage() {
   if (id === 'concurs') return <ContestPage />;
   if (id === 'banca') return <Sub title="Banca și simulare" sub="Cât s-a câștigat și unde poate ajunge"><BankrollPanel /></Sub>;
   if (id === 'sanatate') return <Sub title="Sănătatea predicțiilor" sub="Cât de bine nimeresc șansele estimate"><SkillCard /><SignalsCard /><HealthReport /></Sub>;
+  if (id === 'probacornere') return <Sub title="Proba la cornere" sub="Un model nou, urmărit înainte să ajungă pe bilete"><CornerTrialPage /></Sub>;
   const sec = sectionOf(id);
   return sec ? <SectionStats key={sec.id} sec={sec} /> : <Hub />;
 }
@@ -48,6 +50,7 @@ function Sub({ title, sub, children }: { title: string; sub: string; children: R
 function Hub() {
   const { lists, tallies, loading } = useSections();
   const contest = useContest().data;
+  const trial = useCornerTrial();
   const wonAll = useMemo(() => allWon(lists), [lists]);
   const week = addDays(todayRo(), -6);
   const best = wonAll.filter((t) => t.kind !== 'pyramid').reduce<Ticket | null>((b, t) => (!b || wonOdds(t) > wonOdds(b) ? t : b), null);
@@ -80,6 +83,7 @@ function Hub() {
           <NavRow to="/statistici?rubrica=concurs" mark={<span className="nv-ico"><Swords /></span>} name="Concurs între metode" hint={contest?.methods?.length ? contestLine(contest) : 'Care rubrică alege cel mai bine'} />
           <NavRow to="/statistici?rubrica=banca" mark={<span className="nv-ico"><LineChart /></span>} name="Banca și simulare" hint="Profit pe zile, scăderi, 30 de zile înainte" />
           <NavRow to="/statistici?rubrica=sanatate" mark={<span className="nv-ico"><Activity /></span>} name="Sănătatea predicțiilor" hint="Șansa estimată față de cât a ieșit" />
+          {trial && <NavRow to="/statistici?rubrica=probacornere" mark={<span className="nv-ico"><Flag /></span>} name="Proba la cornere" hint={cornerTrialLine(trial)} />}
         </div>
       </section>
     </div>
