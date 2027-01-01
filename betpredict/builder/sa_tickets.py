@@ -30,6 +30,10 @@ from betpredict.timeutil import canon_utc, ro_date_of
 KIND = "acca_sa"
 ODDS = (1.42, 2.40)
 QMIN, QMAX = 0.95, 1.00      # cota Superbet față de prețul corect, fără SuperAvantaj; peste 1,00 sunt de obicei prețuri vechi
+# 2.01.2027 (aprobat de Alin): pe biletele rubricii nu intră echipa pe care clasamentul o arată mult mai bună decât o arată cota. Diferența de
+# puncte pe meci față de adversar minus cea așteptată din șanse (1,71 × diferența lor, ±0,22 terenul) ≥ 0,35: casa știe ceva ce clasamentul nu
+# arată. Pe meciurile din ofertă, 19.11–1.01, cu plata SuperAvantaj: 77 astfel de selecții au întors 0,91 din 1 leu, celelalte 355 1,02.
+FORM_MAX, FORM_K, FORM_HOME, FORM_MIN_N = 0.35, 1.71, 0.22, 5
 QSA = 0.98                   # valoarea minimă a unei selecții, cu SuperAvantaj
 STAKE_U = 0.02
 LIST_LO = 1.30               # în lista din Predicții intră și cotele mici; pe bilete nu, că nu prind SuperBonusul
@@ -70,12 +74,36 @@ def pool(conn: sqlite3.Connection, now: datetime, lo: float = ODDS[0]) -> List[D
             price, p = offer.get(("Final", oc)), float(g[CM.RES == 2 * k].sum())
             if not price or not lo <= price <= ODDS[1] or not QMIN <= p * price <= QMAX:
                 continue
-            x = {"m": m, "selection": sel, "odds": price, "p0": p, "extra": ex[k], "p": p + ex[k], "q": (p + ex[k]) * price,
+            x = {"m": m, "selection": sel, "odds": price, "p0": p, "rival": float(g[CM.RES == 2 * (1 - k)].sum()), "extra": ex[k], "p": p + ex[k], "q": (p + ex[k]) * price,
                  "team": m.home if k == 0 else m.away}
             if x["q"] >= QSA and (best is None or x["q"] > best["q"]):
                 best = x
         if best:
             out.append(best)
+    return out
+
+
+def inflated(conn: sqlite3.Connection, cands: Sequence[Dict[str, Any]], now: datetime) -> Set[int]:
+    """Meciurile la care echipa aleasă stă în clasament mult mai bine decât spune cota (``FORM_MAX``); cu prea puține meciuri jucate nu judecăm."""
+    out: Set[int] = set()
+    iso = canon_utc(now.isoformat())
+
+    def ppg(season: Any, team: Any) -> Optional[float]:
+        rows = conn.execute("SELECT home_id, ft_home, ft_away FROM match WHERE season_id=? AND (home_id=? OR away_id=?) AND status='finished' "
+                            "AND ft_home IS NOT NULL AND ft_away IS NOT NULL AND kickoff_utc<?", (season, team, team, iso)).fetchall()
+        pts = [3 if d > 0 else int(d == 0) for d in ((r[1] - r[2]) * (1 if r[0] == team else -1) for r in rows)]
+        return sum(pts) / len(pts) if len(pts) >= FORM_MIN_N else None
+
+    for x in cands:
+        r = conn.execute("SELECT season_id, home_id, away_id FROM match WHERE id=?", (x["m"].match_id,)).fetchone()
+        if r is None or r[0] is None or x.get("rival") is None:
+            continue
+        home, away = ppg(r[0], r[1]), ppg(r[0], r[2])
+        if home is None or away is None:
+            continue
+        side = 1 if x["selection"] == "HOME" else -1
+        if side * (home - away) - FORM_K * (x["p0"] - x["rival"]) + side * FORM_HOME >= FORM_MAX:
+            out.add(x["m"].match_id)
     return out
 
 
@@ -140,6 +168,8 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     long_ids = {m for v, ids in live.values() if v == LONG for m in ids}
     uses = match_cap.sa_uses(conn)  # aceeași victorie, cel mult 3 bilete în toate rubricile
     cands = [x for x in pool(conn, now) if x["m"].match_id not in used and uses[x["m"].match_id] < match_cap.MATCH_CAP]
+    form = inflated(conn, cands, now)
+    cands = [x for x in cands if x["m"].match_id not in form]
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
     made, skipped = [], []
     for t in need:
@@ -154,7 +184,7 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
             continue
         made.append(_insert(conn, legs, today, created, t))
         used |= {x["m"].match_id for x in legs}
-    return {"tickets": len(made), "pool": len(cands), "made": made, "skipped": skipped}
+    return {"tickets": len(made), "pool": len(cands), "form_out": len(form), "made": made, "skipped": skipped}
 
 
 def _insert(conn: sqlite3.Connection, legs: List[Dict[str, Any]], day: date, created: str, tier: Tier) -> Dict[str, Any]:

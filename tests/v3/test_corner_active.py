@@ -161,3 +161,36 @@ def test_ten_ticket_prefers_bonus_legs_and_falls_back():
     c.execute("UPDATE bb_suggestion SET sb_price=1.38")
     low = _ten(c)
     assert low and all(o == 1.38 for t in low for o in t)
+
+
+def _offer(c, mid, label, price, ko="2026-11-25T18:00:00Z"):
+    c.execute("INSERT INTO sb_offer (match_id, market_name, outcome, line, price, observed_at) VALUES (?,?,?,'',?,?)", (mid, label, label, price, "2026-11-25T07:00:00Z"))
+
+
+def test_day_tickets_start_with_goal_band_then_old_combo():
+    """2.01.2027: ~10 se face întâi din „Sub X; Peste 0.5; Peste Y cornere” (o linie pe meci, cea mai aproape de 1,35), apoi din combinația veche."""
+    c = _db(12, ko='2026-11-25T18:00:00Z')  # meciurile 1–12: doar combinația veche
+    for i in range(101, 110):
+        c.execute("INSERT INTO match (id, kickoff_utc, home_name, away_name, status) VALUES (?, '2026-11-25T18:00:00Z', 'h', 'a', 'notstarted')", (i,))
+        _offer(c, i, "Sub 4.5 goluri; Peste 0.5 goluri; Peste 5.5 cornere", 1.36)
+        _offer(c, i, "Sub 5.5 goluri; Peste 0.5 goluri; Peste 5.5 cornere", 1.31)
+        _offer(c, i, "Sub 2.5 goluri; Peste 0.5 goluri; Peste 5.5 cornere", 1.35)  # linie nemăsurată
+        _offer(c, i, "Sub 4.5 goluri; Peste 0.5 goluri; Peste 5.5 cornere; Peste 1.5 cartonașe", 1.35)
+    C.build(c, date(2026, 11, 25), datetime(2026, 11, 25, 8, tzinfo=timezone.utc))
+    rows = c.execute("SELECT id, notes, total_odds, superb FROM (SELECT id, notes, total_odds, json_extract(notes,'$.superbonus') superb FROM ticket WHERE variant='10' ORDER BY id)").fetchall()
+    assert json.loads(rows[0]["notes"])["rule"] == "band" and rows[0]["superb"] == 0 and 10 <= rows[0]["total_odds"] <= 20
+    legs = [r[0] for r in c.execute("SELECT selection FROM ticket_leg WHERE ticket_id=?", (rows[0]["id"],))]
+    assert set(legs) == {"Sub 4.5 goluri; Peste 0.5 goluri; Peste 5.5 cornere|Sub 4.5 goluri; Peste 0.5 goluri; Peste 5.5 cornere"}
+    assert len(rows) > 1 and "rule" not in json.loads(rows[1]["notes"])
+    big = c.execute("SELECT COUNT(*) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.variant!='10' AND l.match_id>100").fetchone()[0]
+    assert big == 0  # cote sub pragul SuperBonusului: doar pe biletele de ~10
+
+
+def test_goal_band_settles_from_score_and_corners():
+    sel = "Sub 4.5 goluri; Peste 0.5 goluri; Peste 5.5 cornere|Sub 4.5 goluri; Peste 0.5 goluri; Peste 5.5 cornere"
+
+    def res(h, a, ch, ca):
+        return C.combo_result(sel, {"home_name": "h", "away_name": "a", "ht_home": 0, "ht_away": 0, "corners_home": ch, "corners_away": ca}, h, a)
+
+    assert res(2, 1, 4, 2) == "won" and res(2, 1, 3, 2) == "lost" and res(0, 0, 6, 6) == "lost" and res(4, 1, 6, 6) == "lost"
+    assert res(2, 1, None, None) is None and res(4, 2, None, None) == "lost"

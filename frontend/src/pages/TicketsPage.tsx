@@ -203,7 +203,7 @@ export default function TicketsPage() {
           <LimitNote section="cornere" shown={live.cornere} />
           {!off('acca_corners:10', todayC10) && <Group icon={<Flag className="h-5 w-5" />} tone="sec-cornere" title="Azi · cornere ~10" count={busy ? undefined : todayC10.filter((t) => !finished(t)).length}
             agg={ctier('10')} last={cl.filter((x) => x.variant === '10')}
-            sub="Până la 4 bilete pe zi, doar din meciurile de azi, câte ajung.">
+            sub={<>Până la 4 bilete pe zi, doar din meciurile de azi, câte ajung. Primele se fac din „între 1 și 4–5 goluri, plus cel puțin 6–8 cornere”, următoarele din „cel puțin 1 gol și 8 cornere”. Iese cam 1 din 12–16.</>}>
             <Heroes list={todayC10} busy={loading || limit.loading} label="Cornere ~10"
               empty={<p className="nv-none">Azi încă fără bilet de cornere ~10. Apare după rularea Robotului, dacă sunt destule meciuri de azi cu combinația în ofertă.</p>} />
           </Group>}
@@ -233,6 +233,7 @@ export default function TicketsPage() {
           {!off('acca_sa:sa10', saT.filter((t) => t.variant === 'sa10')) && <Group icon={<Goal className="h-5 w-5" />} tone="sec-sa" title="Cotă ~10" count={busy ? undefined : saT.filter((t) => t.variant === 'sa10').length} agg={saAgg('sa10')}
             sub={<>
               Doar „1” sau „2” la meciurile unde Superbet plătește pariul și dacă echipa conduce <b>oricând cu 2 goluri</b>, chiar dacă la final nu câștigă. Pariul trebuie pus înainte de meci, la „Final”, nu la Super Cota.
+              Nu intră echipele pe care clasamentul le arată mult mai bune decât cota: de obicei casa știe ceva.
               La verificare, la 100 de lei jucați pe câte o selecție s-au întors cam 100, față de 96 după scorul final. Pe bilete întregi e prea devreme să știm. Dacă o selecție e salvată de cele 2 goluri, biletul se plătește fără SuperBonus.
             </>}>
             <Heroes list={saT.filter((t) => t.variant === 'sa10')} busy={busy} label="SuperAvantaj ~10"

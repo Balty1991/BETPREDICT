@@ -45,13 +45,20 @@ def _corner(label: str, raw: str) -> bool:
 
 
 _COMBO = re.compile(r"peste 0\.5 goluri; peste (6\.5|7\.5) cornere")
+# 2.01.2027 (aprobat de Alin): biletele de ~10 se fac întâi din „Sub 4.5/5.5 goluri; Peste 0.5 goluri; Peste 5.5/6.5 cornere”, la fiecare meci
+# linia cu cota cea mai apropiată de 1,35. Pe 1.303 meciuri (13.11–1.01, ultimele 211 nevăzute la căutare) 1 leu a întors 0,989 ± 0,017,
+# față de ~0,97 la „0.5 + 7.5”. Cota e sub pragul SuperBonusului, deci nu se folosește pe biletele mari. Bilete refăcute zi cu zi:
+# întâi pariul ăsta, apoi cel vechi → ies 9,1%, față de 7,8% doar cu cel vechi; diferența nu e încă dovedită (erori de ±0,2 la 1 leu).
+_BAND = re.compile(r"sub [45]\.5 goluri; peste 0\.5 goluri; peste [567]\.5 cornere")
+BAND_ODDS, BAND_NEAR, BAND_LEGS, BAND_BACK = (1.30, 1.60), 1.35, (5, 9), 0.98
 
 
 def _norm(label: Optional[str]) -> str:
     return re.sub(r"\s+", " ", (label or "").lower().replace(",", ".").strip())
 
 
-def offer_combo_rows(conn, lo: str, hi: str, price_lo: float = 1.25, price_hi: float = 2.20) -> List[Dict[str, Any]]:
+def offer_combo_rows(conn, lo: str, hi: str, price_lo: float = 1.25, price_hi: float = 2.20,
+                     combo: "re.Pattern[str]" = _COMBO, back: float = 1 / 1.04) -> List[Dict[str, Any]]:
     """Combinația gata făcută din oferta Superbet: „Peste 0.5 goluri; Peste 7.5 (sau 6.5) cornere”.
 
     Sugestiile Bet Builder (bb_suggestion) o au doar la câteva meciuri (17.11: 5), oferta citită la mult mai multe (26).
@@ -74,10 +81,10 @@ def offer_combo_rows(conn, lo: str, hi: str, price_lo: float = 1.25, price_hi: f
         name, outcome = r["market_name"] or "", r["outcome"] or ""
         text = name if name.strip().lower() == outcome.strip().lower() else f"{name} {outcome}"
         t = re.sub(r"\s+", " ", text.lower().replace(",", ".").strip())
-        if not _COMBO.fullmatch(t):
+        if not combo.fullmatch(t):
             continue
         price = float(r["price"])
-        out.append({"match_id": r["match_id"], "label": text, "p_joint": round(1 / (price * 1.04), 4), "sb_price": price,
+        out.append({"match_id": r["match_id"], "label": text, "p_joint": round(back / price, 4), "sb_price": price,
                     "legs_json": json.dumps({"superbet": {"market": name, "outcome": outcome}}, ensure_ascii=False),
                     "kickoff_utc": r["kickoff_utc"], "home_name": r["home_name"], "away_name": r["away_name"],
                     "league_id": r["league_id"], "league": r["league"], "from_offer": True})
@@ -138,6 +145,21 @@ def _pool(conn, now: str, hi: float, until: str) -> List[Dict[str, Any]]:
                 "kickoff": r["kickoff_utc"], "market": sb["market"], "outcome": sb["outcome"], "tier": tier,
                 "pref": league_of.get(r["match_id"]) in SECOND_DIV and "corner2nd" not in RULES_OFF,
             }
+    return list(best.values())
+
+
+def _band_pool(conn, now: str, until: str) -> List[Dict[str, Any]]:
+    """„Sub X goluri; Peste 0.5 goluri; Peste Y cornere”, câte o linie pe meci (``_BAND``), doar din ligile unde se pot deconta cornerele."""
+    from betpredict.ingest.corners import blind_leagues
+
+    no_corners = blind_leagues(conn, datetime.fromisoformat(now[:19]).replace(tzinfo=timezone.utc))
+    best: Dict[int, Dict[str, Any]] = {}
+    for r in sorted(offer_combo_rows(conn, now, until, *BAND_ODDS, combo=_BAND, back=BAND_BACK), key=lambda r: (abs(r["sb_price"] - BAND_NEAR), r["label"])):
+        if r["league_id"] in no_corners or r["match_id"] in best:
+            continue
+        sb = json.loads(r["legs_json"])["superbet"]
+        best[r["match_id"]] = {"match_id": r["match_id"], "label": r["label"], "p": r["p_joint"], "odds": r["sb_price"], "kickoff": r["kickoff_utc"],
+                               "market": sb["market"], "outcome": sb["outcome"], "tier": 0, "pref": False, "band": True}
     return list(best.values())
 
 
@@ -273,11 +295,11 @@ def _fp(shape: str, legs: List[Dict[str, Any]]) -> str:
     return shape + ":" + ",".join(str(c["match_id"]) for c in sorted(legs, key=lambda c: c["match_id"]))
 
 
-def _copy(shape: str, n: int, total: float) -> Tuple[str, str, str]:
+def _copy(shape: str, n: int, total: float, band: bool = False) -> Tuple[str, str, str]:
     if shape in ("10", "50"):
         when = "meciurile de azi" if shape == "10" else "meciurile următoarelor 48 de ore"
         return (f"Cornere ~{shape} · cotă {total:.0f} · {n} meciuri",
-                f"{n} selecții 0.5 goluri + cornere din {when}, cotă {total:.1f}. Unul din biletele de ~{shape} ale zilei.",
+                f"{n} selecții {'între 1 și 4–5 goluri, plus cornere,' if band else '0.5 goluri + cornere'} din {when}, cotă {total:.1f}. Unul din biletele de ~{shape} ale zilei.",
                 f"Biletele de ~{shape} ale zilei au cel mult {DAY_SHARE} meciuri în comun între ele.")
     if shape == "4":
         return ("Cornere · 4 meciuri",
@@ -412,6 +434,7 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     pool10 = [c for c in _pool(conn, lo, LEG_MAX, until) if c["odds"] >= LEG_MIN_10]
     pool = [c for c in pool10 if c["odds"] >= LEG_MIN]
     pool_big = [c for c in pool10 if c["odds"] >= LEG_MIN_BIG]
+    band = _band_pool(conn, lo, until) if "10" in plan_day else []
     uses_by: Dict[str, Dict[int, int]] = {"": {}, "extra": {}, "test": {}}
     made_by: Dict[str, List[set]] = {"": [], "extra": [], "test": []}
     for _, _, ms, bk in active:
@@ -440,7 +463,7 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
         for i, shape in enumerate(plan_day):
             until_d = (now + timedelta(hours=DAY_HOURS[shape])).strftime("%Y-%m-%dT%H:%M:%S") if shape in DAY_HOURS else day_end
             legs, best_p = None, -1.0
-            for src, rng_legs in ([(pool, LEGS_10_BONUS), (pool10, TIER_LEGS["10"])] if shape == "10" else [(pool, TIER_LEGS[shape]), (pool_big, TIER_LEGS[shape])]):
+            for src, rng_legs in ([(band, BAND_LEGS), (pool, LEGS_10_BONUS), (pool10, TIER_LEGS["10"])] if shape == "10" else [(pool, TIER_LEGS[shape]), (pool_big, TIER_LEGS[shape])]):
                 dpool = [c for c in (cap10 if shape == "10" else cap).keep(src) if c["kickoff"][:19] <= until_d]
                 for seed in range(12):
                     cand = _build_to(dpool, TIER_TARGET[shape], rng_legs, d_uses, d_made, random.Random(seed * 17 + i),
@@ -507,14 +530,15 @@ def _insert(conn, shape: str, legs: List[Dict[str, Any]], today: date, created: 
         p *= c["p"] or 0.0
     bonus = bonus_on([c["odds"] for c in legs])
     back = total + bonus * (total - 1)
-    label, why, overlap = _copy(shape, len(legs), total)
+    band = all(c.get("band") for c in legs)
+    label, why, overlap = _copy(shape, len(legs), total, band)
     notes = {
         "paper": True, "experimental": True, "risk_acknowledged": True,
         "tier": shape, "label": label, "fp": _fp(shape, legs), "superbonus": round(bonus, 4),
-        "payout_bonus": round(back, 2), **({"extra": True} if extra else {}), **({"test": True} if test else {}), **_mc(legs, bonus),
+        "payout_bonus": round(back, 2), **({"rule": "band"} if band else {}), **({"extra": True} if extra else {}), **({"test": True} if test else {}), **_mc(legs, bonus),
         "leg_p": {f"{c['match_id']}|{c['market']}|{c['outcome']}": round(c["p"] or 0.0, 4) for c in legs},
         "reasons": [why, overlap,
-                    f"Superbonus {round(bonus * 100)}% din profit. La 2 lei, plata cu bonus e cam {round(2 * back)} lei.",
+                    f"{f'Superbonus {round(bonus * 100)}% din profit' if bonus else 'Cotele sunt sub pragul SuperBonusului'}. La 2 lei, plata e cam {round(2 * back)} lei.",
                     "Nu e marcat plasat. Îl pui tu, dacă vrei."],
         "leg_reasons": [{"m": c["match_id"], "s": f"{c['market']}|{c['outcome']}",
                          "r": [f"Șansă {round((c['p'] or 0) * 100)}% · cotă Superbet {c['odds']}"]} for c in legs],

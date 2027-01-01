@@ -184,3 +184,24 @@ def test_list_claude_and_start_price_count_the_two_goal_lead(monkeypatch):
     v = V.update(c, [{"legs": [leg(100, "HOME"), leg(101, "HOME")]}])
     assert abs(v[V.key_of(leg(100, "HOME"))][0] - plain["p"]) < 1e-3 and abs(v[k0][0] - sa["p"]) < 1e-3
     assert abs(V.update(c, [{"legs": [leg(101, "HOME")]}])[k0][0] - v[k0][0]) < 1e-4  # nu se adaugă de două ori
+
+
+def test_team_flattered_by_the_table_stays_off_the_tickets():
+    """2.01.2027: clasamentul o arată mult mai bună decât cota → nu intră; cu sub 5 meciuri jucate nu judecăm."""
+    from types import SimpleNamespace
+
+    c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; DB.init_db(c)
+    def game(i, day, h, a, x=None, y=None, season=1):
+        c.execute("INSERT INTO match (id, season_id, kickoff_utc, home_id, away_id, home_name, away_name, status, ft_home, ft_away) VALUES (?,?,?,?,?,'h','a',?,?,?)",
+                  (i, season, f"2026-12-{day:02d}T18:00:00Z", h, a, "finished" if x is not None else "notstarted", x, y))
+    for k in range(5):
+        game(k + 1, k + 1, 10, 90 + k, 2, 0)       # echipa 10: 3 puncte pe meci
+        game(k + 11, k + 1, 90 + k, 20, 1, 0)      # echipa 20: 0 puncte
+        game(k + 21, k + 1, 30, 80 + k, 1, 1)      # echipa 30: 1 punct
+    game(100, 20, 10, 20); game(101, 20, 30, 20); game(102, 20, 10, 20, season=2)
+    now = datetime(2026, 12, 20, 8, tzinfo=timezone.utc)
+    x = lambda mid, sel, p0, rival: {"m": SimpleNamespace(match_id=mid), "selection": sel, "p0": p0, "rival": rival}
+    assert T.inflated(c, [x(100, "HOME", .55, .20)], now) == {100}          # 3,0 − 0,6 + 0,22: mult peste cât spune cota
+    assert T.inflated(c, [x(101, "HOME", .75, .10)], now) == set()          # 1,0 − 1,11 + 0,22: cota spune același lucru
+    assert T.inflated(c, [x(100, "AWAY", .55, .20)], now) == set()          # clasamentul o arată mai slabă, nu mai bună
+    assert T.inflated(c, [x(102, "HOME", .55, .20)], now) == set()          # sezon nou, fără meciuri
