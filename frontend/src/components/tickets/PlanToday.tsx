@@ -134,7 +134,7 @@ export function PlanToday() {
           <p>O listă scurtă, cam 40 de lei pe săptămână, cel mult {d?.budget ?? 50}:</p>
           <p><b>Câștiguri mai dese:</b> un bilet de ~10 pe zi, 3 lei. SuperAvantaj sau Claude, cel care valorează mai mult la 1 leu.</p>
           <p><b>Lovituri, câte 2 lei:</b> mereu câte unul de ~50 și unul de ~100 în așteptare (următorul vine după ce se încheie cel dinainte), două pe 7 zile și un big win pe săptămână.</p>
-          <p>Lista se face dimineața, după ora 8. Un bilet intrat rămâne; peste zi se adaugă doar ce lipsește. Două bilete au în comun cel mult un sfert din meciuri.</p>
+          <p>Lista se face dimineața, după ora 8. Un bilet intrat rămâne; peste zi se adaugă doar ce lipsește. Două bilete au în comun cel mult un sfert din meciuri, ca un singur rezultat să nu le strice pe toate.</p>
           <p>Celelalte rubrici merg ca înainte, doar că nu intră aici. Lista pierde mai puțin în medie, dar nu garantează câștig.</p>
         </>} />
         {fresh.length > 0 && d ? (

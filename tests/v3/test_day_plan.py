@@ -82,6 +82,15 @@ def test_list_keeps_its_limits(conn):
     assert P.save(conn, at(6)) == 1 and roles().count("big") == 2  # luni începe altă săptămână
 
 
+def test_big_win_may_share_a_quarter_of_its_own_matches(conn):
+    conn.execute("UPDATE match SET kickoff_utc='2027-01-20T18:00:00Z'")
+    ticket(conn, "claude", "e100", 100, [1, 2, 3, 4, 5, 6], 2.15, 0.4)
+    big = ticket(conn, "acca_week", "w3", 5000, [*range(1, 7), *range(20, 35)], 1.5, 0.8)
+    assert P.save(conn, NOW) == 1                                          # 6 comune din 21: prea multe
+    conn.execute("DELETE FROM ticket_leg WHERE ticket_id=? AND match_id=6", (big,))
+    assert P.save(conn, NOW + timedelta(hours=1)) == 1                     # 5 din 20: intră
+
+
 def test_week_budget_stops_the_list(conn):
     ticket(conn, "acca_sa", "sa10", 10, [1, 2, 3, 4], 1.8, 0.04)
     row = P.ticket_docs(conn)

@@ -25,7 +25,8 @@ FLOOR = 0.80                             # sub atât la 1 leu biletul nu intră 
 MARGIN_MIN = 20
 KINDS = ("acca_super", "acca_corners", "acca_week", "acca_sa", "acca_r2", "claude", "muse")
 OLD_LEI = 2
-COMMON = 4                               # două bilete din listă au în comun cel mult un sfert din meciurile celui mai scurt (măcar unul)
+COMMON = 4                               # două bilete din listă au în comun cel mult un sfert din meciurile celui mai scurt (măcar unul);
+                                         # la big win sfertul e din meciurile lui: are peste 20 și altfel nu mai intra niciodată
 CHART_DAYS = 120
 KEEP_DAYS = 60
 
@@ -97,7 +98,7 @@ def choose(tickets: Sequence[Dict[str, Any]], now: datetime, taken: Sequence[Dic
             if (t.get("kind"), t.get("variant")) not in r.src or t.get("status") not in (None, "pending") or first_kick(t) <= start or r.lei > left:
                 continue
             v, ids = value(t), _ids(t)
-            if v is None or v < r.floor or any(len(ids & x["ids"]) > max(1, min(len(ids), len(x["ids"])) // COMMON) for x in taken if x["live"]):
+            if v is None or v < r.floor or any(len(ids & x["ids"]) > max(1, (len(ids) if r.id == "big" else min(len(ids), len(x["ids"]))) // COMMON) for x in taken if x["live"]):
                 continue
             key = (v, t.get("p_ticket") or 0)
             if best is None or key > best[0]:
