@@ -346,7 +346,7 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
         "variant_label": VARIANTS.get(t["variant"], {"principal": "Principal", "alternativa": "Alternativă", "multi_zi": "Multi-zi",
                                                      # piramidele: numele, nu codul intern (apare și în notificările din aplicația Android)
                                                      "p120": "Piramida 1,45", "p120_alt": "Piramida 1,45",
-                                                     "sa10": "SuperAvantaj ~10", "sa50": "SuperAvantaj ~50", "sa100": "SuperAvantaj ~100", "w1": "3 zile · cotă mică", "w2": "7 zile · SuperBonus", "w3": "7 zile · big win", "week": "7 zile",
+                                                     "sa10": "SuperAvantaj ~10", "sa50": "SuperAvantaj ~50", "sa100": "SuperAvantaj ~100", "w1": "3 zile · cotă mică", "w2": "7 zile · SuperBonus", "w3": "7 zile · big win 4.000+", "w4": "7 zile · big win 1.000+", "week": "7 zile",
                                                      "psa": "Piramida SuperAvantaj", "psa_alt": "Piramida SuperAvantaj"}.get(t["variant"], t["variant"])),
         "created_by": t["created_by"], "date": t["day"], "created_at": t["created_at"],
         "generated_label": _generated_label(t["created_at"]), "is_new": False,

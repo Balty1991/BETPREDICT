@@ -62,33 +62,25 @@ def test_list_is_filled_once_per_role_and_measured_against_all_tickets(conn):
     assert next(x for x in d["roles"] if x["role"] == "zece")["won"] == 1
 
 
-def test_list_keeps_its_limits(conn):
-    """Un singur ~50 și ~100 în așteptare, două pe 7 zile pe săptămână la cel puțin două zile, un big win pe săptămână."""
+def test_two_big_wins_and_one_of_each_always_in_play(conn):
     def at(day): return NOW + timedelta(days=day)
     conn.execute("UPDATE match SET kickoff_utc='2027-01-20T18:00:00Z'")
-    ticket(conn, "acca_sa", "sa50", 50, [1, 2, 3, 4, 5, 6], 1.95, 0.1)
+    a = ticket(conn, "acca_week", "w3", 5000, list(range(1, 22)), 1.5, 0.8)
+    b = ticket(conn, "acca_week", "w4", 1500, list(range(18, 38)), 1.44, 0.75)
+    ticket(conn, "acca_sa", "sa50", 50, [1, 2, 3, 4, 5, 6], 1.95, 0.1)       # meciurile comune cu un big win nu contează
     x = ticket(conn, "claude", "e100", 100, [7, 8, 9, 10, 11, 12], 2.15, 0.4)
-    ticket(conn, "claude", "week", 300, [13, 14, 15, 16, 17, 18, 19, 20], 2.05, 0.6)
-    ticket(conn, "acca_week", "w2", 300, [21, 22, 23, 24, 25, 26, 27, 28], 2.05, 0.6)
-    ticket(conn, "acca_week", "w3", 5000, list(range(29, 45)), 1.7, 0.55)
-    ticket(conn, "acca_week", "w3", 5000, list(range(45, 59)), 1.8, 0.45)
+    ticket(conn, "claude", "week", 300, [38, 39, 40, 41, 42, 43, 44, 45], 2.05, 0.6)
+    ticket(conn, "acca_week", "w2", 300, [46, 47, 48, 49, 50, 51, 52, 53], 2.05, 0.6)
     roles = lambda: [r[0] for r in conn.execute("SELECT role FROM list_ticket ORDER BY rowid")]  # noqa: E731
-    assert P.save(conn, at(0)) == 4 and sorted(roles()) == ["big", "cincizeci", "suta", "tun"]
+    assert P.save(conn, at(0)) == 5 and sorted(roles()) == ["big", "big1", "cincizeci", "suta", "tun"]
     ticket(conn, "acca_sa", "sa100", 100, [8, 9, 10, 11, 12, 59], 2.15, 0.1)
-    assert P.save(conn, at(1)) == 0                                        # ~100 e încă în joc, iar al doilea pe 7 zile abia mâine
-    conn.execute("UPDATE ticket_leg SET result='lost' WHERE ticket_id=? AND match_id=7", (x,))
-    assert P.save(conn, at(2)) == 2 and sorted(roles()) == ["big", "cincizeci", "suta", "suta", "tun", "tun"]
-    assert P.save(conn, at(3)) == 0
-    assert P.save(conn, at(6)) == 1 and roles().count("big") == 2  # luni începe altă săptămână
-
-
-def test_big_win_may_share_a_quarter_of_its_own_matches(conn):
-    conn.execute("UPDATE match SET kickoff_utc='2027-01-20T18:00:00Z'")
-    ticket(conn, "claude", "e100", 100, [1, 2, 3, 4, 5, 6], 2.15, 0.4)
-    big = ticket(conn, "acca_week", "w3", 5000, [*range(1, 7), *range(20, 35)], 1.5, 0.8)
-    assert P.save(conn, NOW) == 1                                          # 6 comune din 21: prea multe
-    conn.execute("DELETE FROM ticket_leg WHERE ticket_id=? AND match_id=6", (big,))
-    assert P.save(conn, NOW + timedelta(hours=1)) == 1                     # 5 din 20: intră
+    c_ = ticket(conn, "acca_week", "w3", 5000, [*range(18, 39)], 1.5, 0.8)    # 20 de meciuri comune cu celălalt big win
+    assert P.save(conn, at(1)) == 0                                          # toate locurile sunt ocupate
+    for t, m in ((x, 7), (a, 1)):
+        conn.execute("UPDATE ticket_leg SET result='lost' WHERE ticket_id=? AND match_id=?", (t, m))
+    assert P.save(conn, at(1)) == 1 and roles().count("suta") == 2           # pierdut → altul, chiar în aceeași zi
+    conn.execute("UPDATE ticket_leg SET result='lost' WHERE ticket_id=? AND match_id=18", (b,))
+    assert P.save(conn, at(1)) == 1 and conn.execute("SELECT role FROM list_ticket WHERE ticket_id=?", (c_,)).fetchone()[0] == "big"
 
 
 def test_week_budget_stops_the_list(conn):

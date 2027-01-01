@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -46,10 +47,11 @@ def _patch_teams(monkeypatch):
 def test_always_live_and_refill(monkeypatch):
     _patch_teams(monkeypatch)
     c = _db()
+    monkeypatch.setattr(W, "SLOTS", tuple(replace(s, live=min(2, s.live)) for s in W.SLOTS))
     rep = W.build(c, DAY, NOW)
-    assert rep["tickets"] == 9 and [len(rep[v]) for v in ("w1", "w2", "week", "w3")] == [2, 3, 3, 1], rep
+    assert rep["tickets"] == 8 and [len(rep[v]) for v in ("w1", "w2", "week", "w3", "w4")] == [2, 2, 2, 1, 1], rep
     ts = c.execute("SELECT * FROM ticket ORDER BY id").fetchall()
-    slots = [*W.SLOTS, *W.SLOTS[:3], *W.SLOTS[1:3]]
+    slots = [*W.SLOTS, *W.SLOTS[2:]]
     assert [(t["kind"], t["variant"], t["created_by"]) for t in ts] == [(s.kind, s.variant, s.by) for s in slots]
     sets = [set(_legs(c, t["id"])) for t in ts]
     assert all(s.legs[0] <= len(x) <= s.legs[1] for s, x in zip(slots, sets)), [len(x) for x in sets]
@@ -58,14 +60,14 @@ def test_always_live_and_refill(monkeypatch):
     for t in ts:
         per = [r[0] for r in c.execute("SELECT COUNT(*) FROM ticket_leg l JOIN match m ON m.id=l.match_id WHERE ticket_id=? GROUP BY substr(m.kickoff_utc,1,10)", (t["id"],))]
         assert (len(per) == 3 and max(per) <= 4) if t["variant"] == "w1" else (max(per) <= W.PER_DAY and len(per) == 6), (t["variant"], per)
-    n2 = json.loads(ts[1]["notes"])
-    assert json.loads(ts[3]["notes"])["superbonus"] >= 0.8 and n2["superbonus"] >= 0.35 and n2["payout_bonus"] > ts[1]["total_odds"]
+    n2 = json.loads(ts[3]["notes"])
+    assert json.loads(ts[0]["notes"])["superbonus"] >= 0.8 and n2["superbonus"] >= 0.35 and n2["payout_bonus"] > ts[3]["total_odds"]
     assert min(r[0] for r in c.execute("SELECT odds FROM ticket_leg")) >= 1.42  # toate intră la SuperBonus
-    assert W.build(c, DAY, NOW) == {"tickets": 0, "active": 9}
+    assert W.build(c, DAY, NOW) == {"tickets": 0, "active": 8}
     # o selecție pierdută: biletul nu mai contează și vine altul; celelalte rămân neatinse
     c.execute("UPDATE ticket_leg SET result='lost' WHERE rowid=(SELECT MIN(rowid) FROM ticket_leg WHERE ticket_id=?)", (ts[2]["id"],))
     rep = W.build(c, DAY, NOW + timedelta(hours=1))
-    assert rep["tickets"] == 1 and rep["active"] == 8 and "week" in rep
+    assert rep["tickets"] == 1 and rep["active"] == 7 and "w1" in rep
 
 
 def test_waits_when_too_few_matches(monkeypatch):

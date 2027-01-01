@@ -1,8 +1,9 @@
 """„Ce joc azi”: lista scurtă a zilei și ce se alege de ea (28.12.2026; refăcută pe 1.01.2027, aprobată de Alin).
 
-Alin juca 20–30 de bilete pe zi și voia și câștiguri dese, și lovituri. Lista are roluri fixe (``ROLES``), cam 40 de lei pe săptămână:
-partea deasă e un bilet de ~10 pe zi (SuperAvantaj sau Claude, cel care valorează mai mult); loviturile sunt câte unul de ~50 și ~100 în așteptare, două
-bilete pe 7 zile și un big win pe săptămână. Robotul, Cornerele și Muse nu intră: pe biletele de ~10 întorceau 0,72–0,76 din 1 leu.
+Alin juca 20–30 de bilete pe zi și voia și câștiguri dese, și lovituri. Lista are locuri fixe (``ROLES``): în primul rând două big win pe
+7 zile (20–24 de meciuri, cote ~1.500 și ~5.000), mereu în așteptare; pe lângă ele un bilet de ~10 pe zi (SuperAvantaj sau Claude, cel care
+valorează mai mult) și câte unul de ~50, ~100 și ~300–500. Când unul se pierde, la rularea următoare intră altul. Robotul, Cornerele și Muse
+nu intră: pe biletele de ~10 întorceau 0,72–0,76 din 1 leu.
 
 Un bilet intrat în listă nu mai iese și nu-și mai schimbă miza; peste zi se completează doar rolurile rămase goale. Câștigul se socotește
 la cotele de atunci. Alături se ține „modul vechi”: TOATE biletele făcute de aplicație în aceleași zile, câte ``OLD_LEI`` lei pe fiecare."""
@@ -18,7 +19,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 from betpredict.timeutil import RO_TZ, canon_utc
 
 SINCE = "2027-01-01"
-BUDGET = 50                              # lei pe săptămână, luni–duminică
+BUDGET = 60                              # lei pe săptămână, luni–duminică
 DAY_CAP = 15
 HOURS = (8, 21)                          # ora României: prima rulare face lista, următoarele completează ce lipsește
 FLOOR = 0.80                             # sub atât la 1 leu biletul nu intră (big win e loterie: fără prag)
@@ -26,7 +27,7 @@ MARGIN_MIN = 20
 KINDS = ("acca_super", "acca_corners", "acca_week", "acca_sa", "acca_r2", "claude", "muse")
 OLD_LEI = 2
 COMMON = 4                               # două bilete din listă au în comun cel mult un sfert din meciurile celui mai scurt (măcar unul);
-                                         # la big win sfertul e din meciurile lui: are peste 20 și altfel nu mai intra niciodată
+                                         # între un big win și celelalte nu contează: el iese așa de rar, că nu le strică șansele
 CHART_DAYS = 120
 KEEP_DAYS = 60
 
@@ -36,17 +37,17 @@ class Role:
     id: str
     lei: int
     src: Tuple[Tuple[str, str], ...]     # (rubrica, treapta)
-    week: int = 7                        # cel mult atâtea pe săptămână
-    live: int = 99                       # cel mult atâtea în așteptare
-    gap: int = 1                         # cel puțin atâtea zile între două
+    daily: bool = False                  # True = unul pe zi; False = unul în așteptare, următorul când se încheie
     floor: float = FLOOR
 
 
-ROLES = (Role("zece", 3, (("acca_sa", "sa10"), ("claude", "e10"))),
-         Role("cincizeci", 2, (("acca_sa", "sa50"),), live=1),
-         Role("suta", 2, (("claude", "e100"), ("acca_sa", "sa100")), live=1),
-         Role("tun", 2, (("claude", "week"), ("acca_week", "w2")), week=2, gap=2),
-         Role("big", 2, (("acca_week", "w3"),), week=1, floor=0.0))
+ROLES = (Role("big", 2, (("acca_week", "w3"),), floor=0.0),
+         Role("big1", 2, (("acca_week", "w4"),), floor=0.0),
+         Role("zece", 3, (("acca_sa", "sa10"), ("claude", "e10")), daily=True),
+         Role("cincizeci", 2, (("acca_sa", "sa50"),)),
+         Role("suta", 2, (("claude", "e100"), ("acca_sa", "sa100"))),
+         Role("tun", 2, (("claude", "week"), ("acca_week", "w2"), ("claude", "e500"))))
+BIG = ("big", "big1")
 
 
 def ensure(conn: sqlite3.Connection) -> None:
@@ -88,8 +89,7 @@ def choose(tickets: Sequence[Dict[str, Any]], now: datetime, taken: Sequence[Dic
     taken, out = list(taken), []
     for r in ROLES:
         mine = [x for x in taken if x["role"] == r.id]
-        days = [date.fromisoformat(x["day"]) for x in mine]
-        if sum(d >= monday for d in days) >= r.week or sum(x["live"] for x in mine) >= r.live or days and (today - max(days)).days < r.gap:
+        if any(x["day"] == today.isoformat() if r.daily else x["live"] for x in mine):
             continue
         left = min(DAY_CAP - sum(x["lei"] for x in taken if x["day"] == today.isoformat()),
                    BUDGET - sum(x["lei"] for x in taken if x["day"] >= monday.isoformat()))
@@ -98,7 +98,8 @@ def choose(tickets: Sequence[Dict[str, Any]], now: datetime, taken: Sequence[Dic
             if (t.get("kind"), t.get("variant")) not in r.src or t.get("status") not in (None, "pending") or first_kick(t) <= start or r.lei > left:
                 continue
             v, ids = value(t), _ids(t)
-            if v is None or v < r.floor or any(len(ids & x["ids"]) > max(1, (len(ids) if r.id == "big" else min(len(ids), len(x["ids"]))) // COMMON) for x in taken if x["live"]):
+            if v is None or v < r.floor or any(len(ids & x["ids"]) > max(1, min(len(ids), len(x["ids"])) // COMMON)
+                                                     for x in taken if x["live"] and (x["role"] in BIG) == (r.id in BIG)):
                 continue
             key = (v, t.get("p_ticket") or 0)
             if best is None or key > best[0]:

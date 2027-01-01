@@ -64,7 +64,7 @@ export function tally(list: Ticket[]): Tally {
 const VAR: Record<string, string> = {
   m5: 'sub 5', m10: '~10', m50: '~50', m100: '~100', m500: '~500',
   e10: '~10', e100: '~100', e500: '~500', e1000: '~1.000',
-  w1: '3 zile', w2: '7 zile', w3: 'big win', week: '7 zile',
+  w1: '3 zile', w2: '7 zile', w3: 'big win 4.000+', w4: 'big win 1.000+', week: '7 zile',
   c10: 'clasic ~10', c100: 'clasic ~100', c500: 'clasic ~500', c1000: 'clasic ~1.000',
   p120: 'Piramida 1,45', psa: 'SuperAvantaj', sa10: '~10', sa50: '~50', sa100: '~100', r2_10: '~10', r2_50: '~50', r2_100: '~100', p200v: 'Value 2.00', r43: 'R4-3', cote_marite: 'Cotă mărită',
 };
@@ -84,7 +84,7 @@ export function sectionTitle(t: Ticket): string | undefined {
   const s = t.test && t.kind !== 'acca_sa' ? sectionOf('test') : SECTIONS.find((x) => x.id !== 'mele' && x.match(t));
   if (!s) return undefined;
   const v = variantLabel(t);
-  if (s.id === 'zile') return t.variant === 'w3' ? 'Bilet big win' : `Bilet pe ${v}`;
+  if (s.id === 'zile') return t.variant === 'w3' ? 'Big win 4.000+' : t.variant === 'w4' ? 'Big win 1.000+' : `Bilet pe ${v}`;
   if (s.id === 'piramida' || s.id === 'boost') return v;
   if (s.id === 'test' && t.kind === 'acca_corners') return `Test · cornere ${v}`;
   if (s.id === 'sa') return `SuperAvantaj ${v}`;

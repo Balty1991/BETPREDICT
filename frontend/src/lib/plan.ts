@@ -2,8 +2,8 @@ import type { Ticket } from './types';
 import { getJSON, useAsync } from './fetcher';
 
 /** „Ce joc azi”: lista o face serverul (betpredict/publish/day_plan.py), ca să fie aceeași pe telefon, în notificări și în bilanț. */
-export type PlanRole = 'zece' | 'cincizeci' | 'suta' | 'tun' | 'big';
-export const ROLE_NAME: Record<PlanRole, string> = { zece: 'Cotă ~10', cincizeci: 'Cotă ~50', suta: 'Cotă ~100', tun: 'Pe 7 zile', big: 'Big win' };
+export type PlanRole = 'big' | 'big1' | 'zece' | 'cincizeci' | 'suta' | 'tun';
+export const ROLE_NAME: Record<PlanRole, string> = { big: 'Big win 4.000+', big1: 'Big win 1.000+', zece: 'Cotă ~10', cincizeci: 'Cotă ~50', suta: 'Cotă ~100', tun: 'Cotă ~300–500' };
 
 export type PlanSum = { made: number; n: number; won: number; pending: number; /** pus pe biletele terminate */ lei: number; back: number; hits: number };
 export type PlanRow = Pick<Ticket, 'id' | 'kind' | 'variant' | 'target_odds' | 'variant_label'> & { role: PlanRole; odds: number; lei: number; back: number | null; status: 'won' | 'lost' | 'partial' | 'pending' | 'void' };

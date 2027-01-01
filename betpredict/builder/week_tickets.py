@@ -1,5 +1,5 @@
 """Biletele pe mai multe zile (28.12.2026, cererea lui Alin): cele mai bune meciuri din fiecare zi, miză mică. Mereu în joc, cerut de Alin
-pe 29.12 („1-3 în paralel”): la Robot (``acca_week``) până la 2 pe 3 zile, 3 pe 7 zile și un big win; la Claude (``claude``/``week``) până la 3. Când unul se pierde sau se termină, următoarea rulare face altul.
+pe 29.12 („1-3 în paralel”): la Robot (``acca_week``) până la 2 pe 3 zile, 3 pe 7 zile și două big win (~5.000 și ~1.500); la Claude (``claude``/``week``) până la 3. Când unul se pierde sau se termină, următoarea rulare face altul.
 
 O singură selecție pe meci: piața de goluri Superbet cu marja cea mai mică față de prețul corect Pinnacle (``claude_markets``) sau, din
 28.12 seara, o victorie din oferta SuperAvantaj. Dintre toate combinațiile se ia cea care valorează cel mai mult la 1 leu (``assemble``).
@@ -59,10 +59,12 @@ class Slot:
 
 
 SLOTS: Tuple[Slot, ...] = (
+    # 1.01.2027: biletele pe care Alin le urmărește în primul rând, mereu două în joc; aleg primele, 2–5 meciuri pe zi
+    Slot(KIND, "w3", "robot", (21, 24), (4000.0, 8000.0), 5000.0, "7 zile · big win 4.000+", 5, DAYS),
+    Slot(KIND, "w4", "robot", (20, 22), (1000.0, 1800.0), 1500.0, "7 zile · big win 1.000+", 5, DAYS),
     Slot(KIND, "w1", "robot", (8, 12), (50.0, 95.0), 70.0, "3 zile · cotă mică", 4, 3, live=2),
     Slot(KIND, "w2", "robot", (12, 16), (200.0, 400.0), 300.0, "7 zile · SuperBonus", PER_DAY, DAYS, live=3),
     Slot("claude", CLAUDE_VARIANT, "claude", (12, 16), (200.0, 400.0), 300.0, "7 zile", PER_DAY, DAYS, live=3),
-    Slot(KIND, "w3", "robot", (21, 23), (4000.0, 8000.0), 5000.0, "7 zile · big win", PER_DAY, DAYS),  # ultimul: celelalte aleg primele
 )
 
 

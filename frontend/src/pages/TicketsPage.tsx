@@ -250,10 +250,10 @@ export default function TicketsPage() {
         <div className="space-y-5">
           <LimitNote section="zile" shown={live.zile} />
           <SaAlarm />
-          {!(off('acca_week:w1', weekT) && limit.off('acca_week:w2') && limit.off('acca_week:w3')) && <Group icon={<CalendarRange className="h-5 w-5" />} tone="sec-zile" title="Pe mai multe zile" count={busy ? undefined : weekT.length}
+          {!(off('acca_week:w1', weekT) && limit.off('acca_week:w2') && limit.off('acca_week:w3') && limit.off('acca_week:w4')) && <Group icon={<CalendarRange className="h-5 w-5" />} tone="sec-zile" title="Pe mai multe zile" count={busy ? undefined : weekT.length}
             sub={<>
-              <b>3 zile</b>: 8–12 meciuri, cel mult 4 pe zi, cota între 50 și 95; iese cam 1 din 95. <b>7 zile</b>: 12–16 meciuri, cota între 200 și 400; iese cam 1 din 400. <b>Big win</b>: cel puțin 21 de meciuri, cota între 4.000 și 8.000 și încă +80% SuperBonus; iese cam 1 din 10.000, deci e loterie curată.
-              Toate cotele sunt de la 1,42 în sus, ca să intre la SuperBonus. Robotul ia combinația care valorează cel mai mult: piețe de goluri la preț bun și victorii din SuperAvantaj, cel mult jumătate, câte 6 meciuri pe zi cel mult. În joc stau până la două pe 3 zile, trei pe 7 zile și un big win, cu cel mult 3 meciuri comune: când unul pierde, Robotul face altul la următoarea rulare. Joacă-le cu miză mică și mereu aceeași; un bilet pierdut e regula, nu excepția.
+              <b>3 zile</b>: 8–12 meciuri, cel mult 4 pe zi, cota între 50 și 95; iese cam 1 din 95. <b>7 zile</b>: 12–16 meciuri, cota între 200 și 400; iese cam 1 din 400. <b>Big win</b>: 20–24 de meciuri, mereu două în joc: unul la cota 1.000–1.800 (iese cam 1 din 3.000) și unul la 4.000–8.000 (cam 1 din 10.000), plus 75–95% SuperBonus. E loterie curată.
+              Toate cotele sunt de la 1,42 în sus, ca să intre la SuperBonus. Robotul ia combinația care valorează cel mai mult: piețe de goluri la preț bun și victorii din SuperAvantaj, cel mult jumătate, câte 6 meciuri pe zi cel mult. În joc stau până la două pe 3 zile, trei pe 7 zile și două big win, cu cel mult 3 meciuri comune: când unul pierde, Robotul face altul la următoarea rulare. Joacă-le cu miză mică și mereu aceeași; un bilet pierdut e regula, nu excepția.
             </>}>
             <Rows list={weekT} busy={busy} title={numbered(weekT, rowTitle)} empty="Biletele apar la următoarea rulare a Robotului, dacă sunt destule meciuri în ofertă." />
           </Group>}
