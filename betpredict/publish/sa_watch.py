@@ -66,11 +66,11 @@ def agg(rows: Sequence[Tuple]) -> Dict[str, Any]:
     """rows: (kickoff, cotă, șansă simplă, șansa salvării, câștigat la final, salvat)."""
     n = len(rows)
     if not n:
-        return {"n": 0, "back": None, "se": None, "exp": None, "plain": None, "saved": 0, "saved_exp": 0.0}
+        return {"n": 0, "won": 0, "back": None, "se": None, "exp": None, "plain": None, "saved": 0, "saved_exp": 0.0}
     back = [o * bool(w or s) for _, o, _p, _e, w, s in rows]
     mean = sum(back) / n
     var = sum(o * o * (p + e) * (1 - p - e) for _, o, p, e, _w, _s in rows)  # din șanse, nu din rezultate: merge și la puține meciuri
-    return {"n": n, "back": round(mean, 4), "se": round(math.sqrt(var) / n, 4), "exp": round(sum(o * (p + e) for _, o, p, e, *_ in rows) / n, 4),
+    return {"n": n, "won": sum(bool(w or s) for *_, w, s in rows), "back": round(mean, 4), "se": round(math.sqrt(var) / n, 4), "exp": round(sum(o * (p + e) for _, o, p, e, *_ in rows) / n, 4),
             "plain": round(sum(o * p for _, o, p, *_ in rows) / n, 4), "saved": sum(bool(s) for *_, s in rows), "saved_exp": round(sum(e for _, _o, _p, e, *_ in rows), 1)}
 
 

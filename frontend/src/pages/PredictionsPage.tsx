@@ -293,8 +293,8 @@ export default function PredictionsPage() {
         <p><b>Recomandate</b>: predicțiile din care Robotul face biletele. Atinge una ca să vezi de ce e aleasă.</p>
         <p><b>Toate meciurile</b>: cea mai bună predicție la fiecare meci, căutată în toate piețele de goluri Superbet la cote de 1,30–1,50. La 1.699 de meciuri verificate au ieșit 72 din 100, față de 67 cu regula veche. Din filtre poți cere o piață, o șansă minimă sau toate predicțiile.</p>
         <p><b>SuperAvantaj</b> (în Recomandate): victorii care se plătesc și dacă echipa conduce la un moment dat cu 2 goluri, la un preț bun acum.</p>
-        <p><b>Șansa</b> e estimarea aplicației. <b>Cota</b> din dreapta se pune pe biletul tău când o atingi.</p>
-        <p>Nicio predicție nu bate sigur casa: din 1 leu se întorc în medie cam 0,95. Toate orele sunt în ora României.</p>
+        <p><b>Șansa</b> (procentul din cerc) spune cât de des ar trebui să iasă predicția: 70% = cam 7 din 10. <b>Cota</b> din dreapta se pune pe biletul tău când o atingi.</p>
+        <p>Nicio predicție nu bate sigur casa: la 100 de lei jucați se întorc în medie cam 95. Toate orele sunt în ora României.</p>
       </>} />
       {main && <Switcher<Mode> label="Ce predicții vezi" value={marketMode} onChange={setMarketMode}
         options={[{ value: 'top', label: 'Recomandate' }, { value: 'all', label: 'Toate meciurile' }]} />}

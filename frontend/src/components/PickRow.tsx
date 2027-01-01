@@ -24,12 +24,15 @@ function Crest({ src, name }: { src?: string | null; name: string }) {
 }
 
 const C = 2 * Math.PI * 23;
-/** Inelul cu șansa: plin = 100%. */
+/** Inelul cu șansa de reușită: plin = 100%. */
 function Ring({ p }: { p?: number | null }) {
   return (
-    <span className="pk-ring">
-      <svg viewBox="0 0 54 54" aria-hidden><circle cx="27" cy="27" r="23" /><circle className="on" cx="27" cy="27" r="23" strokeDasharray={`${C * Math.min(1, p ?? 0)} ${C}`} /></svg>
-      <span className="num">{p == null ? '–' : <>{Math.round(p * 100)}<small>%</small></>}</span>
+    <span className="pk-chance">
+      <span className="pk-ring">
+        <svg viewBox="0 0 54 54" aria-hidden><circle cx="27" cy="27" r="23" /><circle className="on" cx="27" cy="27" r="23" strokeDasharray={`${C * Math.min(1, p ?? 0)} ${C}`} /></svg>
+        <span className="num">{p == null ? '–' : <>{Math.round(p * 100)}<small>%</small></>}</span>
+      </span>
+      <small>șansă</small>
     </span>
   );
 }
