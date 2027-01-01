@@ -41,11 +41,11 @@ export function SlipBar() {
     actions.saveTicket({
       id: `manual-${Date.now().toString(36)}`, kind: 'manual', variant: 'manual', variant_label: 'Bilet manual', created_by: 'user',
       date: todayRo(), created_at: new Date().toISOString(), total_odds: Math.round(total * 100) / 100, ...(bonus > 0 ? { superbonus: Math.round(bonus * 1e4) / 1e4 } : {}), p_ticket: p, ev, status: 'pending',
-      legs: slip.map((l) => (isSa(l) ? { ...l, sa: true } : l)).sort((a, b) => (a.kickoff_utc ?? '').localeCompare(b.kickoff_utc ?? '')), legs_count: slip.length, settled_legs: 0, stake, stake_units: stakeUnits || null,
+      legs: slip.map((l) => (isSa(l) ? { ...l, sa: true } : l)).sort((a, b) => (a.kickoff_utc ?? '').localeCompare(b.kickoff_utc ?? '')), legs_count: slip.length, settled_legs: 0, stake, followed: true, played_at: new Date().toISOString(), stake_lei: stake, stake_units: stakeUnits || null,
     });
     actions.clearSlip();
     setOpen(false);
-    toast.success('Bilet salvat în „Biletele mele” și în Statistici › Bilete (Manual). Se decontează automat.');
+    toast.success('Bilet salvat în „Ale mele”. Îl decontez automat.');
   };
   return (
     <>

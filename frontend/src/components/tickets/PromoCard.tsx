@@ -58,14 +58,15 @@ export function PromoCard({ free }: { /** biletul de ~10 al zilei, bun pentru pa
   // biletul pus de mine rămâne cel afișat, chiar dacă între timp s-a făcut altul
   const t0 = d.now.ticket, own = mine.find((t) => String(t.id) === String(t0.id) || (t.kind === 'acca_promo' && !!t.round_first && t.round_first === t0.round_first));
   const t = own && String(own.id) !== String(t0.id) ? own : t0;
-  const pr = legProgress(t, now), won = t.status === 'won', lost = !won && (t.status === 'lost' || pr.lost > 0), started = pr.won + pr.lost + pr.live > 0 || won || lost;
+  const pr = legProgress(t, now), won = t.status === 'won', lost = !won && (t.status === 'lost' || pr.lost > 0), off = t.status === 'void', started = pr.won + pr.lost + pr.live > 0 || won || lost || off;
   const odds = t.play?.odds ?? t.total_odds, bad = !own && !started && (odds < d.min_odds || !!t.play?.missing);
   const until = d.now.settled_at ? new Date(Date.parse(d.now.settled_at) + 7 * 864e5).toISOString() : null;
   const put = () => {
     actions.saveTicket({ ...t, id: `${t.id}`, created_by: t.created_by ?? 'robot', followed: true, played_at: new Date().toISOString(), stake_lei: d.stake, stake: d.stake } as Ticket);
     toast.success('Biletul e în „Ale mele”. Îl decontez automat.');
   };
-  const line = won ? 'A intrat. Promoția nu mai dă nimic la etapa asta.'
+  const line = off ? 'Biletul a fost anulat: miza se întoarce, iar pariul gratuit nu se dă.'
+    : won ? 'A intrat. Promoția nu mai dă nimic la etapa asta.'
     : lost ? `Dacă l-ai pus, ai primit ${d.free} de lei Pariu Gratuit${until ? `, bun până ${low(until).replace(/\.$/, '')}` : ''}.`
       : bad ? 'Cota nu mai e bună pentru promoție. La următoarea actualizare vine alt bilet.'
         : started ? `${pr.won} din ${t.legs.length} intrate` : `Până ${pr.next ? `${low(pr.next)}, ora ${roTime(pr.next)}` : 'la primul meci'}. Dacă pierde, primești ${d.free} de lei Pariu Gratuit.`;
@@ -77,7 +78,7 @@ export function PromoCard({ free }: { /** biletul de ~10 al zilei, bun pentru pa
           <span className="nv-ico"><Gift /></span>
           <span className="nv-slot-b">
             <span className="nv-slot-t">{up(d.now.round)}{own && <CheckCircle2 aria-label="Pus la Superbet" />}</span>
-            <span className="nv-slot-w num">{won ? <b className="text-win">Câștigat</b> : lost ? <b className="text-loss">Pierdut</b> : <>{d.stake} lei <i aria-label="aduc">→</i> <b>{Math.round(d.stake * (t.play?.pays || odds))} lei</b></>}</span>
+            <span className="nv-slot-w num">{off ? <b>Anulat</b> : won ? <b className="text-win">Câștigat</b> : lost ? <b className="text-loss">Pierdut</b> : <>{d.stake} lei <i aria-label="aduc">→</i> <b>{Math.round(d.stake * (t.play?.pays || odds))} lei</b></>}</span>
           </span>
           <span className="nv-slot-o num">{two(odds)}<small>cota</small></span>
           <ChevronRight className="nv-slot-go" aria-hidden />
@@ -96,7 +97,7 @@ export function PromoCard({ free }: { /** biletul de ~10 al zilei, bun pentru pa
         </div>}
         {lost && <div className="nv-promo"><p>Pariul Gratuit îl joci o singură dată, pe un bilet care se termină în 7 zile. Din câștig se scade miza, așa că merge mai bine la o cotă mare, în jur de 10.</p>
           {free && <p>Azi se potrivește biletul de la „Cotă ~10” din lista de mai jos: la {d.free} de lei aduce cam {Math.round(d.free * (free.total_odds - 1))} de lei dacă iese.</p>}</div>}
-        <TicketCard t={t} />
+        <TicketCard t={t} stake={d.stake} saved={!started && !own && !bad} />
       </Sheet>
     </section>
   );

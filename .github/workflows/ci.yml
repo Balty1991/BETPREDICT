@@ -110,7 +110,7 @@ jobs:
       - name: Asamblează site-ul
         run: python -m betpredict site-assemble --dist frontend/dist --out _site --api .betpredict/site_api/api
       - name: Deploy pe gh-pages
-        uses: peaceiris/actions-gh-pages@v4
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453  # v4
         with:
           github_token: ${{ github.token }}
           publish_branch: gh-pages

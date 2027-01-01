@@ -10,7 +10,7 @@ export const TICKETS_RESET = '2026-11-19T06:45:00Z';
 export const afterReset = (t: Ticket) => (t.created_at ?? '') >= TICKETS_RESET;
 
 export const firstKick = (t: Ticket) => Math.min(...t.legs.map((l) => (l.kickoff_utc ? Date.parse(l.kickoff_utc) : Infinity)));
-export const finished = (t: Ticket) => cashed(t) != null || t.status === 'won' || t.status === 'lost' || t.status === 'void' || isLostTicket(t);
+export const finished = (t: Ticket) => cashed(t) != null || t.status === 'won' || t.status === 'lost' || t.status === 'void' || t.status === 'partial' || isLostTicket(t);
 /** Toate meciurile au trecut de peste 3 zile și tot lipsește un rezultat (sursa nu l-a dat): nu mai e „în joc”. */
 export const noResult = (t: Ticket, now: number) => !finished(t) && t.legs.length > 0 && t.legs.every((l) => l.result || (!!l.kickoff_utc && Date.parse(l.kickoff_utc) < now - 72 * 3600_000));
 export const isShort = (t: Ticket) => t.kind === 'acca_super' && t.variant === 's10';

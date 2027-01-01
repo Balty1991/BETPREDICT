@@ -8,6 +8,8 @@ import { useStore } from '@/lib/store';
 import { pickBoard } from '@/lib/board';
 import { todayRo } from '@/lib/format';
 import { BudgetLine } from '@/components/BudgetBar';
+import { MyMoney } from '@/components/tickets/MyMoney';
+import { PLAY_KINDS } from '@/lib/stake';
 import { TicketRow } from '@/components/TicketCard';
 import { Head, More, NavRow, PageTop, SecMark, Switcher, acc } from '@/components/nova/ui';
 import { isWon, sectionOf, tally, type SectionId } from '@/lib/sections';
@@ -58,11 +60,14 @@ export default function TicketsPage() {
 
   const todayAll = full.map((t) => map.get(t.id) ?? t);
   const robotPast = pickBoard((history.data ?? []).filter((t) => (t.date ?? '') < today));
-  // biletele jucate de mine („Îl joc”, generator): dacă biletul e și în lista Robotului se păstrează o singură dată
+  // biletele jucate de mine („L-am pus”, generator): dacă biletul e și în lista Robotului se păstrează o singură dată
   const myTickets = useStore((s) => s.myTickets);
-  const mineSettled = useSettledTickets(myTickets).tickets;
+  const mineLocal = useSettledTickets(myTickets).tickets;
   // rezultatele calculate se salvează în telefon: la următoarea deschidere biletele terminate nu mai apar „în joc”
-  usePersistMySettlement(mineSettled, myTickets);
+  usePersistMySettlement(mineLocal, myTickets);
+  // rezultatul final al serverului are întâietate: știe cornerele și SuperBonusul recalculat la selecții anulate
+  const server = new Map([...todayAll, ...(history.data ?? [])].map((t) => [String(t.id), t]));
+  const mineSettled = mineLocal.map((t) => { const s = t.created_by === 'user' ? undefined : server.get(String(t.id)); return s && s.status && s.status !== 'pending' ? { ...t, status: s.status, settled_odds: s.settled_odds, paid: s.paid } : t; });
   const robotIds = new Set([...todayAll, ...robotPast].map((t) => String(t.id)));
   const own = mineSettled.filter((t) => !robotIds.has(String(t.id)));
   const all = [...todayAll, ...robotPast, ...own]
@@ -93,11 +98,12 @@ export default function TicketsPage() {
   const testDone = (history.data ?? []).filter((t) => t.test && t.kind !== 'acca_sa' && finished(t) && afterReset(t)).sort(byNewest);
   // Ale mele
   const now = useNow();
-  // R4-3 nu mai are rubrică (oprit pe 28.12): un bilet marcat „Îl joc” rămâne vizibil aici
-  const myLeft = active.filter((t) => (t.kind !== 'acca_super' || t.variant === 'r43') && t.kind !== 'acca_week' && t.kind !== 'acca_sa' && !isR2(t) && !isCorner(t) && mine(t)).sort(byKick);
+  // R4-3 nu mai are rubrică (oprit pe 28.12): un bilet marcat „L-am pus” rămâne vizibil aici
+  // toate biletele puse de mine, din orice rubrică, cu miza mea
+  const myLeft = mineSettled.filter((t) => !finished(t)).sort(byKick);
   const myActive = myLeft.filter((t) => !noResult(t, now));
   const myLost = myLeft.filter((t) => noResult(t, now));
-  const myDone = all.filter((t) => mine(t) && finished(t)).sort(byNewest);
+  const myDone = mineSettled.filter(finished).sort(byNewest);
   const myWon = myDone.filter(isWon).length;
   // Istoric: toate biletele încheiate (Variante în plus / Test doar dacă sunt pornite)
   const done = all.filter((t) => finished(t) && !shownTop.has(String(t.id)) && (!t.extra || showExtra) && (!t.test || t.kind === 'acca_sa' || showTest)).sort(byNewest);
@@ -134,11 +140,13 @@ export default function TicketsPage() {
   const live = { robot: robotLive, cornere: cornerLive, sa: saT.length, zile: weekT.length, claude: ana.claude, muse: ana.muse, mele: myActive.length };
   const pick: SectionId[] = ['robot', 'cornere', 'sa', 'zile', 'claude', 'muse', 'mele'];
   const mode: Mode = tab === 'top' ? 'azi' : tab === 'istoric' ? 'gata' : tab === 'limita' ? 'limita' : 'rubrici';
-  const total = busy ? '…' : Object.values(live).reduce<number>((a, x) => a + (x ?? 0), 0);
+  // biletele mele luate din celelalte rubrici sunt deja numărate acolo
+  const onlyMine = myActive.filter((t) => t.created_by === 'user' || !PLAY_KINDS.has(t.kind ?? '')).length;
+  const total = busy ? '…' : Object.values(live).reduce<number>((a, x) => a + (x ?? 0), 0) - myActive.length + onlyMine;
 
   return (
     <div className="nv-page">
-      <PageTop title={tab === 'test' ? 'Test' : tab === 'extra' ? 'Variante în plus' : 'Bilete'} back={tab === 'test' || tab === 'extra' ? { to: '/statistici', label: 'Statistici' } : undefined} sub={<><b className="num text-foreground">{total}</b> în joc · <BudgetLine /></>}
+      <PageTop title={tab === 'test' ? 'Test' : tab === 'extra' ? 'Variante în plus' : 'Bilete'} back={tab === 'test' || tab === 'extra' ? { to: '/statistici', label: 'Statistici' } : undefined} sub={<><b className="num text-foreground">{total}</b> în joc{tab !== 'top' && <> · <BudgetLine /></>}</>}
         right={tab !== 'test' && tab !== 'extra' && <Link to="/setari?grup=bilete" className="nv-help" aria-label="Câte bilete vrei"><SlidersHorizontal className="h-[18px] w-[18px]" aria-hidden /></Link>}
         help={<>
           <p><b>Rubrici</b>: toate biletele în joc, după cine le face.</p>
@@ -147,7 +155,7 @@ export default function TicketsPage() {
           <p><b>La limită</b>: biletele pierdute din cauza unui singur meci (din minimum 4) sau a două (din minimum 6), cu meciul care le-a stricat.</p>
           <p><b>L-am jucat altfel</b>: pe orice bilet deschis. Scoți meciurile pe care nu le-ai pus și treci cota, miza și suma luată la închidere, ca la Superbet.</p>
           <p>Pe bilet scrie dacă se mai poate pune întreg și cât plătește acum. Un meci stă pe cel mult 3 bilete ale aplicației, plus unul SuperAvantaj și unul Robot 2 (Muse și cornerele de la ~50 în sus nu intră la socoteală), ca să nu cadă toate odată.</p>
-          <p>Atinge un bilet ca să-i vezi meciurile, să-l deschizi pe Superbet sau să-l marchezi „Îl joc”.</p>
+          <p>Atinge un bilet ca să-i vezi meciurile, să-l deschizi pe Superbet sau să-l marchezi „L-am pus”.</p>
         </>} />
       {tab !== 'test' && tab !== 'extra' && <div ref={bar} className={stuck ? 'nv-sticky is-stuck' : 'nv-sticky'}>
         <Switcher<Mode> label="Ce bilete vezi" value={mode} onChange={(m) => setTab(m === 'azi' ? 'top' : m === 'gata' ? 'istoric' : m === 'limita' ? 'limita' : 'robot')}
@@ -274,8 +282,9 @@ export default function TicketsPage() {
 
       {tab === 'mele' && (
         <div className="space-y-5">
-          <Group icon={<TicketIcon className="h-5 w-5" />} tone="sec-mele" title="Ale mele" count={myActive.length} sub="Biletele marcate „Îl joc” și cele făcute în Generator. Cele terminate sunt în Statistici și la „Terminate”.">
-            <Rows list={myActive} busy={busy} empty={<>Niciun bilet al tău în joc. Apasă „Îl joc” pe orice bilet sau fă unul în <Link to="/generator" className="font-semibold text-primary">Generator</Link>.</>} />
+          <MyMoney tickets={mineSettled} />
+          <Group icon={<TicketIcon className="h-5 w-5" />} tone="sec-mele" title="În joc" count={myActive.length} sub="Biletele marcate „L-am pus”, din orice rubrică, și cele făcute în Generator.">
+            <Rows list={myActive} busy={busy} empty={<>Niciun bilet al tău în joc. Apasă „L-am pus” pe orice bilet sau fă unul în <Link to="/generator" className="font-semibold text-primary">Generator</Link>.</>} />
           </Group>
           {myDone.length > 0 && (
             <div>
@@ -295,7 +304,7 @@ export default function TicketsPage() {
       )}
 
       {tab === 'limita' && <NearTab />}
-      {tab === 'istoric' && <HistoryTab done={done} tests={testDone} busy={busy} focusId={focus || undefined} />}
+      {tab === 'istoric' && <HistoryTab done={done} mine={myDone} tests={testDone} busy={busy} focusId={focus || undefined} />}
     </div>
   );
 }

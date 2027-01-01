@@ -188,6 +188,8 @@ final class Checker {
             for (int i = 0; arr != null && i < arr.length(); i++) {
                 JSONObject a = arr.optJSONObject(i);
                 if (a == null) continue;
+                String ko = a.optString("kickoff_utc", "");
+                if (!ko.isEmpty() && ko.compareTo(isoNow()) <= 0) continue; // meciul a început
                 String id = a.optLong("match_id") + "|" + a.optString("market") + "|" + a.optString("outcome");
                 nseen.append(id).append(';');
                 if (seen.contains(id + ";")) continue;

@@ -25,7 +25,7 @@ export function ticketType(t: Ticket): string {
   return o >= 1000 ? 'Cotă 1000+' : o >= 500 ? 'Cotă 500+' : o >= 100 ? 'Cotă 100+' : o >= 20 ? 'Cotă 20–99' : 'Sub 20';
 }
 
-/** Statistici › Bilete: evoluția banilor din biletele jucate de mine („Îl joc”, generator), zi de zi,
+/** Statistici › Bilete: evoluția banilor din biletele jucate de mine („L-am pus”, generator), zi de zi,
  *  la miza ta. */
 export function MyBank({ tickets }: { tickets: Ticket[] }) {
   const rows = useMemo(() => {
@@ -39,7 +39,7 @@ export function MyBank({ tickets }: { tickets: Ticket[] }) {
     }
     return out.sort((a, b) => a.day.localeCompare(b.day));
   }, [tickets]);
-  if (!rows.length) return <p className="text-sm text-muted-foreground">Încă nu ai bilete jucate decontate. Apasă „Îl joc” pe un bilet ca să-l urmărim.</p>;
+  if (!rows.length) return <p className="text-sm text-muted-foreground">Încă nu ai bilete jucate decontate. Apasă „L-am pus” pe un bilet ca să-l urmărim.</p>;
   const days = [...new Set(rows.map((r) => r.day))];
   let acc = 0;
   const curve = days.map((d) => (acc += rows.filter((r) => r.day === d).reduce((a, r) => a + r.full, 0)));

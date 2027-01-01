@@ -4,6 +4,7 @@
  * Jurnalul oficial e pe server (pipeline); acesta e doar pentru ce face utilizatorul pe dispozitiv.
  */
 import { useSyncExternalStore } from 'react';
+import { WEEK_BUDGET } from './stake';
 import type { Ticket, TicketLeg, PyramidHistoryRow } from './types';
 import type { ManualPyr } from './manualPyr';
 
@@ -56,13 +57,21 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
   allowEstimatedOdds: false,
   defaultStake: 10,
-  weeklyBudget: 50,
+  weeklyBudget: WEEK_BUDGET,
   ticketCounts: {},
   pyramid: { startBank: 100, withdrawSteps: [3, 5, 7], withdrawPct: 0.3, targetMultiple: 8, targetWithdrawPct: 0.5 },
 };
 
 const KEY = 'betpredict.v3';
 const listeners = new Set<() => void>();
+
+/** Un bilet terminat de o săptămână păstrează meciurile, cotele și rezultatele; motivele și codurile Superbet nu mai folosesc nimănui. */
+function slim(t: Ticket): Ticket {
+  if (t.status !== 'won' && t.status !== 'lost' && t.status !== 'void' && t.status !== 'partial') return t;
+  const last = t.legs.map((l) => l.kickoff_utc ?? '').sort().pop();
+  if (!last || Date.now() - Date.parse(last) < 7 * 864e5 || !t.legs.some((l) => l.reasons || l.sb_pick || l.bb_picks || l.bb_steps)) return t;
+  return { ...t, reasons: undefined, legs: t.legs.map((l) => ({ ...l, reasons: undefined, sb_pick: undefined, bb_picks: undefined, bb_steps: undefined })) };
+}
 
 /** Migrare 18.10: mizele vechi salvate în unitățile Robotului (banca piramidei, reinvestiri) nu sunt lei.
  * Fiecare bilet jucat primește miza reală în lei: cea pusă de Alin (stake_lei), altfel plafonată la miza sugerată maximă
@@ -76,12 +85,12 @@ export function sanitizeMine(list: Ticket[], budget: number): Ticket[] {
     const id = String(t.id);
     if (seen.has(id) || replaced.has(id)) continue;
     seen.add(id);
-    if (!t.followed || t.stake_lei != null) { out.push(t); continue; }
+    if (!t.followed || t.stake_lei != null) { out.push(slim(t)); continue; }
     // 25.10: nu mai inventăm stake_lei din miza internă (umfla bugetul); budgetCost folosește miza de bază a regulii
-    if (t.created_by !== 'user') { out.push(t); continue; }
+    if (t.created_by !== 'user') { out.push(slim(t)); continue; }
     const raw = Number(t.stake) || 0;
     const lei = Math.min(raw, budget);
-    out.push({ ...t, stake: lei, stake_lei: lei });
+    out.push(slim({ ...t, stake: lei, stake_lei: lei }));
   }
   return out;
 }
@@ -187,7 +196,9 @@ function persist(s: State): State {
       return out;
     } catch { /* spațiu plin — micșorăm și reîncercăm */ }
   }
-  writeMine(out.myTickets ?? []);
+  // cu sute de bilete puse, starea mare nu mai încape deloc și se pierdeau setările (tema, bugetul, mizele). Biletele
+  // sunt oricum în cheia lor, iar la pornire load() le pune la loc; aici le lăsăm afară ca restul să se salveze.
+  if (writeMine(out.myTickets ?? [])) try { localStorage.setItem(KEY, JSON.stringify({ ...out, myTickets: [] })); } catch { /* fără stocare */ }
   return out;
 }
 
@@ -198,9 +209,15 @@ function load(): State {
     const reset = 'bp.stats.reset.2026-11-08';
     // dispozitiv nou / date șterse: resetarea din 08.11 nu mai are ce curăța — o marcăm ca făcută,
     // altfel la a doua pornire ar goli biletele salvate între timp (sau importate dintr-un backup)
-    if (!raw) { try { localStorage.setItem(reset, '1'); } catch { /* fără stocare */ } const mine0 = readMine(); return mine0.length ? persist({ ...empty, myTickets: sanitizeMine(mine0, 50) }) : empty; }
+    if (!raw) { try { localStorage.setItem(reset, '1'); } catch { /* fără stocare */ } const mine0 = readMine(); return mine0.length ? persist({ ...empty, myTickets: sanitizeMine(mine0, WEEK_BUDGET) }) : empty; }
     const s = JSON.parse(raw) as Partial<State>;
-    const budget = s.settings?.weeklyBudget ?? 50;
+    // 1.01.2027: lista „Ce joc azi” are 65 de lei pe săptămână; cine a rămas pe vechea valoare implicită (50) primea „ai depășit” la lista recomandată
+    const b65 = 'bp.budget.2027-01-01';
+    if (!localStorage.getItem(b65)) {
+      if (s.settings?.weeklyBudget === 50) s.settings = { ...s.settings, weeklyBudget: WEEK_BUDGET };
+      try { localStorage.setItem(b65, '1'); } catch { /* fără stocare */ }
+    }
+    const budget = s.settings?.weeklyBudget ?? WEEK_BUDGET;
     if (!localStorage.getItem(reset)) {
       s.myTickets = [];
       s.robotArchive = [];
@@ -225,7 +242,7 @@ function load(): State {
     return persist(out);
   } catch {
     const mine = readMine();
-    return mine.length ? { ...empty, myTickets: sanitizeMine(mine, 50) } : empty;
+    return mine.length ? { ...empty, myTickets: sanitizeMine(mine, WEEK_BUDGET) } : empty;
   }
 }
 

@@ -378,20 +378,24 @@ def analyse_market(key: str, offer: Dict[Tuple[str, str], float], rec: Optional[
     return row
 
 
+def _cota(x: float) -> str:
+    return f"{x:.2f}".replace(".", ",")
+
+
 def _verdict(markets: List[Dict[str, Any]], flags: Sequence[Dict[str, str]]) -> str:
     rec = [m for m in markets if m["status"] == "recommended"]
     cau = [m for m in markets if m["status"] == "caution"]
     if rec:
         best = max(rec, key=lambda m: m.get("p_robot") or m.get("fair_p") or 0)
-        txt = f"Recomandat: {best['label']} la {best['price']:.2f}"
+        txt = f"Recomandat: {best['label']} la {_cota(best['price'])}"
         if best.get("fair_p"):
             txt += f" (șansă corectă {_fmt_pct(best['fair_p'])})"
         return txt + ". Una câte una nu sunt sigure: rostul lor e pe bilete, cu SuperBonus."
     if cau:
-        return f"Doar cu atenție: {cau[0]['label']} la {cau[0]['price']:.2f}. " + (cau[0]["caution"][0] if cau[0]["caution"] else "")
+        return f"Doar cu atenție: {cau[0]['label']} la {_cota(cau[0]['price'])}. " + (cau[0]["caution"][0] if cau[0]["caution"] else "")
     if any(f["level"] == "high" for f in flags):
         return "Niciun pariu recomandat: meciul are un risc mare și nicio piață nu trece filtrele."
-    return "Niciun pariu recomandat pe acest meci: prețurile sunt sub fereastra unde piețele au ieșit la zero sau pe plus."
+    return "Predicția de sus e cea mai bună de aici, dar cota e prea mică pentru bilete."
 
 
 MOVE_MIN, MOVE_BACK_H, MOVE_NEW_H = 0.04, 20, 6  # mișcare care contează; față de prețul de acum ~o zi; ofertă prea nouă pentru comparație

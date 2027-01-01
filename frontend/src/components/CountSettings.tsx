@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { isNativeApp, nativeNotify } from '@/lib/native';
 import { useStore, actions } from '@/lib/store';
-import { dailyCapLei } from '@/lib/stake';
+import { WEEK_BUDGET, dailyCapLei } from '@/lib/stake';
 import { COUNT_GROUPS, FEW, countSummary, wanted, type Counts } from '@/lib/counts';
 import { SecMark, acc } from '@/components/nova/ui';
 import { cn } from '@/lib/utils';
@@ -13,7 +13,7 @@ const word = (n: number, one: string, many: string) => (n === 1 ? one : (n > 0 &
 /** Setări → „Câte bilete vrei”: pe fiecare rubrică și cotă, de la 0 la câte face Robotul. */
 export function CountSettings() {
   const counts = useStore((s) => s.settings.ticketCounts);
-  const budget = useStore((s) => s.settings.weeklyBudget ?? 50);
+  const budget = useStore((s) => s.settings.weeklyBudget ?? WEEK_BUDGET);
   const cap = useStore((s) => dailyCapLei(s.settings));
   const set = (c: Counts) => actions.setSettings({ ticketCounts: c });
   const sum = countSummary(counts, budget);
@@ -49,7 +49,7 @@ export function CountSettings() {
           })}
         </section>
       ))}
-      <p className="text-[13px] leading-snug text-muted-foreground">Cel mai mare număr e cât face Robotul acum. Unele zile au mai puține meciuri bune, deci pot fi și mai puține bilete. 0 ascunde treapta. Biletele marcate „Îl joc” se văd mereu, iar statisticile numără în continuare toate biletele. Notificările din aplicația Android urmează aceeași alegere.</p>
+      <p className="text-[13px] leading-snug text-muted-foreground">Cel mai mare număr e cât face Robotul acum. Unele zile au mai puține meciuri bune, deci pot fi și mai puține bilete. 0 ascunde treapta. Biletele marcate „L-am pus” se văd mereu, iar statisticile numără în continuare toate biletele. Notificările din aplicația Android urmează aceeași alegere.</p>
       {old && <p className="text-[14px] text-warn">Notificările tale încă vin pentru toate biletele. <Link to="/setari?grup=notificari" className="font-semibold underline">Actualizează aplicația</Link> ca să țină cont de alegere.</p>}
     </div>
   );

@@ -17,6 +17,7 @@ export interface HistoryTabProps {
   done: Ticket[];          // biletele încheiate (Robot, Cornere, Test, Ale mele), cele mai noi primele
   tests?: Ticket[];        // biletele Test terminate, aduse doar când ceri rubrica Test
   busy: boolean;
+  mine: Ticket[];          // ale mele, terminate, din orice rubrică, cu rezultatul la mine
   focusId?: string;        // ?bilet=<id> — biletul de evidențiat și derulat
 }
 
@@ -32,7 +33,7 @@ const isClaude = (t: Ticket) => t.kind === 'claude';
 const isCorner = (t: Ticket) => t.kind === 'acca_corners';
 const mine = (t: Ticket) => t.created_by === 'user' || !!t.followed;
 const dayOf = (t: Ticket) => t.date ?? t.created_at?.slice(0, 10) ?? '';
-const finished = (t: Ticket) => cashed(t) != null || t.status === 'won' || t.status === 'lost' || t.status === 'void' || isLostTicket(t);
+const finished = (t: Ticket) => cashed(t) != null || t.status === 'won' || t.status === 'lost' || t.status === 'void' || t.status === 'partial' || isLostTicket(t);
 const isVoid = (t: Ticket) => cashed(t) == null && t.status === 'void';
 const isLost = (t: Ticket) => !isWon(t) && !isVoid(t);
 
@@ -46,13 +47,13 @@ const inProd = (t: Ticket, p: Prod) => {
     case 'test': return !!t.test && t.kind !== 'acca_sa';
     case 'muse': return isMuse(t);
     case 'claude': return isClaude(t);
-    case 'mele': return mine(t) && !isMuse(t) && !isClaude(t);
+    case 'mele': return mine(t);
   }
 };
 const inRes = (t: Ticket, r: Res) => r === 'all' || (r === 'won' ? isWon(t) : isLost(t));
 
 /** Profit pe bilet la miză 1 leu: câștigat = cota − 1, pierdut = −1, anulat = 0. */
-const profit = (t: Ticket) => (isWon(t) || cashed(t) != null ? paid(t) - 1 : isVoid(t) ? 0 : -1);
+const profit = (t: Ticket) => (isWon(t) || t.status === 'partial' || cashed(t) != null ? paid(t) - 1 : isVoid(t) ? 0 : -1);
 
 const rowTitle = (t: Ticket) => {
   if (isWeek(t) || t.kind === 'acca_sa' || t.kind === 'acca_r2') return sectionTitle(t);
@@ -83,15 +84,15 @@ function dayHead(day: string): string {
 const teamText = (t: Ticket) => t.legs.map((l) => `${l.home ?? ''} ${l.away ?? ''}`).join(' ').toLowerCase();
 
 /** Fila Istoric: toate biletele încheiate, cu filtre pe produs și rezultat, grupate pe zile. */
-export function HistoryTab({ done: doneAll, tests, busy, focusId }: HistoryTabProps) {
+export function HistoryTab({ done: doneAll, mine: own, tests, busy, focusId }: HistoryTabProps) {
   // Biletele Muse și Claude nu vin în `done`: le aduce fila singură din fișierele lor.
   const muse = useAsync(() => getJSON<{ history?: Ticket[] }>('api/muse.json').catch(() => null), []);
   const [params, setParams] = useSearchParams();
   const asked = (params.get('produs') ?? 'all') as Prod;
-  const done = asked === 'test' && tests ? [...doneAll.filter((t) => !t.test), ...tests] : doneAll;
+  const done = asked === 'mele' ? own : asked === 'test' && tests ? [...doneAll.filter((t) => !t.test), ...tests] : doneAll;
   const seen = new Set(done.map((t) => String(t.id)));
   const claude = useAsync(() => getJSON<{ history?: Ticket[] }>('api/claude.json').catch(() => null), []);
-  const museDone = [...(muse.data?.history ?? []), ...(claude.data?.history ?? [])].filter((t) => finished(t) && !seen.has(String(t.id)));
+  const museDone = asked === 'mele' ? [] : [...(muse.data?.history ?? []), ...(claude.data?.history ?? [])].filter((t) => finished(t) && !seen.has(String(t.id)));
   const all = [...done, ...museDone].sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || String(b.id).localeCompare(String(a.id), undefined, { numeric: true }));
 
   // TicketRow se evidențiază singur când ?bilet= e în adresă; altfel îl încadrăm noi.
@@ -114,8 +115,8 @@ export function HistoryTab({ done: doneAll, tests, busy, focusId }: HistoryTabPr
   }
 
   const prodCounts = {} as Record<Prod, number>;
-  (Object.keys(PROD_LABEL) as Prod[]).forEach((p) => { prodCounts[p] = all.filter((t) => inProd(t, p)).length; });
-  const prods = (Object.keys(PROD_LABEL) as Prod[]).filter((p) => p === 'all' || prodCounts[p] > 0 || p === prod);
+  (Object.keys(PROD_LABEL) as Prod[]).forEach((p) => { prodCounts[p] = p === 'mele' ? own.length : all.filter((t) => inProd(t, p)).length; });
+  const prods = (Object.keys(PROD_LABEL) as Prod[]).filter((p) => p === 'all' || asked === 'mele' || prodCounts[p] > 0 || p === prod);
 
   const needle = q.trim().toLowerCase();
   const byProd = all.filter((t) => inProd(t, prod) && (!needle || teamText(t).includes(needle)));

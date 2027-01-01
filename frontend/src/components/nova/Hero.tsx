@@ -1,8 +1,5 @@
 import { Link } from 'react-router';
-import { ArrowRight, Check, Trophy } from 'lucide-react';
-import type { Ticket } from '@/lib/types';
-import { odds as fo, roTime } from '@/lib/format';
-import { cn } from '@/lib/utils';
+import { ArrowRight, Trophy } from 'lucide-react';
 
 /** Liniile terenului, desenate în fundalul cardurilor principale. */
 function Pitch() {
@@ -15,47 +12,23 @@ function Pitch() {
   );
 }
 
-/** Inelul cu șansa biletului. */
-function Ring({ p }: { p: number }) {
-  const r = 30, c = 2 * Math.PI * r;
+/** Acasă începe cu ce e de făcut: cât pui azi, până la ce oră și câte bilete sunt deja în joc. */
+export function PlanHero({ lei, n, before, placed, week, budget, ready, off }: { /** lista nu s-a putut citi */ off?: boolean; lei: string; n: number; before: string | null; placed: number; week: string; budget: number | null; /** lista de azi e gata */ ready: boolean }) {
+  const b = (x: number) => (x === 1 ? '1 bilet' : `${x} bilete`);
   return (
-    <span className="nv-ring" role="img" aria-label={`Șansă ${(p * 100).toFixed(0)}%`}>
-      <svg viewBox="0 0 72 72" aria-hidden><circle cx="36" cy="36" r={r} /><circle className="v" cx="36" cy="36" r={r} strokeDasharray={`${Math.max(0.02, p) * c} ${c}`} /></svg>
-      <span><b className="num">{(p * 100).toFixed(0)}%</b><small>șansă</small></span>
-    </span>
-  );
-}
-
-/** Biletul zilei, ca un bilet adevărat: cota mare, șansa, meciurile pe axa orelor și ruptura de jos. */
-export function TicketHero({ t, state }: { t: Ticket; state: string }) {
-  const legs = [...t.legs].sort((a, b) => (a.kickoff_utc ?? '').localeCompare(b.kickoff_utc ?? ''));
-  const first = legs.find((l) => !l.result) ?? legs[0];
-  return (
-    <Link to={`/bilete?fila=robot&bilet=${t.id}`} className="nv-hero nv-hero-ticket">
+    <Link to="/bilete?fila=top" className="nv-hero nv-hero-ticket">
       <Pitch />
-      <span className="flex w-full items-start justify-between gap-3">
-        <span className="min-w-0">
-          <span className="nv-hero-k">Biletul zilei</span>
-          <span className="nv-hero-v num">{fo(t.total_odds)}</span>
-          <span className="nv-hero-s">{legs.length} meciuri · {state}</span>
-        </span>
-        {t.p_ticket != null && <Ring p={t.p_ticket} />}
-      </span>
-      <span className="nv-axis" aria-hidden>
-        {legs.map((l, i) => (
-          <span key={`${l.match_id}-${i}`} className={cn(l.result === 'won' && 'w', l.result === 'lost' && 'l')}>
-            <i>{l.result === 'won' && <Check />}</i>
-            <small className="num">{roTime(l.kickoff_utc) !== roTime(legs[i - 1]?.kickoff_utc) || i === 0 ? roTime(l.kickoff_utc) : ''}</small>
-          </span>
-        ))}
-      </span>
+      <span className="nv-hero-k">{n ? 'De pus azi' : 'Ce joc azi'}</span>
+      {(n || placed) > 0 && <span className="nv-hero-v num">{n ? lei : placed}<small>{n ? (lei === '1' ? 'leu' : 'lei') : placed === 1 ? 'bilet' : 'bilete'}</small></span>}
+      {n || placed ? <span className="nv-hero-s">{n ? `${b(n)}, înainte de ${before}` : 'puse de tine, în joc'}</span>
+        : <span className="nv-hero-t">{off ? 'Nu pot citi lista acum' : ready ? 'Azi nu mai e nimic de pus' : 'Lista de azi vine după ora 8'}</span>}
       <span className="nv-tear" aria-hidden />
       <span className="flex w-full items-center gap-3">
         <span className="min-w-0 flex-1">
-          <span className="nv-hero-m">{first?.home} – {first?.away}</span>
-          <span className="nv-hero-l">{first?.label}</span>
+          <span className="nv-hero-m">{n ? (placed ? `Puse deja: ${b(placed)} în joc` : 'Încă nu ai pus niciunul') : 'Vezi lista'}</span>
+          {budget != null && <span className="nv-hero-l num">Lista săptămânii: {week} din {budget} lei</span>}
         </span>
-        <span className="nv-hero-go" aria-label="Vezi biletul"><ArrowRight className="h-5 w-5" /></span>
+        <span className="nv-hero-go" aria-hidden><ArrowRight className="h-5 w-5" /></span>
       </span>
     </Link>
   );

@@ -1,22 +1,22 @@
 import { useState, type CSSProperties } from 'react';
 import { useSearchParams } from 'react-router';
-import { CheckCheck, CheckCircle2, ChevronRight, Hourglass, Minus, Plus } from 'lucide-react';
+import { CheckCheck, CheckCircle2, ChevronRight, ExternalLink, Hourglass, Minus, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Loading, Sheet } from '@/components/kit';
 import { Head, More, SecMark } from '@/components/nova/ui';
 import { LegBar, legProgress, TicketCard, ticketTitle } from '@/components/TicketCard';
-import { dayLabel, roDay, roTime, todayRo } from '@/lib/format';
-import { useNow } from '@/lib/hooks';
-import { ROLE_NAME, usePlan, type PlanDoc, type PlanLive, type PlanRole, type PlanSum } from '@/lib/plan';
+import { dayLabel, roDay, roTime } from '@/lib/format';
+import { usePlanDay } from '@/lib/planDay';
+import { ROLE_NAME, type PlanDoc, type PlanLive, type PlanRole, type PlanSum } from '@/lib/plan';
 import { SECTIONS } from '@/lib/sections';
 import { PromoCard } from './PromoCard';
+import { PlayOnSuperbet } from '@/components/PlayOnSuperbet';
 import { actions, useStore } from '@/lib/store';
-import { weekStart } from '@/lib/stake';
 import { afterTax } from '@/lib/value';
 import type { Ticket } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-const title = (t: Ticket) => ticketTitle(t).replace(/^Bilet Claude/, 'Claude');
+const title = ticketTitle;
 const bilete = (n: number) => (n === 1 ? '1 bilet' : `${n.toLocaleString('ro-RO')} ${n % 100 >= 20 || (n > 0 && n % 100 === 0) ? 'de ' : ''}bilete`);
 const ro = (x: number) => x.toLocaleString('ro-RO', { maximumFractionDigits: 2 });
 const lei = (x: number) => (x === 1 ? '1 leu' : `${x.toLocaleString('ro-RO', { maximumFractionDigits: Math.abs(x) >= 100 ? 0 : 2 })} lei`);
@@ -137,7 +137,7 @@ function StakeEdit({ value, onChange, note }: { value: number; onChange: (v: num
       <span className="nv-stake-c">
         <button type="button" aria-label="Micșorează miza" disabled={value <= 0.5} onClick={() => put(Math.max(0.5, value - 0.5))}><Minus /></button>
         <input id="miza-mea" className="num" inputMode="decimal" value={txt ?? ro(value)} onFocus={(e) => e.target.select()} onChange={(e) => setTxt(e.target.value.replace(/[^\d.,]/g, ''))}
-          onBlur={() => txt != null && put(Number(txt.replace(',', '.')))} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+          onBlur={() => txt != null && put(Number((/^\d{1,3}(\.\d{3})+$/.test(txt) ? txt.replace(/\./g, '') : txt).replace(',', '.')))} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
         <button type="button" aria-label="Mărește miza" onClick={() => put(value + 0.5)}><Plus /></button>
       </span>
       <p>{note}</p>
@@ -147,19 +147,24 @@ function StakeEdit({ value, onChange, note }: { value: number; onChange: (v: num
 
 /** Un bilet din listă: ce e, cât pui și cât iese, cota. Atins, se deschide întreg. */
 function Row({ x, mine, stake, now }: { x: PlanLive; /** copia pusă de mine */ mine?: Ticket; stake: number; now: number }) {
-  const t = x.ticket, placed = !!mine;
+  // „L-am jucat altfel”: rândul arată ce am pus eu (meciuri, cotă, miză), nu biletul din listă
+  const t = mine?.played_as ? mine : x.ticket, placed = !!mine, out = mine?.cashout_lei ?? null, off = t.status === 'void';
   const stakes = useStore((s) => s.settings.planStakes);
   const [params] = useSearchParams();
-  const [open, setOpen] = useState(params.get('bilet') === String(t.id));
+  const wanted = params.get('bilet') === String(x.ticket.id);
+  const [open, setOpen] = useState(wanted);
+  const [asked, setAsked] = useState(wanted);
+  if (asked !== wanted) { setAsked(wanted); if (wanted) setOpen(true); }
+  const [play, setPlay] = useState(false);
   const p = t.p_mc ?? t.p_ticket, pr = legProgress(t, now), n = t.legs.length, sec = SECTIONS.find((s) => s.match(t));
-  const won = t.status === 'won', lost = !won && (t.status === 'lost' || pr.lost > 0), started = pr.won + pr.lost + pr.live > 0 || won || lost;
+  const won = t.status === 'won', lost = !won && (t.status === 'lost' || pr.lost > 0), started = pr.won + pr.lost + pr.live > 0 || won || lost || off || out != null;
   return (
     <>
-      <button type="button" id={`bilet-${t.id}`} className={cn('nv-slot', lost && 'is-lost')} style={{ '--acc': `var(--${sec?.tone ?? 'primary'})` } as CSSProperties} onClick={() => setOpen(true)}>
+      <button type="button" id={`bilet-${x.ticket.id}`} className={cn('nv-slot', lost && 'is-lost')} style={{ '--acc': `var(--${sec?.tone ?? 'primary'})` } as CSSProperties} onClick={() => setOpen(true)}>
         {sec && <SecMark id={sec.id} />}
         <span className="nv-slot-b">
           <span className="nv-slot-t">{title(t)}{placed && <CheckCircle2 aria-label="Pus la Superbet" />}</span>
-          <span className="nv-slot-w num">{won ? <b className="text-win">Câștigat</b> : lost ? <b className="text-loss">Pierdut</b> : <>{lei(stake)} <i aria-label="aduc">→</i> <b>{lei(Math.round(wins(t, stake)))}</b></>}</span>
+          <span className="nv-slot-w num">{out != null ? <b>Retras {lei(out)}</b> : off ? <b>Anulat, miza se întoarce</b> : won ? <b className="text-win">Câștigat</b> : lost ? <b className="text-loss">Pierdut</b> : <>{lei(stake)} <i aria-label="aduc">→</i> <b>{lei(Math.round(wins(t, stake)))}</b></>}</span>
         </span>
         <span className="nv-slot-o num">{cota(t.total_odds)}<small>{p && !lost && !won && !started ? `iese 1 din ${oneIn(p)}` : 'cota'}</small></span>
         <ChevronRight className="nv-slot-go" aria-hidden />
@@ -167,11 +172,13 @@ function Row({ x, mine, stake, now }: { x: PlanLive; /** copia pusă de mine */ 
         {started && !won && <span className="nv-slot-bar"><LegBar st={pr.st} /></span>}
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={title(t)} subtitle={`Dacă iese: ${lei(Math.round(wins(t, stake)))}${wins(t, stake) > 10_000 ? `, cam ${lei(Math.round(afterTax(wins(t, stake)) / 100) * 100)} după impozit` : ''}`}>
-        {(mine ? !won && !lost : !started) && <StakeEdit value={stake}
+        {out == null && !off && (mine ? !won && !lost : !started) && <StakeEdit value={stake}
           onChange={(v) => (mine ? actions.saveTicket({ ...mine, stake: v, stake_lei: v }) : actions.setSettings({ planStakes: { ...stakes, [x.role]: v } }))}
           note={mine ? 'Se schimbă doar la biletul ăsta, pe care l-ai pus deja.' : `O țin minte și pentru următoarele: ${ROLE_NAME[x.role]}.`} />}
-        <TicketCard t={t} />
+        {!started && t.legs.some((l) => l.sb_event_id) && <button type="button" className="btn btn-primary mb-3 h-12 w-full rounded-2xl text-[15px] font-bold" onClick={() => setPlay(true)}><ExternalLink className="h-4 w-4" aria-hidden />Deschide pe Superbet</button>}
+        <TicketCard t={t} stake={stake} />
       </Sheet>
+      {play && <PlayOnSuperbet t={t} open={play} onClose={() => setPlay(false)} />}
     </>
   );
 }
@@ -186,23 +193,8 @@ const EMPTY: Record<PlanRole, string> = {
 
 /** „Ce joc azi”: cât pui azi, biletele pe locurile listei și progresul față de modul vechi. */
 export function PlanToday() {
-  const { data: d, loading } = usePlan();
-  const mine = useStore((s) => s.myTickets);
-  const stakes = useStore((s) => s.settings.planStakes);
-  const now = useNow();
+  const { d, loading, now, have, isToday, live, fresh, kick, todo, stakeOf, sum, week, before, beforeToday } = usePlanDay();
   if (loading) return <Loading />;
-  const have = new Map(mine.filter((t) => t.followed || t.played_as).flatMap((t): [string, Ticket][] => [[String(t.id), t], ...(t.played_as ? [[String(t.played_as), t] as [string, Ticket]] : [])]));
-  const isToday = d?.day === todayRo();
-  const live = (d?.live ?? []).filter((x) => (isToday && x.day === d?.day) || !x.ticket.status || x.ticket.status === 'pending');
-  const fresh = isToday ? live.filter((x) => x.day === d?.day) : [];
-  const kick = (x: PlanLive) => Math.min(...x.ticket.legs.map((l) => (l.kickoff_utc ? Date.parse(l.kickoff_utc) : 0)));
-  const todo = fresh.filter((x) => !have.has(String(x.ticket.id)) && kick(x) > now);
-  // miza: cea pusă de mine la bilet, apoi cea aleasă pentru felul ăsta de bilet, apoi cea din listă
-  const stakeOf = (x: PlanLive) => have.get(String(x.ticket.id))?.stake_lei ?? (kick(x) > now ? stakes?.[x.role] : undefined) ?? x.lei;
-  const sum = (xs: PlanLive[]) => xs.reduce((a, x) => a + stakeOf(x), 0);
-  // toate biletele săptămânii, și cele terminate, cu miza pusă de mine
-  const liveStake = new Map(live.map((x) => [x.ticket.id, stakeOf(x)]));
-  const week = (d?.days ?? []).filter((x) => x.day >= weekStart(new Date(now))).flatMap((x) => x.tickets).reduce((a, x) => a + (have.get(String(x.id))?.stake_lei ?? liveStake.get(x.id) ?? x.lei), 0);
   const mark = () => {
     const at = new Date().toISOString();
     todo.map((x) => ({ t: x.ticket, n: stakeOf(x) })).forEach(({ t, n }) => actions.saveTicket({ ...t, id: `${t.id}`, created_by: t.created_by ?? 'robot', followed: true, played_at: at, stake_lei: n, stake: n } as Ticket));
@@ -215,7 +207,7 @@ export function PlanToday() {
         {todo.length > 0 ? <>
           <span className="nv-hero-k">De pus azi</span>
           <span className="nv-hero-v num">{ro(sum(todo))}<small>{sum(todo) === 1 ? 'leu' : 'lei'}</small></span>
-          <span className="nv-hero-s">{bilete(todo.length)}, înainte de ora {roTime(new Date(Math.min(...todo.map(kick))).toISOString())}</span>
+          <span className="nv-hero-s">{bilete(todo.length)}, înainte de {beforeToday ? 'ora ' : `${low(roDay(before!))}, `}{roTime(before)}</span>
           <button type="button" className="nv-plan-btn" onClick={mark}><CheckCheck aria-hidden />{todo.length === 1 ? 'L-am pus la Superbet' : 'Le-am pus la Superbet'}</button>
         </> : <>
           <span className="nv-hero-k">{placed.length ? 'Puse azi' : 'Azi'}</span>

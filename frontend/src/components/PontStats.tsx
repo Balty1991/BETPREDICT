@@ -19,7 +19,7 @@ export function PontStats({ tickets, fullHistory = false, title = 'Pontul zilei'
       <h2 className="text-base font-bold">{title}</h2>
       <p className="text-xs text-muted-foreground">Selecțiile zilnice păstrate de la publicare, cu rezultatul și bilanțul lor.</p>
       <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Câștigate / pierdute" value={`${won.length} / ${lost.length}`} sub={`${pending} în curs${voided ? ` · ${voided} anulate` : ''}`} />
+        <Stat label="Câștigate / pierdute" value={`${won.length} / ${lost.length}`} sub={`${pending} în joc${voided ? ` · ${voided} anulate` : ''}`} />
         <Stat label="Rată de reușită" value={settled ? `${Math.round((won.length / settled) * 100)}%` : '—'} />
         <Stat label="Profit" value={settled ? `${signed(profit, 2)}u` : '—'} />
         <Stat label="ROI" value={staked ? `${signed((profit / staked) * 100, 1)}%` : '—'} />

@@ -1,4 +1,5 @@
 import { useStore } from '@/lib/store';
+import { WEEK_BUDGET } from '@/lib/stake';
 
 /** Miza simulată a piramidei (bancă de start din Setări) tradusă în lei pe bugetul tău: start 10 lei la 50 lei/săptămână. */
 export function leiRo(n: number): string {
@@ -9,7 +10,7 @@ export function leiRo(n: number): string {
 }
 
 export function YourStake({ bank, real = false }: { bank: number | null | undefined; real?: boolean }) {
-  const budget = useStore((s) => s.settings.weeklyBudget ?? 50);
+  const budget = useStore((s) => s.settings.weeklyBudget ?? WEEK_BUDGET);
   const start = useStore((s) => s.settings.pyramid.startBank || 100);
   if (!bank || !budget) return null;
   const mine = real ? bank : Math.max(1, Math.round(bank * (Math.max(1, Math.round(10 * Math.max(0.2, budget / 50))) / start)));

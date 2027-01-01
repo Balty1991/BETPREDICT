@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Trophy } from 'lucide-react';
 import { loadTickets } from '@/lib/data';
-import { todayRo } from '@/lib/format';
+import { odds as fo, todayRo } from '@/lib/format';
+import { ticketTitle } from './TicketCard';
 import { useStore } from '@/lib/store';
 import { reducedMotion, haptic } from '@/lib/gestures';
 import type { Ticket } from '@/lib/types';
@@ -38,8 +39,8 @@ export function WinWatcher() {
       <div className={rm ? 'card p-6 text-center' : 'card win-pop p-6 text-center'}>
         <Trophy className="mx-auto h-12 w-12 text-warn" aria-hidden />
         <div className="mt-2 text-xl font-extrabold">Bilet câștigat!</div>
-        <div className="num text-gradient-primary text-3xl font-extrabold">cotă {Number(win.effective_odds ?? win.total_odds).toFixed(2)}</div>
-        <div className="mt-1 text-sm text-muted-foreground">{win.variant_label ?? win.kind} · {win.legs.length} selecții</div>
+        <div className="num text-gradient-primary text-3xl font-extrabold">cotă {fo(win.effective_odds ?? win.total_odds)}</div>
+        <div className="mt-1 text-sm text-muted-foreground">{ticketTitle(win)} · {win.legs.length === 1 ? '1 meci' : `${win.legs.length} meciuri`}</div>
       </div>
     </div>, document.body);
 }

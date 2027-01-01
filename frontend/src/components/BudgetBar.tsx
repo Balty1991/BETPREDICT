@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { useStore } from '@/lib/store';
-import { dailyCapLei, daySpent, weekSpent } from '@/lib/stake';
+import { WEEK_BUDGET, dailyCapLei, daySpent, weekSpent } from '@/lib/stake';
 import { cn } from '@/lib/utils';
 
 function Bar({ label, spent, cap }: { label: string; spent: number; cap: number }) {
@@ -19,12 +19,12 @@ function Bar({ label, spent, cap }: { label: string; spent: number; cap: number 
   );
 }
 
-/** Un singur plafon pe toată banca: cât mai poți juca azi și săptămâna asta (toate biletele marcate „Îl joc”). */
+/** Un singur plafon pe toată banca: cât mai poți juca azi și săptămâna asta (toate biletele marcate „L-am pus”). */
 export function BudgetBar({ compact = false }: { compact?: boolean }) {
-  const budget = useStore((s) => s.settings.weeklyBudget ?? 50);
+  const budget = useStore((s) => s.settings.weeklyBudget ?? WEEK_BUDGET);
   const cap = useStore((s) => dailyCapLei(s.settings));
-  const week = useStore((s) => weekSpent(s.myTickets, new Date(), s.settings.weeklyBudget ?? 50));
-  const day = useStore((s) => daySpent(s.myTickets, new Date(), s.settings.weeklyBudget ?? 50));
+  const week = useStore((s) => weekSpent(s.myTickets, new Date(), s.settings.weeklyBudget ?? WEEK_BUDGET));
+  const day = useStore((s) => daySpent(s.myTickets, new Date(), s.settings.weeklyBudget ?? WEEK_BUDGET));
   if (!budget) return null;
   const dayCap = Math.min(cap, Math.max(0, budget - week + day));
   return (
@@ -35,18 +35,14 @@ export function BudgetBar({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/** Bugetul pe un singur rând: cât mai poți juca azi și săptămâna asta. */
+/** Bugetul pe un singur rând: cât ai pus săptămâna asta. */
 export function BudgetLine() {
-  const budget = useStore((s) => s.settings.weeklyBudget ?? 50);
-  const cap = useStore((s) => dailyCapLei(s.settings));
-  const week = useStore((s) => weekSpent(s.myTickets, new Date(), s.settings.weeklyBudget ?? 50));
-  const day = useStore((s) => daySpent(s.myTickets, new Date(), s.settings.weeklyBudget ?? 50));
+  const budget = useStore((s) => s.settings.weeklyBudget ?? WEEK_BUDGET);
+  const week = useStore((s) => weekSpent(s.myTickets, new Date(), s.settings.weeklyBudget ?? WEEK_BUDGET));
   if (!budget) return null;
-  const dayCap = Math.min(cap, Math.max(0, budget - week + day));
-  const left = Math.max(0, dayCap - day);
   return (
-    <Link to="/setari" className="nv-budget-in" aria-label={`Bugetul tău: azi ${left} lei, săptămâna ${Math.max(0, budget - week)} din ${budget} lei. Deschide Setări`}>
-      mai poți juca azi <b className="num">{left.toLocaleString('ro-RO')} lei</b>
+    <Link to="/setari?grup=buget" className="nv-budget-in" aria-label={`Ai pus ${week} din ${budget} lei săptămâna asta. Deschide Setări`}>
+      <b className="num">{week.toLocaleString('ro-RO')}</b> din {budget.toLocaleString('ro-RO')} lei pe săptămână
     </Link>
   );
 }

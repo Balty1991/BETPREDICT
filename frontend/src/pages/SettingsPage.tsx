@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Bell, Copy, Palette, RefreshCcw, Share2, ShieldCheck, SlidersHorizontal, Ticket, Trash2, Upload, Wallet } from 'lucide-react';
 import { More, PageTop } from '@/components/nova/ui';
+import { WEEK_BUDGET } from '@/lib/stake';
 import { useStore, actions, exportSyncCode, importSyncCode, DEFAULT_SETTINGS } from '@/lib/store';
 import { Card, Notice } from '@/components/kit';
 import { NotificationSettings } from '@/components/NotificationSettings';
@@ -44,13 +45,13 @@ export default function SettingsPage() {
     <div className="nv-page mx-auto max-w-2xl">
       <PageTop title="Setări" sub="Se salvează pe acest telefon" />
       <div className="nv-list" key={grup ?? 'toate'}>
-      <More title="Buget și mize" hint={`${s.weeklyBudget ?? 50} lei pe săptămână`} icon={<Wallet />} open={grup === 'buget'}><div className="space-y-3">
+      <More title="Buget și mize" hint={`${s.weeklyBudget ?? WEEK_BUDGET} lei pe săptămână`} icon={<Wallet />} open={grup === 'buget'}><div className="space-y-3">
         <BudgetBar />
-        <div className="flex flex-wrap gap-2">{[20, 50, 100, 200].map((v) => <button key={v} type="button" className={`chip ${(s.weeklyBudget ?? 50) === v ? 'chip-on' : ''}`} onClick={() => actions.setSettings({ weeklyBudget: v })}>{v} lei</button>)}</div>
-        <label className="block text-sm">Buget săptămânal (lei)<input type="number" min={0} className="input mt-1 w-32" value={s.weeklyBudget ?? 50} onChange={(e) => actions.setSettings({ weeklyBudget: Math.max(0, Number(e.target.value) || 0) })} /></label>
-        <label className="block text-sm">Plafon pe zi (lei, pe toate biletele)<input type="number" min={0} className="input mt-1 w-32" placeholder={String(Math.max(1, Math.round((s.weeklyBudget ?? 50) * 0.3)))} value={s.dailyCap ?? ''} onChange={(e) => { const v = Math.max(0, Number(e.target.value) || 0); actions.setSettings({ dailyCap: v > 0 ? v : undefined }); }} /></label>
-        <Notice>Un singur plafon, pe toată banca: Robot, cornere, piramidă și biletele tale. Gol = 30% din bugetul săptămânii. Miza sugerată nu trece de ce a rămas azi, iar „Îl joc” te întreabă dacă depășești.</Notice>
-        <Notice>Robotul sugerează mize din buget (la 50 lei: Pontul zilei ~8, cote mărite cu EV ≥ 0 ~4, piramidă 5 la start, lanț 3, 100+/500+/1000+ 1–2 — după rezultate) și nu trece niciodată de ce a rămas în săptămâna curentă (luni–duminică). 0 = folosește banca ta.</Notice>
+        <div className="flex flex-wrap gap-2">{[20, WEEK_BUDGET, 100, 200].map((v) => <button key={v} type="button" className={`chip ${(s.weeklyBudget ?? WEEK_BUDGET) === v ? 'chip-on' : ''}`} onClick={() => actions.setSettings({ weeklyBudget: v })}>{v} lei</button>)}</div>
+        <label className="block text-sm">Buget săptămânal (lei)<input type="number" min={0} className="input mt-1 w-32" value={s.weeklyBudget ?? WEEK_BUDGET} onChange={(e) => actions.setSettings({ weeklyBudget: Math.max(0, Number(e.target.value) || 0) })} /></label>
+        <label className="block text-sm">Plafon pe zi (lei, pe toate biletele)<input type="number" min={0} className="input mt-1 w-32" placeholder={String(Math.max(1, Math.round((s.weeklyBudget ?? WEEK_BUDGET) * 0.3)))} value={s.dailyCap ?? ''} onChange={(e) => { const v = Math.max(0, Number(e.target.value) || 0); actions.setSettings({ dailyCap: v > 0 ? v : undefined }); }} /></label>
+        <Notice>Un singur plafon, pe toată banca: Robot, cornere, piramidă și biletele tale. Gol = 30% din bugetul săptămânii. Când marchezi un bilet care trece peste, aplicația te întreabă.</Notice>
+        <Notice>Mizele sugerate vin din buget: la 65 de lei, 3 lei pe biletele de ~10 și câte 2 lei pe cele mai mari, ca în „Ce joc azi”. Săptămâna e de luni până duminică. 0 = mizele se fac din banca ta.</Notice>
         <label className="block text-sm">Miză implicită bilet manual (lei)<input type="number" min={1} className="input mt-1 w-32" value={s.defaultStake} onChange={(e) => actions.setSettings({ defaultStake: Number(e.target.value) || 1 })} /></label>
         <label className="block text-sm">Banca ta (lei), pentru miza sugerată<input type="number" min={0} className="input mt-1 w-32" value={s.bank ?? ''} placeholder="ex. 500" onChange={(e) => actions.setSettings({ bank: Number(e.target.value) || 0 })} /></label>
         <p className="text-xs text-muted-foreground">Miza sugerată pe bilet: 0,25% din bancă la cote 80–200, 0,5% la 20–40, 1% la egaluri și biletele de 3–8, 2% sub cota 3. Biletele rare primesc miză mică, ca o serie de pierderi să nu golească banca.</p>
@@ -75,7 +76,7 @@ export default function SettingsPage() {
       <CloudSyncCard />
       <Card className="space-y-3 p-4">
         <h2 className="font-semibold">Mută cu un cod sau un link</h2>
-        <p className="text-sm text-muted-foreground">Biletele tale ({nTickets}), biletele „Îl joc”, arhiva biletelor generate în aplicație ({nArchive}), piramida și setările se mută cu un <b>cod</b> sau un <b>link</b>. Fără cont și fără server: datele merg direct de la tine la tine, iar la import se <b>îmbină</b> (nu se șterge nimic). Biletele și piramida Robotului din pipeline sunt deja pe server, vizibile pe orice dispozitiv.</p>
+        <p className="text-sm text-muted-foreground">Biletele tale ({nTickets}), biletele „L-am pus”, arhiva biletelor generate în aplicație ({nArchive}), piramida și setările se mută cu un <b>cod</b> sau un <b>link</b>. Fără cont și fără server: datele merg direct de la tine la tine, iar la import se <b>îmbină</b> (nu se șterge nimic). Biletele și piramida Robotului din pipeline sunt deja pe server, vizibile pe orice dispozitiv.</p>
         <div className="grid grid-cols-2 gap-2">
           <button className="btn btn-primary" onClick={shareLink}><Share2 className="h-4 w-4" />Trimite link</button>
           <button className="btn btn-outline" onClick={copyCode}><Copy className="h-4 w-4" />Copiază codul</button>

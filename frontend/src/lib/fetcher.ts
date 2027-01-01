@@ -27,12 +27,13 @@ export function getJSON<T>(path: string, opts: { fresh?: boolean } = {}): Promis
   const timer = ctl ? setTimeout(() => ctl.abort(), FETCH_TIMEOUT_MS) : null;
   const p = fetch(url, { cache: 'no-cache', signal: ctl?.signal })
     .then(async (r) => {
+      down = false;
       if (!r.ok) return null;
       const ct = r.headers.get('content-type') || '';
       if (ct.includes('text/html')) return null; // SPA fallback / 404 servit ca HTML
       try { return (await r.json()) as T; } catch { return null; }
     })
-    .catch(() => null)
+    .catch(() => { down = true; return null; })
     .then((v) => {
       if (timer) clearTimeout(timer);
       // un eșec (rețea, 404, JSON stricat) nu rămâne în cache: următoarea cerere reîncearcă imediat
@@ -45,6 +46,10 @@ export function getJSON<T>(path: string, opts: { fresh?: boolean } = {}): Promis
 }
 
 export function clearCache() { cache.clear(); stamps.clear(); }
+
+/** Ultima cerere a căzut din cauza rețelei (nu un fișier lipsă): paginile spun „nu pot citi”, nu „nu există”. */
+let down = false;
+export const netDown = () => down;
 
 const watchers = new Set<() => void>();
 /** Anunță când Robotul a publicat date noi (pentru date ținute în afara componentelor). */

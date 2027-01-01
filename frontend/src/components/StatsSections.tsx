@@ -5,7 +5,7 @@ import { pct, signed, odds as fo } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 type F = 'all' | 'pending' | 'won' | 'lost' | 'void';
-const ST: Record<string, string> = { pending: 'în curs', won: 'câștigat', lost: 'pierdut', partial: 'sub miză', void: 'anulat' };
+const ST: Record<string, string> = { pending: 'în joc', won: 'câștigat', lost: 'pierdut', partial: 'sub miză', void: 'anulat' };
 
 /** Profit în unități din plata și miza înregistrate. Un bilet cu plata sub miză nu se numără ca un câștig la cota nominală. */
 export function ticketStake(t: Ticket): number {
@@ -145,7 +145,7 @@ export function TicketSection({ tickets, groupKey = ticketType, groupTitle, empt
       <div className="grid grid-cols-3 gap-2">
         <Counter label="Câștigate" value={b.won} cls="text-win" />
         <Counter label="Pierdute" value={b.lost} cls="text-loss" />
-        <Counter label="În curs" value={b.pending} cls="text-primary" />
+        <Counter label="În joc" value={b.pending} cls="text-primary" />
       </div>
       <div className="card grid grid-cols-3 divide-x p-0 text-center">
         <div className="p-2.5"><div className="num text-lg font-extrabold">{b.n}</div><div className="text-[10px] uppercase text-muted-foreground">total{b.void ? ` · ${b.void} anulate` : ''}</div></div>
@@ -153,7 +153,7 @@ export function TicketSection({ tickets, groupKey = ticketType, groupTitle, empt
         <div className="p-2.5"><div className={cn('num text-lg font-extrabold', (b.roi ?? 0) >= 0 ? 'text-win' : 'text-loss')}>{signed(b.roi, 1, '%')}</div><div className="text-[10px] uppercase text-muted-foreground">ROI · rată {pct(b.win)}</div></div>
       </div>
       <div className="space-y-2">
-        <div className="flex gap-1.5 overflow-x-auto scrollbar-none">{([['all', 'Toate'], ['won', 'Câștigate'], ['lost', 'Pierdute'], ['pending', 'În curs']] as [F, string][]).map(([v, l]) => <Chip key={v} on={f === v} onClick={() => { setF(v); setLimit(20); }}>{l}</Chip>)}</div>
+        <div className="flex gap-1.5 overflow-x-auto scrollbar-none">{([['all', 'Toate'], ['won', 'Câștigate'], ['lost', 'Pierdute'], ['pending', 'În joc']] as [F, string][]).map(([v, l]) => <Chip key={v} on={f === v} onClick={() => { setF(v); setLimit(20); }}>{l}</Chip>)}</div>
         {groups.length > 1 && <div className="flex gap-1.5 overflow-x-auto scrollbar-none"><Chip on={!type} onClick={() => setType('')}>Toate tipurile</Chip>{groups.map((g) => <Chip key={g.key} on={type === g.key} onClick={() => { setType(type === g.key ? '' : g.key); setLimit(20); }}>{g.key}</Chip>)}</div>}
       </div>
       <h2 className="text-sm font-semibold">Istoric ({list.length})</h2>

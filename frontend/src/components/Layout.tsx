@@ -3,13 +3,13 @@ import { RotateCw, Settings, Moon, Sun, Home, List, Ticket, Layers, BarChart3, C
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
-import { useMeta } from '@/lib/hooks';
+import { useMeta, useNow } from '@/lib/hooks';
 import { useStore, actions } from '@/lib/store';
-import { longDay, todayRo, roDateTime, roTime } from '@/lib/format';
+import { dayLabel, longDay, roDay, todayRo, roDateTime, roTime } from '@/lib/format';
 import { SlipBar } from './Slip';
 import { WinWatcher } from './WinWatcher';
 import { usePullToRefresh } from '@/lib/gestures';
-import { clearCache } from '@/lib/fetcher';
+import { clearCache, refreshIfNew } from '@/lib/fetcher';
 import { toast } from 'sonner';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Suspense } from 'react';
@@ -78,6 +78,17 @@ function statusCopy(m: { status?: string } | null | undefined): { dot: string; s
   if (m.status === 'ok') return { dot: 'bg-emerald-500', short: 'date la zi' };
   if (m.status === 'stale') return { dot: 'bg-rose-500', short: 'date vechi' };
   return { dot: 'bg-amber-500', short: 'date parțiale' };
+}
+
+/** Un singur anunț, pe orice pagină: nu se pot citi datele sau sunt vechi. */
+function DataNotice() {
+  const meta = useMeta();
+  const now = useNow();
+  const at = meta.data?.generated_at;
+  if (meta.loading && !meta.data) return null;
+  const h = at ? (now - Date.parse(at)) / 3600_000 : 0;
+  if (at && h < 12) return null;
+  return <p role="status" className="nv-notice">{at ? <><b>Date vechi.</b> Ultima actualizare: {dayLabel(roDay(at)).toLowerCase()}, {roTime(at)}. Biletele și cotele pot fi schimbate.</> : <><b>Nu pot citi datele.</b> Verifică internetul, apoi trage pagina în jos.</>}</p>;
 }
 
 function StatusDot() {
@@ -181,7 +192,7 @@ export function Layout() {
     window.addEventListener('pointerdown', on, { passive: true });
     return () => window.removeEventListener('pointerdown', on);
   }, []);
-  const pull = usePullToRefresh(scroller, () => { clearCache(); setGen((g) => g + 1); toast.success('Date reîmprospătate'); });
+  const pull = usePullToRefresh(scroller, () => { clearCache(); setGen((g) => g + 1); void refreshIfNew().then((ok) => (ok ? toast.success('Date reîmprospătate') : toast.error('Nu pot citi datele. Verifică internetul.'))); });
   return (
     <div className="app-shell casa-shell flex flex-col overflow-hidden">
       <header className="casa-top relative z-30 shrink-0 pt-[var(--safe-top)]">
@@ -212,6 +223,7 @@ export function Layout() {
       <div id="bp-scroll" ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
       {pull > 0 && <div aria-hidden className="ptr" style={{ height: pull }}><span className={cn('ptr-ring', pull >= 70 && 'ptr-ready')} style={{ ['--ptr' as string]: `${Math.min(100, pull / 0.7)}%`, transform: `rotate(${pull * 2}deg) scale(${0.6 + Math.min(1, pull / 70) * 0.4})` }} /></div>}
       <main className="mx-auto max-w-6xl px-4 pb-8 pt-4 md:px-6 md:py-6">
+        <DataNotice key={gen} />
         <div className="min-h-[60vh]"><ErrorBoundary key={loc.pathname}><Suspense fallback={<Loading />}><div key={`${loc.pathname}-${gen}`} className={`page-enter page-${dir}`}><Outlet /></div></Suspense></ErrorBoundary></div>
         <footer className="casa-foot">
           Estimări, nu garanții. 18+

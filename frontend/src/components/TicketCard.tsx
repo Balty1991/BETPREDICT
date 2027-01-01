@@ -15,7 +15,7 @@ import { actions, getState, useStore } from '@/lib/store';
 import { HELP } from '@/lib/ui';
 import { toast } from 'sonner';
 import { isSafeTicket, settledOdds } from '@/lib/robot';
-import { PLAY_KINDS, stakePct, suggestedLei, budgetLei, weekSpent, daySpent, dailyCapLei } from '@/lib/stake';
+import { PLAY_KINDS, WEEK_BUDGET, stakePct, suggestedLei, budgetBase, weekSpent, daySpent, dailyCapLei } from '@/lib/stake';
 import { SECTIONS, isWon, paid, sectionTitle } from '@/lib/sections';
 import { isWeek } from '@/lib/board';
 import { useNow } from '@/lib/clock';
@@ -39,17 +39,7 @@ export function isFunTicket(t: Ticket): boolean {
 
 function FunBanner({ t }: { t: Ticket }) {
   if (!isFunTicket(t) || (t.status && t.status !== 'pending')) return null;
-  const p = t.p_mc ?? t.p_ticket;
-  if (isBigTicket(t)) return (
-    <p className="mx-4 mb-1 rounded-xl border border-[hsl(var(--warn)/0.35)] bg-[hsl(var(--warn)/0.08)] px-3 py-2 text-[11px] leading-snug text-muted-foreground">
-      <b className="text-warn">🎟️ Doar de distracție.</b> Biletele mari ies foarte rar{p ? <> (~{pctTxt(p)}, cam 1 din {Math.max(1, Math.round(1 / p)).toLocaleString('ro-RO')})</> : null}. Pune doar bani pe care îi dai oricum pe distracție.
-    </p>
-  );
-  return (
-    <p className="mx-4 mb-1 rounded-xl border border-[hsl(var(--warn)/0.35)] bg-[hsl(var(--warn)/0.08)] px-3 py-2 text-[11px] leading-snug text-muted-foreground">
-      <b className="text-warn">🎟️ Doar de distracție.</b> {p ? <>Iese ~{pctTxt(p)}{p < 0.5 ? `, cam 1 din ${Math.max(1, Math.round(1 / p)).toLocaleString('ro-RO')}` : ''}. </> : null}Pune doar bani pe care îi dai oricum pe distracție.
-    </p>
-  );
+  return <p className="mx-4 mb-1 text-[11.5px] leading-snug text-muted-foreground"><b className="text-warn">Doar de distracție</b>: pune bani pe care ți-i permiți să-i pierzi.</p>;
 }
 
 /** Cât se întoarce în medie la 100 de lei: marja casei pe fiecare selecție, plus SuperBonusul. */
@@ -80,7 +70,7 @@ const PILL: Record<string, string> = { win: 'bg-win text-win', loss: 'bg-loss te
 
 export function statusTone(s?: string) { return s === 'won' ? 'win' : s === 'lost' ? 'loss' : s === 'void' ? 'warn' : 'pending'; }
 const leiTxt = (n: number) => `${n.toLocaleString('ro-RO', { maximumFractionDigits: 2 })} lei`;
-export function statusText(s?: string) { return s === 'won' ? 'Câștigat' : s === 'lost' ? 'Pierdut' : s === 'void' ? 'Anulat' : 'În curs'; }
+export function statusText(s?: string) { return s === 'won' ? 'Câștigat' : s === 'lost' ? 'Pierdut' : s === 'void' ? 'Anulat' : 'În joc'; }
 
 /** Meciul are scor și a trecut de 3 ore. Nu mai e „în joc”, chiar dacă o selecție încă nu se poate închide. */
 export function waitingCorners(t: Ticket, now: number) {
@@ -136,8 +126,8 @@ export function ticketTitle(t: Ticket) {
   if (t.created_by === 'user') return t.variant === 'altfel' && t.variant_label ? `Al meu · ${t.variant_label}` : 'Biletul meu';
   if (t.kind === 'acca_promo') return 'Promoția SuperLiga';
   if (t.kind === 'acca_sa' || t.kind === 'acca_r2') return sectionTitle(t) ?? 'SuperAvantaj';
-  if (isWeek(t)) return t.kind === 'claude' ? 'Bilet Claude pe 7 zile' : sectionTitle(t) ?? '7 zile';
-  if (t.kind === 'claude') return `Bilet Claude ~${(t.target_odds ?? Math.round(t.total_odds)).toLocaleString('ro-RO')}${t.variant?.startsWith('c') ? ' · clasic' : ''}`;
+  if (isWeek(t)) return t.kind === 'claude' ? 'Claude pe 7 zile' : sectionTitle(t) ?? '7 zile';
+  if (t.kind === 'claude') return `Claude ~${(t.target_odds ?? Math.round(t.total_odds)).toLocaleString('ro-RO')}${t.variant?.startsWith('c') ? ' · clasic' : ''}`;
   if (t.kind === 'acca_value') return `Bilet de valoare · ${t.legs.length} selecții`;
   if (t.kind === 'acca_double') return 'Dublu de valoare';
   if (t.kind === 'acca_calea') return t.variant_label ?? 'Calea 100+';
@@ -156,16 +146,15 @@ export function ticketTitle(t: Ticket) {
   return t.variant_label ?? 'Bilet';
 }
 
-/** Ce poate face omul cu un bilet: miza sugerată (din bugetul săptămânii sau din bancă), „Îl joc”, copiere, imagine. */
-export function useTicketPlay(t: Ticket) {
-  const placed = useStore((s) => s.myTickets.some((x) => `${x.id}` === `${t.id}` || x.played_as === `${t.id}`));
+/** Ce poate face omul cu un bilet: miza sugerată (din bugetul săptămânii sau din bancă), „L-am pus”, copiere, imagine. Miza sugerată e mereu cea care se salvează. */
+export function useTicketPlay(t: Ticket, /** miza aleasă pe ecranul de unde s-a deschis biletul (lista „Ce joc azi”) */ chosen?: number) {
+  const copyOf = useStore((s) => s.myTickets.find((x) => `${x.id}` === `${t.id}` || x.played_as === `${t.id}`));
+  const placed = !!copyOf, myStake = Number(copyOf?.stake_lei ?? copyOf?.stake) || null;
   const bank = useStore((s) => s.settings.bank ?? 0);
-  const budget = useStore((s) => s.settings.weeklyBudget ?? 50);
-  const spent = useStore((s) => weekSpent(s.myTickets, new Date(), s.settings.weeklyBudget ?? 50));
-  const dayLeft = useStore((s) => Math.max(0, dailyCapLei(s.settings) - daySpent(s.myTickets, new Date(), s.settings.weeklyBudget ?? 50)));
-  const rawSugg = t.status === 'pending' || !t.status ? (budget > 0 ? budgetLei(t, budget, placed ? Math.max(0, spent - (Number(t.stake) || 0)) : spent) : suggestedLei(t, bank)) : null;
-  // plafonul zilnic: miza sugerată nu trece de ce a mai rămas azi (pe toate biletele)
-  const sugg = t.kind === 'acca_promo' ? 26 /* miza minimă cerută de promoție */ : rawSugg != null && budget > 0 && !placed ? (dayLeft >= 1 ? Math.min(rawSugg, Math.floor(dayLeft)) : null) : rawSugg;
+  const budget = useStore((s) => s.settings.weeklyBudget ?? WEEK_BUDGET);
+  const open = t.status === 'pending' || !t.status;
+  // peste buget nu micșorăm miza pe ascuns: la „L-am pus” aplicația întreabă
+  const sugg = myStake ?? chosen ?? (t.kind === 'acca_promo' ? 26 /* miza minimă cerută de promoție */ : !open ? null : budget > 0 ? budgetBase(t, budget) : suggestedLei(t, bank));
   const copy = () => {
     const txt = [`BETPREDICT · ${ticketTitle(t)} · cotă ${fo(t.total_odds)}`, ...t.legs.map((l) => `${roKickoff(l.kickoff_utc)} ${l.home} – ${l.away}: ${plainPick(l.market, l.line, l.selection, l.label)} @ ${fo(l.odds)}`)].join('\n');
     navigator.clipboard?.writeText(txt).then(() => toast.success('Bilet copiat'), () => toast.error('Nu am putut copia'));
@@ -178,20 +167,20 @@ export function useTicketPlay(t: Ticket) {
   };
   const markPlaced = () => {
     const stake = (t.created_by === 'user' ? t.stake : undefined) ?? sugg ?? suggestedLei(t, getState().settings.bank ?? 0) ?? getState().settings.defaultStake;
-    const st = getState(), weeklyBudget = st.settings.weeklyBudget ?? 50, spentNow = weekSpent(st.myTickets, new Date(), weeklyBudget);
-    const cost = Number(sugg ?? stake) || 0, left = Math.max(0, weeklyBudget - spentNow);
+    const st = getState(), weeklyBudget = st.settings.weeklyBudget ?? WEEK_BUDGET, spentNow = weekSpent(st.myTickets, new Date(), weeklyBudget);
+    const cost = Number(stake) || 0, left = Math.max(0, weeklyBudget - spentNow);
     const dLeft = Math.max(0, dailyCapLei(st.settings) - daySpent(st.myTickets, new Date(), weeklyBudget));
-    if (weeklyBudget && cost > dLeft && cost <= left && !window.confirm(`Plafonul de azi: mai ai ${dLeft.toLocaleString('ro-RO')} lei din ${dailyCapLei(st.settings).toLocaleString('ro-RO')}, iar biletul costă ${cost.toLocaleString('ro-RO')} lei. Îl joci totuși?`)) return;
-    if (weeklyBudget && cost > left && !window.confirm(`Bugetul săptămânii: mai ai ${left.toLocaleString('ro-RO')} lei din ${weeklyBudget}, iar biletul costă ${cost.toLocaleString('ro-RO')} lei. Îl joci totuși?`)) return;
-    actions.saveTicket({ ...t, id: `${t.id}`, created_by: t.created_by ?? 'robot', followed: true, played_at: new Date().toISOString(), stake_lei: sugg ?? undefined, stake } as Ticket);
+    if (weeklyBudget && chosen == null && cost > dLeft && cost <= left && !window.confirm(`Plafonul de azi: mai ai ${dLeft.toLocaleString('ro-RO')} lei din ${dailyCapLei(st.settings).toLocaleString('ro-RO')}, iar biletul costă ${cost.toLocaleString('ro-RO')} lei. L-ai pus totuși?`)) return;
+    if (weeklyBudget && cost > left && !window.confirm(`Bugetul săptămânii: mai ai ${left.toLocaleString('ro-RO')} lei din ${weeklyBudget}, iar biletul costă ${cost.toLocaleString('ro-RO')} lei. L-ai pus totuși?`)) return;
+    actions.saveTicket({ ...t, id: `${t.id}`, created_by: t.created_by ?? 'robot', followed: true, played_at: new Date().toISOString(), stake_lei: t.created_by === 'user' ? sugg ?? undefined : stake, stake } as Ticket);
     const after = left - cost;
-    if (weeklyBudget && after >= 0 && after < weeklyBudget * 0.2) toast.warning(`Marcat ca plasat. Din bugetul săptămânii mai ai ${Math.max(0, after).toLocaleString('ro-RO')} lei.`);
-    else toast.success('Marcat ca plasat — îl urmărim și îl decontăm automat');
+    if (weeklyBudget && after >= 0 && after < weeklyBudget * 0.2) toast.warning(`Pus în „Ale mele”. Din bugetul săptămânii mai ai ${Math.max(0, after).toLocaleString('ro-RO')} lei.`);
+    else toast.success('Pus în „Ale mele”. Îl urmăresc și îl decontez singur.');
   };
   const unplace = () => {
     const mine = getState().myTickets.find((x) => x.played_as === `${t.id}`);
     if (mine && !window.confirm('Ștergi biletul tău, cu cota, miza și meciurile puse de tine?')) return;
-    actions.removeTicket(mine ? mine.id : `${t.id}`); toast('Scos din „Biletele mele”');
+    actions.removeTicket(mine ? mine.id : `${t.id}`); toast('Scos din „Ale mele”');
   };
   return { placed, sugg, budget, markPlaced, unplace, copy, share };
 }
@@ -222,9 +211,9 @@ function PlayVerdict({ t, now, placed, className }: { t: Ticket; now: number; pl
   );
 }
 
-export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t: Ticket; saved?: boolean; onRemove?: () => void; compact?: boolean; play?: boolean }) {
-  // biletul e deja în „Biletele mele” (apăsat „Îl joc”): butonul devine „Plasat”
-  const { placed, sugg, budget, markPlaced, unplace, copy, share } = useTicketPlay(t);
+export function TicketCard({ t, saved, onRemove, compact, play: playMode, stake }: { t: Ticket; /** miza arătată și salvată (lista „Ce joc azi”) */ stake?: number; saved?: boolean; onRemove?: () => void; compact?: boolean; play?: boolean }) {
+  // biletul e deja în „Ale mele” (apăsat „L-am pus”): butonul devine „Pus”
+  const { placed, sugg, budget, markPlaced, unplace, copy, share } = useTicketPlay(t, stake);
   const slip = useStore((s) => s.slip);
   const now = useNow();
   // piramidă pe hârtie (100+): o singură miză, în lei, cea a regulii (2 lei la repornire) — nu „u”, nu buget
@@ -246,7 +235,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
   const open = t.legs.filter((l) => !l.result);
   const oneLeft = t.status === 'pending' && t.kind !== 'pyramid' && t.legs.length >= 3 && open.length === 1 && !t.legs.some((l) => l.result === 'lost') ? open[0] : null;
   // Biletele vechi păstrează eticheta „pe hârtie”; cele noi o elimină doar dacă API-ul le marchează explicit jucabile.
-  const exper = !ticketPlayable && (t.paper === true || ['acca_test', 'acca_stil', 'acca_mono'].includes(t.kind ?? '') || t.variant === 'stil_supersocial');
+  const exper = !ticketPlayable && !PLAY_KINDS.has(t.kind ?? '') && (t.paper === true || ['acca_test', 'acca_stil', 'acca_mono'].includes(t.kind ?? '') || t.variant === 'stil_supersocial');
   const hasBoost = t.kind !== 'acca_boost' && t.legs.some((l) => l.market === 'boost');
   const chip = t.variant === 't100' || t.variant === 't1000' || t.variant === 't10000' ? (t.bucket ?? '') : t.lottery ? 'Loterie' : t.kind === 'acca_stil' || t.variant === 'stil_supersocial' ? '' : (t.bucket ?? '').replace(/\(vechi\)/i, '').trim();
   const variantNote = !isWeek(t) && t.kind !== 'acca_promo' && t.kind !== 'acca_sa' && t.kind !== 'acca_r2' && t.kind !== 'pyramid' && t.kind !== 'claude' && t.kind !== 'acca_stil' && t.variant !== 'stil_supersocial' && !safe && t.variant_label && t.target_odds && /[a-z0-9]/i.test(t.variant_label) && !t.variant_label.includes('_') ? t.variant_label.replace(/[\s·]+$/, '') : null;
@@ -383,10 +372,11 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
             ? <><div className="num text-[18px] font-extrabold leading-tight">{paperLei.toLocaleString('ro-RO')}<span className="text-[11px]"> lei</span></div><div className="text-[10px] text-muted-foreground">pe hârtie</div></>
             : t.created_by === 'user' || t.followed
             ? <div className="num text-[18px] font-extrabold leading-tight">{t.stake ? <>{Number(t.stake).toLocaleString('ro-RO')}<span className="text-[11px]"> lei</span></> : t.stake_units ? `${t.stake_units}u` : '—'}</div>
-            : <div className="num text-[18px] font-extrabold leading-tight">{sugg && !negEv ? <span className="text-primary">{sugg}<span className="text-[11px]"> lei</span></span> : t.stake_units ? `${t.stake_units}u` : '—'}</div>}
+            : <div className="num text-[18px] font-extrabold leading-tight">{sugg && !negEv ? <span className="text-primary">{sugg.toLocaleString('ro-RO')}<span className="text-[11px]"> lei</span></span> : t.stake_units ? `${t.stake_units}u` : '—'}</div>}
           {paperLei != null ? null : t.cashout_lei != null ? <div className="text-[11px] font-semibold text-win">retras {leiTxt(t.cashout_lei)}</div>
             : (t.created_by === 'user' || t.followed) && t.stake ? <div className="text-[10px] text-muted-foreground">dacă iese {(t.stake * t.total_odds).toLocaleString('ro-RO', { maximumFractionDigits: 2 })} lei</div>
             : negEv ? <div className="text-[10px] text-muted-foreground">informativ</div>
+            : placed && sugg ? <div className="text-[10px] text-muted-foreground">miza mea</div>
             : sugg ? <div className="stake-chip mt-0.5" title={budget > 0 ? 'din bugetul săptămânii' : `${((stakePct(t) ?? 0) * 100).toLocaleString('ro-RO')}% din bancă`}>sugerat</div>
             : t.stake_units ? <div className="text-[10px] text-muted-foreground">din bancă</div> : null}
         </div>
@@ -411,17 +401,17 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode }: { t:
           {t.status === 'pending' && t.legs.some((l) => l.sb_event_id) && <button className="btn h-10 rounded-xl px-3" onClick={() => setPlay(true)}>Superbet</button>}
           {!saved && ((t.paper || t.experimental || t.kind === 'acca_manus') && t.created_by !== 'user' ? (
             placed ? (
-              <button className="btn h-10 gap-1 rounded-xl border-[hsl(var(--win))] px-3 text-win" title="Plasat: e în „Biletele mele”. Atinge ca să-l scoți."
-                onClick={unplace}><CheckCircle2 className="h-4 w-4" />Plasat</button>
+              <button className="btn h-10 gap-1 rounded-xl border-[hsl(var(--win))] px-3 text-win" title="E în „Ale mele”. Atinge ca să-l scoți."
+                onClick={unplace}><CheckCircle2 className="h-4 w-4" />Pus</button>
             ) : t.status === 'pending' ? (
-              <button className="btn btn-primary h-10 rounded-xl px-3" title="Marchează biletul ca plasat în „Biletele mele”. Pariul nu se trimite automat la Superbet."
-                onClick={markPlaced}>Marchează plasat</button>
+              <button className="btn btn-primary h-10 rounded-xl px-3" title="Trece biletul în „Ale mele”. Pariul nu se trimite automat la Superbet."
+                onClick={markPlaced}>L-am pus</button>
             ) : <span className="inline-flex h-10 items-center rounded-xl bg-warn px-3 text-xs font-bold text-warn">Pe hârtie</span>
           ) : placed ? (
-            <button className="btn h-10 gap-1 rounded-xl border-[hsl(var(--win))] px-3 text-win" title="Plasat: e în „Biletele mele”. Atinge ca să-l scoți."
-              onClick={unplace}><CheckCircle2 className="h-4 w-4" />Plasat</button>
+            <button className="btn h-10 gap-1 rounded-xl border-[hsl(var(--win))] px-3 text-win" title="E în „Ale mele”. Atinge ca să-l scoți."
+              onClick={unplace}><CheckCircle2 className="h-4 w-4" />Pus</button>
           ) : t.status && t.status !== 'pending' ? null : (
-            <button className="btn btn-primary h-10 rounded-xl px-3" title="Adaugă biletul la „Biletele mele” (cu miza ta)." onClick={markPlaced}>Îl joc</button>
+            <button className="btn btn-primary h-10 rounded-xl px-3" title="Adaugă biletul la „Ale mele” (cu miza ta)." onClick={markPlaced}>L-am pus</button>
           ))}
         </div>
       </footer>
@@ -479,7 +469,7 @@ function statusLabel(t: Ticket, live: number, now = Date.now()): { text: string;
   if (t.status === 'lost' || t.legs.some((l) => l.result === 'lost')) return { text: 'Pierdut', tone: PILL.loss };
   if (t.status === 'void') return { text: 'Anulat', tone: PILL.warn };
   if (t.legs.length && t.legs.every((l) => l.result || (!!l.kickoff_utc && Date.parse(l.kickoff_utc) < now - 72 * 3600_000))) return { text: 'Fără rezultat', tone: PILL.pending };
-  if (live || t.legs.some((l) => l.kickoff_utc && Date.parse(l.kickoff_utc) <= now)) return { text: 'În joc', tone: 'bg-primary/15 text-primary' };
+  if (live || t.legs.some((l) => l.result || (l.kickoff_utc && Date.parse(l.kickoff_utc) <= now))) return { text: 'În joc', tone: 'bg-primary/15 text-primary' };
   return { text: 'Neînceput', tone: PILL.pending };
 }
 
@@ -487,7 +477,7 @@ function statusLabel(t: Ticket, live: number, now = Date.now()): { text: string;
 export function HeroTicket({ t, eyebrow, stake, odd }: { t: Ticket; eyebrow?: string; stake?: number | null; odd?: number }) {
   const myOdd = odd != null && odd !== t.total_odds ? odd : null;  // cota la care am pus eu, dacă s-a schimbat
   const now = useNow();
-  const { placed, sugg, markPlaced, unplace, copy, share } = useTicketPlay(t);
+  const { placed, sugg, markPlaced, unplace, copy, share } = useTicketPlay(t, stake == null ? undefined : Math.round(stake * 100) / 100);
   const [play, setPlay] = useState(false);
   const [params] = useSearchParams();
   const wanted = params.get('bilet') === String(t.id);
@@ -525,7 +515,7 @@ export function HeroTicket({ t, eyebrow, stake, odd }: { t: Ticket; eyebrow?: st
         <div className="rounded-2xl bg-[hsl(var(--elevated))] px-2.5 py-2.5">
           <div className="flex items-center text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Miză<InfoTip text={HELP.stake} label="Ce înseamnă miza sugerată?" /></div>
           {(() => {
-            const st = stake != null ? Math.round(stake * 100) / 100 : placed || t.followed || t.created_by === 'user' ? Number(t.stake) || sugg : sugg;
+            const st = stake != null ? Math.round(stake * 100) / 100 : t.followed || t.created_by === 'user' ? Number(t.stake) || sugg : sugg;
             return st ? <><div className="num text-[20px] font-extrabold leading-tight text-primary">{st.toLocaleString('ro-RO')}<span className="text-[11px]"> lei</span></div>
               <div className="text-[10px] text-muted-foreground">iese {(st * (myOdd ?? t.total_odds)).toLocaleString('ro-RO', { maximumFractionDigits: stake != null ? 2 : 0 })} lei</div></>
               : <div className="num text-[20px] font-extrabold leading-tight">—</div>;
@@ -578,8 +568,8 @@ export function HeroTicket({ t, eyebrow, stake, odd }: { t: Ticket; eyebrow?: st
           <button type="button" className="btn h-10 rounded-xl px-2 text-xs" onClick={copy}><Copy className="h-4 w-4" />Copiază</button>
           <button type="button" className="btn h-10 rounded-xl px-2 text-xs" onClick={() => void share()}><Share2 className="h-4 w-4" />Imagine</button>
           {placed
-            ? <button type="button" className="btn h-10 rounded-xl border-[hsl(var(--win))] px-2 text-xs text-win" title="E în „Biletele mele”. Atinge ca să-l scoți." onClick={unplace}><CheckCircle2 className="h-4 w-4" />Plasat</button>
-            : pending ? <button type="button" className="btn h-10 rounded-xl px-2 text-xs" title="Adaugă biletul la „Biletele mele” (cu miza sugerată)." onClick={markPlaced}><Plus className="h-4 w-4" />Îl joc</button>
+            ? <button type="button" className="btn h-10 rounded-xl border-[hsl(var(--win))] px-2 text-xs text-win" title="E în „Ale mele”. Atinge ca să-l scoți." onClick={unplace}><CheckCircle2 className="h-4 w-4" />Pus</button>
+            : pending ? <button type="button" className="btn h-10 rounded-xl px-2 text-xs" title="Adaugă biletul la „Ale mele” (cu miza sugerată)." onClick={markPlaced}><Plus className="h-4 w-4" />L-am pus</button>
             : <span className="inline-flex h-10 items-center justify-center rounded-xl bg-muted text-xs font-bold text-muted-foreground">{statusText(t.status)}</span>}
         </div>
       </footer>
@@ -594,6 +584,9 @@ export function TicketRow({ t, title, hero, lead, near }: { t: Ticket; /** pierd
   const [params] = useSearchParams();
   const wanted = params.get('bilet') === String(t.id);
   const [open, setOpen] = useState(wanted);
+  // link către bilet când pagina e deja deschisă: se deschide și atunci
+  const [asked, setAsked] = useState(wanted);
+  if (asked !== wanted) { setAsked(wanted); if (wanted) setOpen(true); }
   const pr = legProgress(t, now);
   const s = statusLabel(t, pr.live, now);
   const placed = useStore((st) => st.myTickets.some((x) => `${x.id}` === `${t.id}` || x.played_as === `${t.id}`));
@@ -631,7 +624,7 @@ export function TicketRow({ t, title, hero, lead, near }: { t: Ticket; /** pierd
           <span className="flex items-center gap-2">
             <span className="nv-ticket-t">{title ?? ticketTitle(t)}</span>
             {started && !near && t.cashout_lei == null && <span className={cn('nv-state', t.status === 'won' ? 'text-win' : lost ? 'text-loss' : 'text-info')}>{s.text}</span>}
-            {placed && <CheckCircle2 className="h-4 w-4 shrink-0 text-win" aria-label="Plasat: e în Biletele mele" />}
+            {placed && <CheckCircle2 className="h-4 w-4 shrink-0 text-win" aria-label="E în „Ale mele”" />}
           </span>
           <span className="nv-ticket-m">{meta.map((m, i) => <span key={m}>{m}{i < meta.length - 1 ? ' ·' : ''} </span>)}</span>
         </span>

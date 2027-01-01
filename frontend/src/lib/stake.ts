@@ -1,6 +1,9 @@
 import type { Ticket } from './types';
 import { roDay } from './format';
 
+/** Bugetul săptămânii, același cu al listei „Ce joc azi” (betpredict/publish/day_plan.py, BUDGET). */
+export const WEEK_BUDGET = 65;
+
 /** Biletele aplicației care se joacă pe bani, chiar dacă Robotul le ține „pe hârtie”. */
 export const PLAY_KINDS = new Set(['acca_super', 'acca_corners', 'acca_week', 'acca_sa', 'acca_r2', 'claude', 'muse']);
 
@@ -51,7 +54,7 @@ export function budgetCost(t: Ticket, budget?: number): { lei: number; why: stri
   else { v = Number(t.stake) || 0; why = t.created_by === 'user' ? 'bilet manual' : 'miza pusă la „Îl joc”'; }
   // nu inventăm o miză sugerată de server: fără miză salvată, biletul nu consumă bugetul
   // piramidă: doar miza de start e bani noi
-  if (t.kind === 'pyramid') { const cap = budget ? Math.max(1, Math.round(5 * Math.max(0.2, budget / 50))) : 5; if (v > cap) { v = cap; why += ' (plafon start piramidă)'; } }
+  if (t.kind === 'pyramid') { const cap = budget ? Math.max(1, Math.round(5 * Math.max(0.2, budget / WEEK_BUDGET))) : 5; if (v > cap) { v = cap; why += ' (plafon start piramidă)'; } }
   if (budget && v > budget) return { lei: 0, why: 'miză peste buget = unitate greșită, ignorată' };
   return { lei: Math.round(v * 100) / 100, why };
 }
@@ -59,7 +62,7 @@ export function budgetCost(t: Ticket, budget?: number): { lei: number; why: stri
 /** Biletele „Îl joc” din săptămâna curentă (luni–duminică, ora României) și cât cântărește fiecare. */
 export function weekEntries(mine: Ticket[], now = new Date(), budget?: number): { t: Ticket; lei: number; why: string }[] {
   const ws = weekStart(now);
-  return mine.filter((t) => t.followed && (t.date ?? t.created_at ?? '').slice(0, 10) >= ws).map((t) => ({ t, ...budgetCost(t, budget) }));
+  return mine.filter((t) => t.followed && roDay((t as { played_at?: string }).played_at ?? t.date ?? t.created_at ?? '') >= ws).map((t) => ({ t, ...budgetCost(t, budget) }));
 }
 
 /** Cât ai jucat săptămâna asta: doar biletele marcate „Îl joc” (followed), nu mizele sugerate și nu câștigul reinvestit. */
@@ -67,22 +70,21 @@ export function weekSpent(mine: Ticket[], now = new Date(), budget?: number): nu
   return Math.round(weekEntries(mine, now, budget).reduce((a, e) => a + e.lei, 0) * 100) / 100;
 }
 
-/** Miza de bază din bugetul săptămânal (la 50 lei): Pont 8, cotă mărită EV ≥ 0 4, piramidă 5, lanț 3, 20–99 2, 100+ 1–2. */
+/** Miza de bază din bugetul săptămânal, aceeași ca în „Ce joc azi” (la 65 de lei): 3 lei la cota ~10, 2 lei de la 20 în sus; Pont 8, cotă mărită 4, piramidă 5, lanț 3. */
 export function budgetBase(t: Ticket, budget: number): number | null {
   if (t.status && t.status !== 'pending') return null;
   const v = `${t.kind ?? ''} ${t.variant ?? ''} ${(t as { tier?: string }).tier ?? ''} ${t.variant_label ?? ''}`.toLowerCase();
   const odds = t.total_odds || t.target_odds || 0;
-  const f = Math.max(0.2, budget / 50); // scalare față de 50 lei
+  const f = Math.max(0.2, budget / WEEK_BUDGET);
   // Calea 100+ (25.10): miza fixă a treptei (T0/T1 2 lei, T2/T3 1 leu), scalată cu bugetul
   if (t.kind === 'acca_calea') return Math.max(1, Math.round((Number(t.stake_units ?? t.stake) || 0.1) * 10 * f));
-  // 18.10: mizele urmează rezultatele — Pontul zilei (+11% în oct.) și biletele cu cotă mărită EV ≥ 0 (+22%, n 86)
-  // primesc mai mult; 100+/500+/1000+ (0 din 55 în oct.) stau la minim
+  // 18.10: mizele urmează rezultatele — Pontul zilei (+11% în oct.) și biletele cu cotă mărită EV ≥ 0 (+22%, n 86) primesc mai mult
   const boostEv = t.legs?.some((l) => String(l.market ?? '').startsWith('boost')) && (t.ev ?? -1) >= 0;
   let base: number;
   if (t.kind === 'acca_pont') base = 8;
   else if (t.kind === 'pyramid' || v.includes('pyramid') || v.includes('piramid')) base = 5;
   else if (v.includes('chain') || v.includes('lanț') || v.includes('lant')) base = 3;
-  else if (odds >= 100) base = 1;
+  else if (odds >= 100) base = 2;
   else if (boostEv) base = 4;
   else if (odds >= 20) base = 2;
   else base = 3;
@@ -102,7 +104,7 @@ export function budgetLei(t: Ticket, budget: number, spent: number): number | nu
  *  Implicit 30% din bugetul săptămânii, ca o zi proastă să nu golească săptămâna. */
 export function dailyCapLei(s: { weeklyBudget?: number; dailyCap?: number }): number {
   if (s.dailyCap != null && s.dailyCap > 0) return s.dailyCap;
-  const w = s.weeklyBudget ?? 50;
+  const w = s.weeklyBudget ?? WEEK_BUDGET;
   return w > 0 ? Math.max(1, Math.round(w * 0.3)) : 0;
 }
 

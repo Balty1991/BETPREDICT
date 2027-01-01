@@ -34,7 +34,7 @@ export function CloudSyncCard() {
       {!st.enabled ? (
         <>
           <p className="text-sm text-muted-foreground">
-            Biletele tale (manuale, „Îl joc”, generate în aplicație), piramida și retragerile se sincronizează singure între aplicație și PC,
+            Biletele tale (manuale, „L-am pus”, generate în aplicație), piramida și retragerile se sincronizează singure între aplicație și PC,
             într-un <b>Gist secret</b> din contul tău GitHub. Fără server și fără cont nou.
           </p>
           <ol className="list-decimal space-y-1 pl-5 text-xs text-muted-foreground">

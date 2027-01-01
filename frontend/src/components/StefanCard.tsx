@@ -12,8 +12,8 @@ type Doc = { generated_at: string; tickets: T[]; markets: M[]; summary: S; cavea
 
 const P = (x: number | null | undefined) => (x == null ? '—' : `${Math.round(x * 100)}%`);
 const ADD = 'https://github.com/Balty1991/BETPREDICT/issues/new?title=' + encodeURIComponent('Bilet Ștefan') + '&body=' + encodeURIComponent('Lipește aici linkul de share Superbet (superbet.onelink.me/...) sau codul biletului:\n\n');
-const ST: Record<string, ['win' | 'loss' | 'muted', string]> = { won: ['win', 'câștigat'], lost: ['loss', 'pierdut'], cashout: ['muted', 'cashout'], pending: ['muted', 'în curs'], unavailable: ['loss', 'neluat'] };
-const RES: Record<string, ['win' | 'loss' | 'muted', string]> = { won: ['win', '✓'], lost: ['loss', '✗'], pending: ['muted', 'în curs'], nesettlabil: ['muted', 'nesettlabil'], negasit: ['muted', 'meci negăsit'] };
+const ST: Record<string, ['win' | 'loss' | 'muted', string]> = { won: ['win', 'câștigat'], lost: ['loss', 'pierdut'], cashout: ['muted', 'cashout'], pending: ['muted', 'în joc'], unavailable: ['loss', 'neluat'] };
+const RES: Record<string, ['win' | 'loss' | 'muted', string]> = { won: ['win', '✓'], lost: ['loss', '✗'], pending: ['muted', 'în joc'], nesettlabil: ['muted', 'nesettlabil'], negasit: ['muted', 'meci negăsit'] };
 
 /** Statistici: selecțiile reale ale lui Ștefan (din capturi), decontate din datele noastre și puse lângă robot. */
 export function StefanCard() {
@@ -30,7 +30,7 @@ export function StefanCard() {
       <div className="grid grid-cols-3 gap-2 px-3 py-2 text-center">
         <div><div className="num text-lg font-extrabold">{s.legs_won}/{s.legs_settled}</div><div className="text-[11px] text-muted-foreground">selecții lovite</div></div>
         <div><div className="num text-lg font-extrabold">{P(s.hit)}</div><div className="text-[11px] text-muted-foreground">vs cotă {P(s.implied)}</div></div>
-        <div><div className="num text-lg font-extrabold">{s.won}✓ {s.lost}✗</div><div className="text-[11px] text-muted-foreground">bilete · {s.pending} în curs</div></div>
+        <div><div className="num text-lg font-extrabold">{s.won}✓ {s.lost}✗</div><div className="text-[11px] text-muted-foreground">bilete · {s.pending} în joc</div></div>
       </div>
       <table className="w-full text-xs">
         <thead><tr className="text-muted-foreground"><th className="px-3 py-1 text-left font-medium">Piață</th><th className="text-right font-medium">Lovit</th><th className="text-right font-medium">Cotă</th><th className="px-3 text-right font-medium">Robot</th></tr></thead>
@@ -57,7 +57,7 @@ export function StefanCard() {
             </li>);
         })}</ul>
       )}
-      <p className="px-3 pt-2 text-xs">Robotul ar fi ales <b>{s.model_would_pick} din {s.model_compared}</b> selecții comparabile (EV ≥ 0 la cota lui Ștefan). {s.legs - s.legs_settled - s.unsettlable > 0 ? `${s.legs - s.legs_settled - s.unsettlable} în curs, ` : ''}{s.unsettlable} fără date (live sau ligă neacoperită).</p>
+      <p className="px-3 pt-2 text-xs">Robotul ar fi ales <b>{s.model_would_pick} din {s.model_compared}</b> selecții comparabile (EV ≥ 0 la cota lui Ștefan). {s.legs - s.legs_settled - s.unsettlable > 0 ? `${s.legs - s.legs_settled - s.unsettlable} în joc, ` : ''}{s.unsettlable} fără date (live sau ligă neacoperită).</p>
       <details className="px-3 pt-1 text-xs">
         <summary className="min-h-11 cursor-pointer py-2 font-semibold">Toate selecțiile ({s.legs})</summary>
         <ul className="space-y-1.5 pb-1">{d.tickets.flatMap((t) => t.legs.map((l, i) => (

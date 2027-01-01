@@ -4,7 +4,7 @@ import { Plus, Trash2, RotateCcw, Check, X, ChevronDown } from 'lucide-react';
 import { useAsync } from '@/lib/fetcher';
 import { loadSsResults } from '@/lib/data';
 import { useStore, actions, getState } from '@/lib/store';
-import { weekSpent } from '@/lib/stake';
+import { WEEK_BUDGET, weekSpent } from '@/lib/stake';
 import { lei, odds as fo, pct, roTime, todayRo } from '@/lib/format';
 import { Card, Badge, Notice, SectionTitle } from '@/components/kit';
 import { Equation, Ladder, Withdraw } from '@/components/PyrMine';
@@ -157,7 +157,7 @@ export default function ManualPyramid() {
   const mp = list.find((x) => x.id === cur) ?? null;
   const state = useMemo(() => (mp ? pyrState(mp, res.data ?? {}, ss.data ?? {}) : null), [mp, res.data, ss.data]);
 
-  // decontare automată: rezultatul selecțiilor se salvează local, iar biletul „Îl joc” din Biletele mele primește statusul
+  // decontare automată: rezultatul selecțiilor se salvează local, iar biletul „L-am pus” din Biletele mele primește statusul
   useEffect(() => {
     if (!mp || !state) return;
     let changed = false;
@@ -173,7 +173,7 @@ export default function ManualPyramid() {
     if (changed) actions.saveManualPyr({ ...mp, history });
   }, [mp, state]);
 
-  // biletele „Îl joc” salvate înainte: completează șansa, numărul de selecții și id-urile Superbet (o singură dată)
+  // biletele „L-am pus” salvate înainte: completează șansa, numărul de selecții și id-urile Superbet (o singură dată)
   useEffect(() => {
     if (!mp) return;
     for (const s of mp.history) {
@@ -193,7 +193,7 @@ export default function ManualPyramid() {
       actions.saveManualPyr({ ...mp, history: mp.history.map((h) => (h.n === s.n ? { ...h, played: false, ticketId: undefined } : h)) });
       toast('Scos din „Biletele mele”'); return;
     }
-    const st = getState(), budget = st.settings.weeklyBudget ?? 50, spent = weekSpent(st.myTickets, new Date(), budget);
+    const st = getState(), budget = st.settings.weeklyBudget ?? WEEK_BUDGET, spent = weekSpent(st.myTickets, new Date(), budget);
     const fresh = s.n === 1 ? s.stake : 0; // doar miza de start e bani noi; treptele următoare = câștig rulat
     if (budget && fresh > budget - spent && !window.confirm(`Bugetul săptămânii: mai ai ${lei(Math.max(0, budget - spent))} din ${lei(budget)}. O joci totuși?`)) return;
     const id = `${mp.id}-t${s.n}-${mp.cycles.length}`;
@@ -274,7 +274,7 @@ export default function ManualPyramid() {
             <Card key={x.s.n} className="p-3">
               <div className="mb-1 flex items-center justify-between gap-2">
                 <b className="text-sm">Treapta {x.s.n} · {lei(x.s.stake)} × {fo(x.odds)}</b>
-                <Badge tone={x.status === 'won' ? 'win' : x.status === 'lost' ? 'loss' : 'pending'}>{x.status === 'won' ? 'câștigat' : x.status === 'lost' ? 'pierdut' : `în curs ${x.settled}/${x.s.legs.length}`}</Badge>
+                <Badge tone={x.status === 'won' ? 'win' : x.status === 'lost' ? 'loss' : 'pending'}>{x.status === 'won' ? 'câștigat' : x.status === 'lost' ? 'pierdut' : `în joc ${x.settled}/${x.s.legs.length}`}</Badge>
               </div>
               <ul className="divide-y text-xs">{x.s.legs.map((l, k) => (
                 <li key={l.id} className="flex items-center gap-2 py-1.5">
@@ -306,7 +306,7 @@ export default function ManualPyramid() {
           </Card>
         </>
       )}
-      <p className="text-[11px] text-muted-foreground">Piramidele manuale stau doar pe telefonul tău (și în sincronizarea cloud, dacă e pornită). Doar „Îl joc” pe treapta 1 intră în bugetul săptămânii.</p>
+      <p className="text-[11px] text-muted-foreground">Piramidele manuale stau doar pe telefonul tău (și în sincronizarea cloud, dacă e pornită). Doar „L-am pus” pe treapta 1 intră în bugetul săptămânii.</p>
     </div>
   );
 }

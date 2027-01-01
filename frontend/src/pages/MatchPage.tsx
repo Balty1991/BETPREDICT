@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router';
 import { ArrowLeft, TrendingDown, TrendingUp, Minus, ShieldAlert, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
-import { useAsync, getJSON } from '@/lib/fetcher';
+import { useAsync, getJSON, netDown } from '@/lib/fetcher';
 import { withBest } from '@/lib/offer';
 import { findMatch, loadMatchContext } from '@/lib/data';
 import { useStore } from '@/lib/store';
@@ -382,6 +382,7 @@ export default function MatchPage() {
   if (res.loading || an.loading) return <Loading />;
   const tab: Tab = picked ?? (an.data ? 'an' : 'pred');
   if (!res.data && an.data) return <AnalysisOnly a={an.data} />;
+  if (!res.data && netDown()) return <Empty title="Nu pot citi meciul">Verifică internetul, apoi trage pagina în jos.</Empty>;
   if (!res.data) return <Empty title="Meciul nu a fost găsit">Poate e în afara ferestrei publicate (−3 / +7 zile). <Link className="text-primary underline" to="/bilete">Înapoi la bilete</Link></Empty>;
   const { match: raw, day } = res.data;
   const m = withBest(raw);

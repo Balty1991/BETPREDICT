@@ -34,7 +34,7 @@ export function BuilderStats({ embedded = false }: { embedded?: boolean }) {
       <div className="grid grid-cols-3 gap-2">
         <Big k="Câștigate" v={o.won} tone="text-win" />
         <Big k="Pierdute" v={o.lost} tone="text-loss" />
-        <Big k="În curs" v={o.pending} />
+        <Big k="În joc" v={o.pending} />
       </div>
       <div className="grid grid-cols-2 gap-2">
         <Big k="Rată de câștig" v={o.hit_rate != null ? pct(o.hit_rate, 1) : '—'} sub={`așteptat ${o.expected_won} din ${o.won + o.lost}`} />
@@ -46,7 +46,7 @@ export function BuilderStats({ embedded = false }: { embedded?: boolean }) {
           <ul className="divide-y px-4 pb-2">
             {d.by_type.map((t) => (
               <li key={t.type} className="flex items-center gap-2 py-2.5 text-sm">
-                <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{t.type}</span><span className="text-[11px] text-muted-foreground">{t.won}V / {t.lost}Î · {t.pending} în curs</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{t.type}</span><span className="text-[11px] text-muted-foreground">{t.won}V / {t.lost}Î · {t.pending} în joc</span></span>
                 <span className="num w-14 text-right">{t.hit_rate != null ? pct(t.hit_rate, 0) : '—'}</span>
                 <span className={cn('num w-16 text-right font-bold', t.roi_pct == null ? 'text-muted-foreground' : t.roi_pct >= 0 ? 'text-win' : 'text-loss')}>{t.roi_pct != null ? signed(t.roi_pct, 1, '%') : '—'}</span>
               </li>
@@ -57,7 +57,7 @@ export function BuilderStats({ embedded = false }: { embedded?: boolean }) {
       <div>
         <details className="group" open={!embedded}>
           <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between text-sm font-bold">Urmărire<span className="text-xs font-semibold text-muted-foreground">{rows.length} combinații</span></summary>
-        <Segmented size="sm" value={f} onChange={setF} options={[{ value: 'all', label: 'Toate' }, { value: 'won', label: 'Câștigate' }, { value: 'lost', label: 'Pierdute' }, { value: 'pending', label: 'În curs' }]} />
+        <Segmented size="sm" value={f} onChange={setF} options={[{ value: 'all', label: 'Toate' }, { value: 'won', label: 'Câștigate' }, { value: 'lost', label: 'Pierdute' }, { value: 'pending', label: 'În joc' }]} />
         {!rows.length ? <p className="mt-3 text-sm text-muted-foreground">Nicio combinație în această categorie.</p> : (
           <ul className="mt-3 space-y-2">
             {rows.slice(0, 80).map((r) => (
@@ -67,7 +67,7 @@ export function BuilderStats({ embedded = false }: { embedded?: boolean }) {
                     <Link to={`/meci/${r.match_id}`} className="block break-words text-[13px] font-bold hover:text-primary">{r.home} – {r.away}</Link>
                     <div className="text-[11px] text-muted-foreground">{r.kickoff_utc ? roKickoff(r.kickoff_utc) : ''}{r.score ? ` · ${r.score}` : ''} · {r.type}</div>
                   </div>
-                  <Badge tone={r.result === 'won' ? 'win' : r.result === 'lost' ? 'loss' : 'pending'}>{r.result === 'won' ? '✓ câștigat' : r.result === 'lost' ? '✗ pierdut' : 'în curs'}</Badge>
+                  <Badge tone={r.result === 'won' ? 'win' : r.result === 'lost' ? 'loss' : 'pending'}>{r.result === 'won' ? '✓ câștigat' : r.result === 'lost' ? '✗ pierdut' : 'în joc'}</Badge>
                 </div>
                 <div className="mt-1 text-[13px]">{r.label}</div>
                 <div className="mt-1 flex gap-3 text-[11px] text-muted-foreground"><span>șansă <b className="text-foreground">{pct(r.p, 0)}</b></span><span>cotă corectă <b className="text-foreground">{fo(r.fair_odds)}</b></span><span>Superbet <b className="text-foreground">{r.sb_price ? fo(r.sb_price) : '—'}</b></span></div>

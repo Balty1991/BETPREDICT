@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Sparkles } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
-import { roTime } from '@/lib/format';
+import { odds as fo, roTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 interface Leg { label: string; odds: number; home: string; away: string; kickoff_utc: string | null; league: string; result?: string | null }
@@ -14,7 +14,6 @@ interface Brief {
   pyramid: { step: number; bank: number; stake: number; text: string; ticket: { odds: number; p: number; legs: Leg[] } | null };
   markets: { days: number; rows: Mrow[]; rule: string; note: string };
   warnings: string[];
-  bankroll: Array<{ key: string; title: string; pct: number | null; text: string }>;
   yesterday: { date: string; lines: string[] };
   disclaimer: string;
 }
@@ -45,7 +44,7 @@ function Legs({ legs }: { legs: Leg[] }) {
             <span className="num text-muted-foreground">{roTime(l.kickoff_utc)}</span> {l.home} – {l.away}
             <span className="block truncate text-[11px] text-muted-foreground">{l.label}</span>
           </span>
-          <span className="num shrink-0 font-semibold">{l.odds.toFixed(2)}</span>
+          <span className="num shrink-0 font-semibold">{fo(l.odds)}</span>
         </li>
       ))}
     </ul>
@@ -97,7 +96,7 @@ export function AnalystBrief() {
           <details key={t.id} className="rounded-xl bg-muted/40 p-2 text-xs">
             <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2">
               <span className="font-semibold">Cotă ~10 · {t.n_legs} selecții</span>
-              <span className="num"><b className="text-primary">{t.odds.toFixed(2)}</b> · șansă {pc(t.p, 1)} ▾</span>
+              <span className="num"><b className="text-primary">{fo(t.odds)}</b> · șansă {pc(t.p, 1)} ▾</span>
             </summary>
             {t.why.map((w, i) => <p key={i} className="mt-1 text-muted-foreground">{w}</p>)}
             <Legs legs={t.legs} />
@@ -125,17 +124,6 @@ export function AnalystBrief() {
           ))}
         </ul>
         <p className="mt-1 text-[11px] text-muted-foreground">Selecții · intrate · ROI la închidere. {data.markets.note} {data.markets.rule}</p>
-      </Block>
-
-      <Block title="Cât pui azi">
-        <ul className="space-y-1.5 text-xs">
-          {data.bankroll.map((b) => (
-            <li key={b.key} className="flex gap-2">
-              <span className="big-num w-12 shrink-0 text-[15px] text-primary">{b.pct != null ? pc(b.pct, b.pct < 0.01 ? 1 : 0) : '½'}</span>
-              <span><b>{b.title}.</b> {b.text}</span>
-            </li>
-          ))}
-        </ul>
       </Block>
 
       <Block title="Ieri">

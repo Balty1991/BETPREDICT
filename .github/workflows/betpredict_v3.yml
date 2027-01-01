@@ -292,7 +292,7 @@ jobs:
 
       - name: Deploy pe gh-pages
         if: github.ref == 'refs/heads/main' && (steps.mode.outputs.mode != 'closing' || steps.run.outputs.publish == '1')
-        uses: peaceiris/actions-gh-pages@v4
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453  # v4
         with:
           github_token: ${{ github.token }}
           publish_branch: gh-pages
