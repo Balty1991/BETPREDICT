@@ -28,7 +28,6 @@ export function TopTab() {
   if (!data || (!top.length && !rest.length)) return <PlanToday />;
   const b = data.backtest;
   const name = (l: string) => l.replace(/^Test · Test /, 'Test · ').replace(' +EV', '');
-  const lead = (n: number) => <span className="nv-rank num" aria-label={`Locul ${n}`}>{n}</span>;
   const list = [...top, ...rest];
   return (
     <div className="space-y-6">
@@ -38,7 +37,7 @@ export function TopTab() {
           <div className="nv-prose mb-3">
             <p>Contează doar șansa, corectată după cât de des a ieșit tipul biletului până ieri. Pe ultimele {b.days} zile au ieșit {b.top_won} din {b.top_n} bilete din primele trei.</p>
           </div>
-          <div className="space-y-2">{list.slice(0, more).map((x) => <TicketRow key={x.id} t={x.ticket} lead={lead(x.rank)} title={name(x.label)} />)}</div>
+          <div className="tp-list tk-list">{list.slice(0, more).map((x) => <TicketRow key={x.id} t={x.ticket} rank={x.rank} title={name(x.label)} />)}</div>
           {list.length > more && <button type="button" className="btn btn-outline mt-2 w-full" onClick={() => setMore(more + 20)}>Mai multe ({list.length - more})</button>}
         </More>
       </div>

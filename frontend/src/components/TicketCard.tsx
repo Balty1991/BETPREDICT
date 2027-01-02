@@ -4,7 +4,7 @@ import { isBigTicket } from '@/lib/fun';
 import { SuperbetLink } from './SuperbetLink';
 import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Trash2, Copy, CheckCircle2, XCircle, Clock, MinusCircle, Ticket as TicketIcon, Triangle, ChevronDown, ChevronUp, User, ShieldCheck, AlertTriangle, Share2, HelpCircle, Plus, ExternalLink } from 'lucide-react';
+import { Trash2, Copy, CheckCircle2, XCircle, Clock, MinusCircle, Ticket as TicketIcon, Triangle, ChevronDown, ChevronRight, ChevronUp, User, ShieldCheck, AlertTriangle, Share2, HelpCircle, Plus, ExternalLink } from 'lucide-react';
 import type { Ticket } from '@/lib/types';
 import { odds as fo, pct, roDay, roKickoff, roTime, dayLabel } from '@/lib/format';
 import { plainPick } from '@/lib/markets';
@@ -579,12 +579,33 @@ export function HeroTicket({ t, eyebrow, stake, odd }: { t: Ticket; eyebrow?: st
   );
 }
 
-/** Rândul unui bilet, același peste tot: ce e, când, șansa și cota. La atingere se deschide biletul întreg. */
-export function TicketRow({ t, title, hero, lead, near }: { t: Ticket; /** pierdut la limită: meciurile care l-au stricat */ near?: ReactNode; title?: string; /** la deschidere: biletul mare al zilei */ hero?: boolean; /** semn în față (ex. locul în top) */ lead?: ReactNode }) {
+const RC = 2 * Math.PI * 23;
+const SEGC: Record<LegState, string> = { won: 'var(--win)', lost: 'var(--loss)', void: 'var(--warn)', live: 'var(--primary)', open: 'var(--acc) / 0.3' };
+/** Inelul biletului: o bucată pe meci (verde intrat, roșu pierdut). În mijloc: câte meciuri are sau câte au intrat. */
+function LegRing({ st, n, won, started, done }: { st: LegState[]; n: number; won: number; started: boolean; /** câștigat */ done: boolean }) {
+  const k = st.length || 1, gap = k > 1 ? (k > 16 ? 1.8 : 2.8) : 0, len = RC / k - gap;
+  return (
+    <span className="pk-chance tk-chance">
+      <span className="pk-ring">
+        <svg viewBox="0 0 54 54" aria-hidden>{(st.length ? st : (['open'] as LegState[])).map((x, i) => (
+          <circle key={i} className={cn('seg', x === 'live' && 'animate-pulse')} cx="27" cy="27" r="23" style={{ stroke: `hsl(${done ? 'var(--win)' : SEGC[x]})` }} strokeDasharray={`${len} ${RC - len}`} strokeDashoffset={-i * (len + gap)} />
+        ))}</svg>
+        <span className={cn('num', started && won > 9 && 'is-tight')}>{started && st.length ? <>{won}<small>/{n}</small></> : n}</span>
+      </span>
+      <small>{started && st.length ? 'intrate' : n === 1 ? 'meci' : 'meciuri'}</small>
+    </span>
+  );
+}
+
+const oneOf = (p: number) => `iese 1 din ${Math.max(1, Math.round(1 / p)).toLocaleString('ro-RO')}`;
+
+/** Un bilet din listă, același peste tot: stă în `TicketList`, fără cardul lui. `spot` = cardul mare din capul listei. La atingere se deschide biletul întreg. */
+export function TicketRow({ t, title, hero, rank, near, spot }: { t: Ticket; /** pierdut la limită: meciurile care l-au stricat */ near?: ReactNode; title?: string; /** la deschidere: biletul mare al zilei */ hero?: boolean; /** locul în top */ rank?: number; spot?: boolean }) {
   const now = useNow();
   const [params] = useSearchParams();
   const wanted = params.get('bilet') === String(t.id);
   const [open, setOpen] = useState(wanted);
+  const [play, setPlay] = useState(false);
   // link către bilet când pagina e deja deschisă: se deschide și atunci
   const [asked, setAsked] = useState(wanted);
   if (asked !== wanted) { setAsked(wanted); if (wanted) setOpen(true); }
@@ -598,40 +619,73 @@ export function TicketRow({ t, title, hero, lead, near }: { t: Ticket; /** pierd
   const val = started || lost || t.cashout_lei != null ? null : ticketValue(t);
   const fresh = !started && !lost && !!pr.next;
   if (open) return (
-    <div className="space-y-1">
+    <div className="tk-open">
       {hero ? <HeroTicket t={t} eyebrow={title} /> : <TicketCard t={t} compact />}
-      <button type="button" className="flex min-h-10 w-full items-center justify-center gap-1 text-[13px] font-semibold text-primary" onClick={() => setOpen(false)}><ChevronUp className="h-4 w-4" />Restrânge</button>
+      <button type="button" className="flex min-h-11 w-full items-center justify-center gap-1 text-[14px] font-semibold text-primary" onClick={() => setOpen(false)}><ChevronUp className="h-4 w-4" />Restrânge</button>
     </div>
   );
-  const meta = [
-    // cât n-a început: când începe, nu când a fost făcut
-    fresh ? `${dayLabel(roDay(pr.next!))} de la ${roTime(pr.next)}` : t.date && dayLabel(t.date),
-    `${n} ${n === 1 ? 'meci' : 'meciuri'}`,
-    t.status === 'won' ? null
-      : lost ? (near ? `${n - pr.lost}/${n} intrate` : pr.lost ? `${pr.won}/${n} intrate, ${pr.lost} ${pr.lost === 1 ? 'pierdută' : 'pierdute'}` : null)
-      : started ? `${pr.won}/${n} intrate`
-      : null,
-    (!t.status || t.status === 'pending') && !lost && t.cashout_lei == null && p ? (p < 0.001 ? `șansă 1 din ${Math.round(1 / p).toLocaleString('ro-RO')}` : `șansă ${pctTxt(p)}`) : null,
-    t.cashout_lei != null ? `retras ${leiTxt(t.cashout_lei)}` : null,
-    val != null ? `la 100 de lei se întorc ~${Math.round(val * 100)}` : null,
-    t.status === 'won' && settledOdds(t) != null ? `cota redusă de la ${fo(t.total_odds)}` : null,
-  ].filter(Boolean) as string[];
+  const name = title ?? ticketTitle(t);
+  // cât n-a început: când începe, nu când a fost făcut
+  const when = fresh ? `${dayLabel(roDay(pr.next!))} de la ${roTime(pr.next)}` : t.date ? dayLabel(t.date) : null;
+  const chance = (!t.status || t.status === 'pending') && !lost && t.cashout_lei == null && p ? oneOf(p) : null;
+  const back = val != null ? `la 100 de lei se întorc ~${Math.round(val * 100)}` : null;
+  const style = { '--acc': `var(--${SECTIONS.find((x) => x.match(t))?.tone ?? 'primary'})` } as CSSProperties;
+  const ring = <LegRing st={pr.st} n={n} won={pr.won} started={started} done={isWon(t)} />;
+  const cota = fo(settledOdds(t) ?? t.total_odds);
+
+  if (spot) {
+    const legs = [...t.legs].sort((a, b) => (a.kickoff_utc ?? '').localeCompare(b.kickoff_utc ?? ''));
+    const more = legs.length - 3;
+    return (
+      <article id={`bilet-${t.id}`} className="tp-spot scroll-mt-24" style={style}>
+        <div className="tp-spot-head"><span className="tp-first">{name}</span><b className="min-w-0 truncate">{when}</b>{placed && <CheckCircle2 className="ml-auto h-5 w-5 shrink-0 text-win" aria-label="E în „Plasate”" />}</div>
+        <button type="button" className="tp-spot-body text-left" aria-expanded={false} onClick={() => setOpen(true)}>
+          <span className="min-w-0 flex-1">
+            <b className="tk-odds"><span className="num">{cota}</span><small>cotă</small></b>
+            <span className="tk-why">{chance && <b>{chance[0].toUpperCase() + chance.slice(1)}</b>}{back && <span>{back[0].toUpperCase() + back.slice(1)}</span>}</span>
+          </span>
+          {ring}
+        </button>
+        <ul className="tk-legs">
+          {legs.slice(0, 3).map((l, i) => <li key={`${l.match_id}-${i}`}><span className="num">{roTime(l.kickoff_utc)}{l.kickoff_utc && roDay(l.kickoff_utc) !== roDay(new Date(now).toISOString()) && <small>{dayLabel(roDay(l.kickoff_utc))}</small>}</span><span><b>{l.market === '1x2' && l.selection === 'HOME' ? `Câștigă ${l.home}` : l.market === '1x2' && l.selection === 'AWAY' ? `Câștigă ${l.away}` : plainPick(l.market, l.line, l.selection, l.label)}</b><small>{l.home} – {l.away}</small></span><span className="num">{fo(l.odds)}</span></li>)}
+        </ul>
+        {t.legs.some((l) => l.sb_event_id) && <button type="button" className="tp-cta" onClick={() => setPlay(true)}><span><ExternalLink aria-hidden />Deschide pe Superbet</span></button>}
+        <button type="button" className="pk-link" onClick={() => setOpen(true)}>{more > 0 ? `Tot biletul, încă ${more} ${more === 1 ? 'meci' : 'meciuri'}` : 'Tot biletul'}<ChevronRight className="h-4 w-4" /></button>
+        {play && <PlayOnSuperbet t={t} open={play} onClose={() => setPlay(false)} />}
+      </article>
+    );
+  }
+  const tone = t.status === 'won' ? 'text-win' : lost ? 'text-loss' : 'text-info';
+  const state = started && !near && t.cashout_lei == null ? s.text : null;
+  const line = [when?.replace(' de la', ','), started ? null : chance].filter(Boolean) as string[];
+  const sub = [rank != null ? `Nr. ${rank}` : null, t.cashout_lei != null ? `retras ${leiTxt(t.cashout_lei)}` : null, started ? chance : null, back,
+    lost && !near && pr.lost ? `${pr.lost} ${pr.lost === 1 ? 'meci pierdut' : 'meciuri pierdute'}` : null,
+    t.status === 'won' && settledOdds(t) != null ? `cota redusă de la ${fo(t.total_odds)}` : null].filter(Boolean) as string[];
   return (
-    <button type="button" id={`bilet-${t.id}`} onClick={() => setOpen(true)} aria-expanded={false} style={{ '--acc': `var(--${SECTIONS.find((x) => x.match(t))?.tone ?? 'primary'})` } as CSSProperties}
-      className={cn('nv-ticket scroll-mt-24', wanted && 'bilet-focus', isWon(t) && 'is-won', lost && !isWon(t) && (near ? 'is-near' : 'is-lost'))}>
+    <button type="button" id={`bilet-${t.id}`} onClick={() => setOpen(true)} aria-expanded={false} style={style}
+      className={cn('tk-row scroll-mt-24', wanted && 'bilet-focus', isWon(t) && 'is-won', lost && !isWon(t) && !near && 'is-lost')}>
       <span className="flex w-full items-center gap-3">
-        {lead}
+        {ring}
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
-            <span className="nv-ticket-t">{title ?? ticketTitle(t)}</span>
-            {started && !near && t.cashout_lei == null && <span className={cn('nv-state', t.status === 'won' ? 'text-win' : lost ? 'text-loss' : 'text-info')}>{s.text}</span>}
+            <b className="tk-t">{name}</b>
             {placed && <CheckCircle2 className="h-4 w-4 shrink-0 text-win" aria-label="E în „Plasate”" />}
           </span>
-          <span className="nv-ticket-m">{meta.map((m, i) => <span key={m}>{m}{i < meta.length - 1 ? ' ·' : ''} </span>)}</span>
+          <span className="tk-m">{state && <><b className={tone}>{state}</b>{line.length > 0 && ' · '}</>}{line.map((m, i) => <Fragment key={m}><span>{m}{i < line.length - 1 && ' ·'}</span> </Fragment>)}</span>
+          {sub.length > 0 && <span className="tk-s">{sub.join(' · ')}</span>}
         </span>
-        <span className="nv-stub"><span className="nv-ticket-o num">{fo(settledOdds(t) ?? t.total_odds)}</span><small>cotă</small></span>
+        <span className="pk-odd tk-odd"><span className="num">{cota}</span><small>cotă</small></span>
       </span>
-      {started && t.status !== 'won' && pr.st.length > 1 && <span className="nv-ticket-bar"><LegBar st={pr.st} />{near}</span>}
+      {near && <span className="tk-near">{near}</span>}
     </button>
   );
+}
+
+/** Panoul cu bilete; cu `spot`, primul bilet care se mai poate pune stă în cardul mare. */
+export function TicketList({ list, title, hero, spot }: { list: Ticket[]; title?: (t: Ticket, i: number) => string | undefined; hero?: boolean; spot?: boolean }) {
+  const now = useNow();
+  const first = spot ? list.find((t) => (!t.status || t.status === 'pending') && t.legs.length > 0 && !t.play?.missing && !t.legs.some((l) => l.result || (l.kickoff_utc && Date.parse(l.kickoff_utc) <= now))) : undefined;
+  const rest = list.filter((t) => t !== first);
+  const row = (t: Ticket, big?: boolean) => <TicketRow key={String(t.id)} t={t} hero={hero} spot={big} title={title?.(t, list.indexOf(t))} />;
+  return <>{first && row(first, true)}{rest.length > 0 && <div className="tp-list tk-list">{rest.map((t) => row(t))}</div>}</>;
 }

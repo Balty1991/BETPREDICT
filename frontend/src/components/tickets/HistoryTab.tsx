@@ -205,9 +205,9 @@ export function HistoryTab({ done: doneAll, mine: own, tests, busy, focusId }: H
                     {w}/{n} · <b className={cn(p > 0 ? 'text-win' : p < 0 ? 'text-loss' : '')}>{lei1(p)}</b>
                   </span>
                 </div>
-                <div className="space-y-2">
+                <div className="tp-list tk-list">
                   {list.map((t) => (
-                    <div key={String(t.id)} className={cn('rounded-2xl', ringFocus && String(t.id) === focusId && 'bilet-focus')}>
+                    <div key={String(t.id)} className={cn(ringFocus && String(t.id) === focusId && 'bilet-focus')}>
                       <TicketRow t={t} title={rowTitle(t)} />
                     </div>
                   ))}

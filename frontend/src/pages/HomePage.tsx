@@ -7,7 +7,7 @@ import { useTodayBoard, useMeta } from '@/lib/hooks';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { loadPyramidSafe, loadTicketsHistoryLite } from '@/lib/data';
 import { addDays, dayLabel, longDay, odds as fo, roDay, roTime, todayRo } from '@/lib/format';
-import { TicketRow } from '@/components/TicketCard';
+import { TicketList } from '@/components/TicketCard';
 import { AnalystBrief } from '@/components/AnalystBrief';
 import { Skeleton } from '@/components/kit';
 import { afterReset, byOdds, finished, rowTitle } from '@/components/tickets/shared';
@@ -71,13 +71,13 @@ export default function HomePage() {
     zile: week7.length > 0 && (
       <section key="zile">
         <Head title="Bilete pe zile" to="/bilete?fila=zile" link={week7.length > week1.length ? 'Toate' : 'Rubrica'} />
-        <div className="space-y-2">{week1.map((t) => <TicketRow key={t.id} t={t} title={rowTitle(t)} />)}</div>
+        <TicketList list={week1} title={rowTitle} />
       </section>
     ),
     s10: s10.length > 0 && (
       <section key="s10">
         <Head title="Cotă ~10 de la Robot" to="/bilete?fila=robot" link="Toate" />
-        <div className="space-y-2">{s10.map((t) => <TicketRow key={t.id} t={t} hero title="Cotă ~10" />)}</div>
+        <TicketList list={s10} hero title={() => 'Cotă ~10'} />
       </section>
     ),
     brief: (
@@ -101,7 +101,7 @@ export default function HomePage() {
       <section key="long">
         <div className="nv-list">
           <More title="Bilete mari în joc" hint={history.loading ? 'Se încarcă…' : `${long.length} bilete, cote ${fo(long[0]?.total_odds)} – ${Math.round(long[long.length - 1]?.total_odds ?? 0).toLocaleString('ro-RO')}`}>
-            <div className="space-y-2">{long.map((t) => <TicketRow key={t.id} t={t} title={rowTitle(t)} />)}</div>
+            <TicketList list={long} title={rowTitle} />
           </More>
         </div>
       </section>

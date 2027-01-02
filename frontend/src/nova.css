@@ -148,17 +148,8 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 .nv-tile-v { margin-top: 1px; font-size: 12.5px; color: hsl(var(--muted-foreground)); }
 
 /* ── 10. Biletul ca rând ────────────────────────────────────────────────── */
-.nv-ticket { display: block; width: 100%; padding: 13px 14px; text-align: left; border: 1px solid hsl(var(--nv-line)); border-radius: var(--r-md); background: hsl(var(--nv-surface)); transition: background-color var(--dur-1) ease; }
-.nv-ticket:hover { background: hsl(var(--accent) / 0.55); }
-.nv-ticket.is-won { border-color: hsl(var(--win) / 0.45); }
-.nv-ticket.is-lost .nv-ticket-t, .nv-ticket.is-lost .nv-ticket-o { color: hsl(var(--muted-foreground)); }
-.nv-ticket-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 630; }
-.nv-ticket-m { display: block; margin-top: 2px; font-size: 13px; line-height: 1.35; color: hsl(var(--muted-foreground)); }
-.nv-ticket-o { flex: none; font-size: 18px; font-weight: 650; }
-.nv-ticket.is-won .nv-ticket-o { color: hsl(var(--win)); }
 .nv-lei { width: 38px !important; height: 42px !important; font-size: 17px !important; line-height: 1; align-content: center; gap: 2px; }
 .nv-lei small { font-size: 11px; font-weight: 600; }
-.nv-rank { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 10px; font-size: 14px; font-weight: 650; background: hsl(var(--primary) / 0.14); color: hsl(var(--primary)); }
 .nv-tag { padding: 1px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600; background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); }
 
 /* ── 11. Diverse ────────────────────────────────────────────────────────── */
@@ -186,15 +177,12 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 
 @media (max-width: 350px) { .nv-grid, .nv-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nv-figs dd { font-size: 16px; } .nv-switch button { font-size: 13px; } }
 @media (min-width: 768px) { .nv-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } .nv-page { max-width: 860px; margin-inline: auto; } }
-@media (prefers-reduced-motion: reduce) { .nv-row, .nv-ticket, .nv-switch button, .nv-chev { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .nv-row, .tk-row, .nv-switch button, .nv-chev { transition: none !important; } }
 
 /* ── 13. Finisaje ───────────────────────────────────────────────────────── */
-.nv-ticket-m > span { white-space: nowrap; }
-.nv-ticket-m > span::after { content: ' '; white-space: normal; }
-.nv-ticket-bar { display: block; margin-top: 8px; }
 .nv-day-sep { display: flex; align-items: baseline; justify-content: space-between; margin: 6px 0 0; padding: 7px 11px; border-radius: 10px; background: hsl(var(--elevated)); font-size: 13px; }
 .nv-day-sep span { color: hsl(var(--muted-foreground)); }
-.nv-group > * + .space-y-2 { margin-top: 10px; }
+.nv-group > * + .tk-stack { margin-top: 10px; }
 .nv-soft { background: transparent; }
 .nv-soft button[aria-pressed='true'] { background: hsl(var(--primary) / 0.16); color: hsl(var(--foreground)); }
 .nv-soft button[aria-pressed='true'] .truncate { color: hsl(var(--foreground)); }
@@ -229,8 +217,8 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 :root:root .nv-top h1 { font-size: clamp(34px, 9.4vw, 42px) !important; font-weight: 720 !important; }
 :root:root .casa-top { border-bottom: 0; }
 
-.nv-list, .nv-panel, .nv-ticket, .nv-tile, .nv-pick button, .nv-search, .nv-more:not(.nv-list > *), .nv-toggle { box-shadow: inset 0 1px 0 hsl(var(--nv-top)), 0 14px 30px -22px rgb(0 0 0 / 0.8); }
-:root:not(.dark) :is(.nv-list, .nv-panel, .nv-ticket, .nv-tile, .nv-pick button, .nv-search) { box-shadow: 0 1px 2px rgb(40 30 90 / 0.05), 0 12px 28px -20px rgb(60 40 150 / 0.35); }
+.nv-list, .nv-panel, .nv-tile, .nv-pick button, .nv-search, .nv-more:not(.nv-list > *), .nv-toggle { box-shadow: inset 0 1px 0 hsl(var(--nv-top)), 0 14px 30px -22px rgb(0 0 0 / 0.8); }
+:root:not(.dark) :is(.nv-list, .nv-panel, .nv-tile, .nv-pick button, .nv-search) { box-shadow: 0 1px 2px rgb(40 30 90 / 0.05), 0 12px 28px -20px rgb(60 40 150 / 0.35); }
 
 /* semnele rubricilor: pline, luminoase */
 .nv-mark { color: hsl(234 45% 9%); background: linear-gradient(145deg, hsl(var(--acc)), hsl(var(--acc) / 0.72)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 8px 18px -8px hsl(var(--acc) / 0.75); }
@@ -242,7 +230,7 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 .nv-tile { background: radial-gradient(120% 110% at 0% 0%, hsl(var(--acc) / 0.24), transparent 68%), hsl(var(--nv-surface)); border-color: hsl(var(--acc) / 0.2); border-radius: 20px; }
 :root:not(.dark)  .nv-tile { background: radial-gradient(120% 110% at 0% 0%, hsl(var(--acc) / 0.13), transparent 70%), #fff; }
 .nv-tile { transition: transform var(--dur-2) var(--ease-out); }
-.nv-tile:active, .nv-ticket:active { transform: scale(0.98); }
+.nv-tile:active { transform: scale(0.98); }
 .nv-panel-acc { background: radial-gradient(110% 130% at 0% 0%, hsl(var(--acc) / 0.28), transparent 65%), hsl(var(--nv-surface)); border-color: hsl(var(--acc) / 0.25); border-radius: 24px; padding: 20px 18px; }
 .nv-panel-acc .nv-figs dd { font-size: 24px; font-weight: 700; }
 .nv-panel-acc .nv-figs { grid-template-columns: 1.25fr 1fr 1fr 0.7fr !important; }
@@ -260,20 +248,6 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 .nv-soft button[aria-pressed='true'] { background: hsl(var(--primary) / 0.2); box-shadow: none; }
 
 /* biletul: corp + cotor cu perforație */
-.nv-ticket { position: relative; padding: 0 0 0 16px; border-radius: 20px; overflow: hidden; }
-.nv-ticket > span:first-child { align-items: stretch; min-height: 74px; }
-.nv-ticket > span:first-child > * { align-self: center; }
-.nv-ticket > span:first-child > span:not(.nv-stub):not(.nv-rank) { padding-block: 9px; }
-.nv-ticket > span:first-child > .nv-stub { position: relative; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; width: 92px; background: linear-gradient(160deg, hsl(var(--acc) / 0.26), hsl(var(--acc) / 0.10)); border-left: 2px dashed hsl(var(--background)); }
-.nv-stub::before, .nv-stub::after { content: ''; position: absolute; left: -8px; width: 14px; height: 14px; border-radius: 99px; background: hsl(var(--background)); }
-.nv-stub::before { top: -8px; } .nv-stub::after { bottom: -8px; }
-.nv-stub small { margin-top: 2px; font-size: 11.5px; color: hsl(var(--muted-foreground)); }
-.nv-ticket-o { font-size: 21px; font-weight: 700; }
-.nv-ticket.is-won { --acc: var(--win) !important; border-color: hsl(var(--win) / 0.32); }
-.nv-ticket.is-won .nv-stub { --acc: var(--win); }
-.nv-ticket.is-lost .nv-stub { background: hsl(var(--muted) / 0.7); }
-.nv-ticket-bar { margin: 0; padding: 8px 16px 12px 0; border-top: 1px solid hsl(var(--nv-line)); }
-.nv-ticket-t { font-size: 16px; font-weight: 660; }
 
 /* cardul principal */
 .nv-hero { padding: 22px 20px 18px; border-radius: 28px; background:
@@ -564,3 +538,31 @@ button.nv-slot:active { background: hsl(var(--accent) / 0.5); }
 .nv-rows dd { text-align: right; font-size: 18px; font-weight: 680; }
 .nv-rows dd small { display: block; font-size: 12px; font-weight: 500; color: hsl(var(--muted-foreground)); }
 .nv-pill.is-soon { font-size: 12.5px; font-weight: 550; }
+
+/* Biletele, ca la „Recomandate”: primul în cardul mare, restul într-un singur panou; inelul are o bucată pe meci */
+.nv-head h2 { font-size: 21px; font-weight: 720; letter-spacing: -0.03em; } .nv-head h2 .nv-n { font-size: 15px; letter-spacing: 0; }
+.nv-head .nv-head-s { font-weight: 500; letter-spacing: 0; }
+.nv-group-s { margin: -8px 0 10px; font-size: 13.5px; color: hsl(var(--muted-foreground)); } .nv-group-s b { color: hsl(var(--foreground)); } .nv-group-s + .nv-group-s { margin-top: 0; }
+.tk-stack { display: grid; gap: 12px; }
+.tk-list > * + * { border-top: 1px solid hsl(var(--nv-line)); }
+.tk-row { display: block; width: 100%; padding: 12px 12px 12px 14px; color: inherit; text-align: left; transition: background-color var(--dur-1) ease; }
+.tk-row:hover, .tk-row:active { background: hsl(var(--accent) / 0.5); }
+.tk-row.is-won { --acc: var(--win) !important; background: hsl(var(--win) / 0.06); } .tk-row.is-won .tk-odd { color: hsl(var(--win)); }
+.tk-row.is-lost .tk-t { color: hsl(var(--muted-foreground)); } .tk-row.is-lost .tk-odd { border-color: hsl(var(--nv-line)); background: none; color: hsl(var(--muted-foreground)); }
+.tk-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 16px; font-weight: 680; line-height: 1.25; letter-spacing: -0.01em; }
+.tk-m { display: block; margin-top: 2px; font-size: 13.5px; line-height: 1.4; color: hsl(var(--foreground) / 0.86); } .tk-m > * { white-space: nowrap; }
+.tk-s { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.35; color: hsl(var(--muted-foreground)); }
+.pk-odd.tk-odd { width: 72px; min-height: 52px; border-radius: 16px; font-size: 18px; } .tk-odd:active { transform: none; }
+.pk-ring .seg { stroke-width: 4.5; } .tk-row .tk-chance { width: 48px; } .tk-chance .pk-ring small { font-size: 11.5px; }
+.tk-row .pk-ring { width: 46px; height: 46px; font-size: 15.5px; }
+.tk-near { display: block; padding: 0 2px 2px 60px; }
+.tk-open { padding: 10px; } .tk-stack > .tk-open { padding: 0; }
+.tk-odds { display: flex; align-items: baseline; gap: 8px; font-size: 46px; font-weight: 740; line-height: 1; letter-spacing: -0.045em; } .tk-odds small { font-size: 15px; font-weight: 550; letter-spacing: 0; color: hsl(var(--muted-foreground)); }
+.tk-why { display: grid; gap: 2px; margin-top: 10px; font-size: 14px; color: hsl(var(--foreground) / 0.8); } .tk-why b { font-size: 15.5px; color: hsl(var(--foreground)); }
+.tk-legs { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid hsl(var(--foreground) / 0.1); }
+.tk-legs li > .num small { font-size: 12px; } .tk-legs li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid hsl(var(--foreground) / 0.1); font-size: 14.5px; }
+.tk-legs li > .num:first-child { color: hsl(var(--muted-foreground)); } .tk-legs li > .num:last-child { font-weight: 680; }
+.tk-legs b { display: block; font-weight: 650; line-height: 1.3; } .tk-legs small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: hsl(var(--muted-foreground)); }
+.tp-spot .tp-cta { justify-content: center; } .tp-spot .tp-cta:has(b) { justify-content: space-between; }
+@media (max-width: 350px) { .tk-odds { font-size: 38px; } .pk-odd.tk-odd { width: 64px; font-size: 16px; } .tk-near { padding-left: 2px; } }
+.tk-row .pk-ring .is-tight { font-size: 13px; letter-spacing: -0.04em; } .tk-row .pk-ring .is-tight small { font-size: 10px; }

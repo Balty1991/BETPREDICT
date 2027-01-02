@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { CircleCheckBig, Ticket as TicketIcon } from 'lucide-react';
 import { Head, More, acc } from '@/components/nova/ui';
-import { TicketRow } from '@/components/TicketCard';
+import { TicketList } from '@/components/TicketCard';
 import { MyMoney } from './MyMoney';
 import { Group, Rows, StatsLink } from './parts';
 import { SECTIONS, handMade, isWon, placedApp, sectionTitle } from '@/lib/sections';
@@ -38,13 +38,13 @@ export function MineTab({ id, tickets, active, done, lost, busy }: { id: 'plasat
         <div>
           <Head title="Terminate" n={over.length} />
           <p className="nv-sum mb-2"><b className="num text-win">{won}</b> {won === 1 ? 'câștigat' : 'câștigate'} · le ai și la „Terminate”, pe zile</p>
-          <div className="space-y-2">{over.slice(0, n).map((t) => <TicketRow key={String(t.id)} t={t} title={title(t)} />)}</div>
+          <TicketList list={over.slice(0, n)} title={title} />
           {over.length > n && <button type="button" className="btn btn-outline mt-2 w-full" onClick={() => setN(n + 15)}>Mai multe ({over.length - n})</button>}
         </div>
       )}
       {none.length > 0 && (
         <More title={`Fără rezultat (${none.length})`} hint="Lipsește rezultatul unui meci sau numărul de cornere">
-          <div className="space-y-2">{none.map((t) => <TicketRow key={String(t.id)} t={t} title={title(t)} />)}</div>
+          <TicketList list={none} title={title} />
         </More>
       )}
       <StatsLink id={id} />

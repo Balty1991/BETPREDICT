@@ -265,7 +265,7 @@ export default function TicketsPage() {
               <b>3 zile</b>: 8–12 meciuri, cel mult 4 pe zi, cota între 50 și 95; iese cam 1 din 95. <b>7 zile</b>: 12–16 meciuri, cota între 200 și 400; iese cam 1 din 400. <b>Big win</b>: 20–24 de meciuri, două în joc: unul la cota 1.000–1.800 (iese cam 1 din 3.000) și unul la 4.000–8.000 (cam 1 din 10.000), plus 75–95% SuperBonus. Al treilea, <b>big win SuperAvantaj</b>, are 10–14 victorii plătite și la 2 goluri avans, cota 900–1.500 și iese cam 1 din 1.400, după calcul. E loterie curată.
               Toate cotele sunt de la 1,42 în sus, ca să intre la SuperBonus. Robotul ia combinația care valorează cel mai mult: piețe de goluri la preț bun și victorii din SuperAvantaj, cel mult jumătate, câte 6 meciuri pe zi cel mult. În joc stau până la două pe 3 zile, trei pe 7 zile și trei big win, cu cel mult 3 meciuri comune: când unul pierde, Robotul face altul la următoarea rulare. Joacă-le cu miză mică și mereu aceeași; un bilet pierdut e regula, nu excepția.
             </>}>
-            <Rows list={weekT} busy={busy} title={numbered(weekT, rowTitle)} empty="Biletele apar la următoarea rulare a Robotului, dacă sunt destule meciuri în ofertă." />
+            <Rows spot list={weekT} busy={busy} title={numbered(weekT, rowTitle)} empty="Biletele apar la următoarea rulare a Robotului, dacă sunt destule meciuri în ofertă." />
           </Group>}
           <div className="nv-list">
             <NavRow to="/bilete?fila=claude" mark={<SecMark id="claude" size="sm" />} name="Biletele pe 7 zile ale lui Claude" hint="Până la trei, cu alte meciuri" />

@@ -5,7 +5,7 @@ import { getJSON, useAsync } from '@/lib/fetcher';
 import { todayRo, addDays } from '@/lib/format';
 import { SECTIONS, sectionOf, sectionTitle, tally, variantLabel, isSettled, isWon, wonOdds, BANDS, inBand, early, oneDay, type Band, type SectionDef, type Tally } from '@/lib/sections';
 import { useSections, useWonTickets } from '@/lib/useSections';
-import { TicketRow } from '@/components/TicketCard';
+import { TicketList } from '@/components/TicketCard';
 import { Empty, Skeleton } from '@/components/kit';
 import { BankrollPanel } from '@/components/BankrollPanel';
 import { SkillCard } from '@/components/SkillCard';
@@ -74,7 +74,7 @@ function Hub() {
             {rows.map(({ s, t }) => {
               return (
                 <NavRow key={s.id} to={`/statistici?rubrica=${s.id}`} mark={<SecMark id={s.id} />} name={s.name}
-                  hint={t.n ? <><b className={cn('num', t.won && 'text-win')}>{t.won}</b> din <span className="num">{t.n}</span> câștigate{oneDay(t) ? ` · ${t.day} într-o zi` : ''}</> : t.pending ? `${t.pending} în joc, niciunul terminat` : 'niciun bilet încă'}
+                  hint={t.n ? <><b className={cn('num', t.won && 'text-win')}>{t.won}</b> din <span className="num">{t.n}</span> câștigate{oneDay(t) && <> · <span className="whitespace-nowrap">{t.day} într-o zi</span></>}</> : t.pending ? `${t.pending} în joc, niciunul terminat` : 'niciun bilet încă'}
                   right={<Res t={t} />} />
               );
             })}
@@ -138,7 +138,7 @@ function WonList({ list, busy, empty }: { list: Ticket[]; busy: boolean; empty?:
       {tickets.length > 1 && <div className="flex justify-end gap-3 text-[13px]">
         {([['new', 'Cele mai noi'], ['odds', 'Cota cea mai mare']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={sort === v} className={cn('nv-sort', sort === v && 'is-on')} onClick={() => setSort(v)}>{l}</button>)}
       </div>}
-      {sorted.slice(0, n).map((t) => <TicketRow key={String(t.id)} t={t} title={sectionTitle(t)} />)}
+      <TicketList list={sorted.slice(0, n)} title={sectionTitle} />
       {sorted.length > n && <button type="button" className="btn btn-outline w-full" onClick={() => setN(n + PAGE)}>Mai multe ({sorted.length - n})</button>}
     </div>
   );

@@ -3,7 +3,7 @@ import { Sparkles } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { pct } from '@/lib/format';
 import { Empty, Loading } from '@/components/kit';
-import { TicketRow } from '@/components/TicketCard';
+import { TicketList } from '@/components/TicketCard';
 import type { Ticket } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Head, More } from '@/components/nova/ui';
@@ -169,8 +169,8 @@ function Finished({ tickets }: { tickets: Ticket[] }) {
   const [shown, setShown] = useState(PAGE);
   return (
     <More title="Terminate" hint={`${tickets.length} bilete, cele mai noi primele`}>
-      <div className="space-y-2">
-        {tickets.slice(0, shown).map((t) => <TicketRow key={String(t.id)} t={t} title={ticketTitle(t)} />)}
+      <div className="tk-stack">
+        <TicketList list={tickets.slice(0, shown)} title={ticketTitle} />
         {shown < tickets.length && <button type="button" className="btn btn-outline w-full" onClick={() => setShown((s) => s + PAGE)}>Mai multe ({tickets.length - shown})</button>}
       </div>
     </More>
@@ -217,9 +217,7 @@ function AnalystTab({ who }: { who: Analyst }) {
         {live.length === 0 ? (
           <Empty title={`Niciun bilet ${who.name} în joc`} icon={<Sparkles className="h-8 w-8" />}>{who.empty}</Empty>
         ) : (
-          <div className="space-y-2">
-            {live.map((t) => <TicketRow key={String(t.id)} t={t} title={title(t)} />)}
-          </div>
+          <div className="tk-stack"><TicketList list={live} title={title} spot /></div>
         )}
       </section>
 

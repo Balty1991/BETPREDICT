@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { FlaskConical, Flag, History } from 'lucide-react';
-import { TicketRow, tierLabel } from '@/components/TicketCard';
+import { TicketList, tierLabel } from '@/components/TicketCard';
 import { Skeleton } from '@/components/kit';
 import { actions, useStore } from '@/lib/store';
 import type { Ticket } from '@/lib/types';
@@ -17,7 +17,7 @@ function RecentResults({ list, titleFn, focusId }: { list: Ticket[]; titleFn?: (
   const hasFocus = !!focusId && list.some((t) => String(t.id) === focusId);
   return (
     <Fold title={`Rezultate recente · ${list.length}`} sub={`${won} câștigate, cele mai noi primele`} icon={<History className="h-4 w-4" />} open={hasFocus}>
-      <div className="space-y-2">{list.map((t) => <TicketRow key={t.id} t={t} title={titleFn?.(t)} />)}</div>
+      <TicketList list={list} title={titleFn} />
     </Fold>
   );
 }
@@ -30,7 +30,7 @@ function TestBlock({ icon, title, tone, sub, live, done, agg, ladder, titleFn, f
     <Group icon={icon} title={title} tone={tone} count={busy ? undefined : live.length} sub={sub} agg={agg}>
       {busy ? <Skeleton className="h-28 w-full rounded-2xl" /> : live.length ? (<>
         {ladder && <Ladder tickets={live} slots={ladder.slots} label={bigLbl} />}
-        <div className="space-y-2">{live.map((t) => <TicketRow key={t.id} t={t} title={titleFn?.(t)} />)}</div>
+        <TicketList list={live} title={titleFn} />
       </>) : <p className="nv-none">Niciun bilet în joc acum. Robotul face altele la următoarea rulare, din meciurile care încap.</p>}
       <RecentResults list={done} titleFn={titleFn} focusId={focusId} />
     </Group>

@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { BarChart3, Trophy } from 'lucide-react';
-import { TicketRow } from '@/components/TicketCard';
+import { TicketList } from '@/components/TicketCard';
 import { Help, More, NavRow } from '@/components/nova/ui';
 import { Skeleton } from '@/components/kit';
 import type { SectionId } from '@/lib/sections';
@@ -17,10 +17,10 @@ export function Group({ icon, title, count, sub, tone = 'primary', agg, right, c
       <div className="nv-head">
         <span className="nv-head-i" aria-hidden>{icon}</span>
         <h2>{title}{count != null && <span className="nv-n num">{count}</span>}</h2>
-        {agg && agg.n > 0 && <span className="nv-head-s"><b className={cn('num', agg.won && 'text-win')}>{agg.won}</b><span className="num">/{agg.n}</span> câștigate</span>}
         {right}
         {sub && <Help title={title}><p>{sub}</p></Help>}
       </div>
+      {agg && agg.n > 0 && <p className="nv-group-s">{agg.won ? <>Au ieșit <b className="num">{agg.won} din {agg.n}</b> până acum</> : <>Din <b className="num">{agg.n}</b> terminate n-a ieșit niciunul încă</>}</p>}
       {children}
     </section>
   );
@@ -46,16 +46,16 @@ export function Ladder({ tickets, slots, label }: { tickets: Ticket[]; slots: [s
   );
 }
 
-export function Rows({ list, busy, empty, title }: { list: Ticket[]; busy: boolean; empty: ReactNode; title?: (t: Ticket) => string | undefined }) {
+export function Rows({ list, busy, empty, title, spot }: { /** primul bilet care se mai poate pune, în cardul mare */ spot?: boolean; list: Ticket[]; busy: boolean; empty: ReactNode; title?: (t: Ticket) => string | undefined }) {
   if (busy) return <Skeleton className="h-28 w-full rounded-2xl" />;
   if (!list.length) return <p className="nv-none">{empty}</p>;
-  return <div className="space-y-2">{list.map((t) => <TicketRow key={t.id} t={t} title={title?.(t)} />)}</div>;
+  return <div className="tk-stack"><TicketList list={list} title={title} spot={spot} /></div>;
 }
 
 export function Heroes({ list, busy, label, empty }: { list: Ticket[]; busy: boolean; label: string; empty: ReactNode }) {
   if (busy) return <Skeleton className="h-40 w-full rounded-3xl" />;
   if (!list.length) return <>{empty}</>;
-  return <div className="space-y-2">{list.map((t, i) => <TicketRow key={t.id} t={t} hero title={list.length > 1 ? `${label} · ${i + 1}` : label} />)}</div>;
+  return <div className="tk-stack"><TicketList list={list} hero spot title={(_, i) => (list.length > 1 ? `${label} · ${i + 1}` : label)} /></div>;
 }
 
 /** Bloc pliat: conținutul apare la atingere. */

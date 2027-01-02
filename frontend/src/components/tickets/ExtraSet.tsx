@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { Plus } from 'lucide-react';
-import { TicketRow, tierLabel } from '@/components/TicketCard';
+import { TicketList, tierLabel } from '@/components/TicketCard';
 import { actions } from '@/lib/store';
 import type { Ticket } from '@/lib/types';
 import { Fold, Ladder, Switch } from './parts';
@@ -31,14 +31,14 @@ export function ExtraSet({ on, tickets, superAgg, cornerAgg }: { on: boolean; ti
             <div className="space-y-2">
               <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">Lungi în plus</span><span className="num text-[11px] text-muted-foreground">{longX.length} în joc</span></div>
               <Ladder tickets={longX} slots={[['s100', 2], ['s500', 1], ['s1000', 1], ['s10000', 1]]} label={bigLbl} />
-              <div className="stagger space-y-2">{longX.map((t) => <TicketRow key={t.id} t={t} title={`Cotă ${tierLabel(t)}`} />)}</div>
+              <TicketList list={longX} title={(t) => `Cotă ${tierLabel(t)}`} />
             </div>
           )}
           {cornX.length > 0 && (
             <div className="space-y-2">
               <div className="flex items-center justify-between px-0.5"><span className="text-[12px] font-extrabold">Cornere în plus</span><span className="num text-[11px] text-muted-foreground">{cornX.length} în joc</span></div>
               <Ladder tickets={cornX} slots={[['100', 2], ['500', 1], ['1000', 1], ['10000', 1]]} label={bigLbl} />
-              <div className="stagger space-y-2">{cornX.map((t) => <TicketRow key={t.id} t={t} />)}</div>
+              <TicketList list={cornX} />
             </div>
           )}
           <p className="px-0.5 text-[10.5px] leading-snug text-muted-foreground">Șansele la cote de 100+ sunt foarte mici: „așteptat” arată câte ar fi trebuit să iasă până acum. La câteva zeci de bilete, 0 câștigate e normal.</p>

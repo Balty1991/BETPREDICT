@@ -82,7 +82,7 @@ export function NearTab() {
         <div className="flex justify-end gap-3 text-[13px]">
           {([['new', 'Cele mai noi'], ['odds', 'Cota cea mai mare']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={sort === v} className={cn('nv-sort', sort === v && 'is-on')} onClick={() => setSort(v)}>{l}</button>)}
         </div>
-        <div className="space-y-2">
+        <div className="tp-list tk-list">
           {shown.slice(0, n).map((t) => (
             <TicketRow key={String(t.id)} t={t} title={t.created_by === 'user' ? undefined : sectionTitle(t)} near={t.legs.filter(missed).map((l, i) => (
               <span key={i} className="nv-miss"><X aria-hidden /><span>
