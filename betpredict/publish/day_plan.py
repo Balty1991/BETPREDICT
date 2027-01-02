@@ -10,7 +10,8 @@ al doilea bilet de ~300–500, iar mizele de 5 / 3 / 2,5 au coborât la 3 / 2 / 
 peste 1.000 de lei 10% → 16%, banca ține 89% → 100%, se joacă ~58 de lei pe săptămână în loc de ~78. În medie lista tot pierde.
 
 2.01.2027 (Alin: „dacă crezi că are mai multe șanse, fă așa”): ~100 și unul din cele două de ~300–500 se iau întâi din SuperAvantaj, singura
-sursă unde selecțiile au întors cam cât s-a pus pe ele; Claude și „Pe zile” intră doar când SuperAvantaj n-are bilet.
+sursă unde selecțiile au întors cam cât s-a pus pe ele; Claude și „Pe zile” intră doar când SuperAvantaj n-are bilet. Tot atunci, la cererea
+lui: în zilele în care rubrica SuperAvantaj are cel puțin două bilete de ~10, intră încă unul, cu 3 lei, în același buget.
 
 Un bilet intrat în listă nu mai iese și nu-și mai schimbă miza; peste zi se completează doar rolurile rămase goale. Câștigul se socotește
 la cotele de atunci. Alături se ține „modul vechi”: TOATE biletele făcute de aplicație în aceleași zile, câte ``OLD_LEI`` lei pe fiecare."""
@@ -47,6 +48,8 @@ class Role:
     src: Tuple[Tuple[str, str], ...]     # (rubrica, treapta)
     daily: bool = False                  # True = unul pe zi; False = unul în așteptare, următorul când se încheie
     floor: float = FLOOR
+    rich: bool = False                   # True = doar în zilele cu cel puțin două bilete făcute azi în rubrica lui
+    common: int = 1                      # câte meciuri comune se acceptă oricum cu alt bilet din listă, chiar dacă e mai mult de un sfert
     first: Optional[Tuple[str, str]] = None   # rubrica încercată prima; celelalte doar când ea n-are bilet bun
 
 
@@ -56,7 +59,8 @@ ROLES = (Role("big1", 2, (("acca_week", "w4"),), floor=0.0),
          Role("zece", 3, (("acca_sa", "sa10"), ("claude", "e10")), daily=True),
          Role("cincizeci", 2, (("acca_sa", "sa50"),)),
          Role("suta", 2, (("claude", "e100"), ("acca_sa", "sa100")), first=("acca_sa", "sa100")),
-         Role("tun", 2, TUN), Role("tun2", 2, (("acca_sa", "sa400"), *TUN), first=("acca_sa", "sa400")))
+         Role("tun", 2, TUN), Role("tun2", 2, (("acca_sa", "sa400"), *TUN), first=("acca_sa", "sa400")),
+         Role("zece2", 3, (("acca_sa", "sa10"),), daily=True, rich=True, common=2))
 BIG = ("big", "big1", "big2")          # „big” (4.000+) nu mai intră în listă; biletele puse deja se termină normal
 
 
@@ -97,11 +101,11 @@ def _ids(t: Dict[str, Any]) -> Set[int]:
 
 
 def choose(tickets: Sequence[Dict[str, Any]], now: datetime, taken: Sequence[Dict[str, Any]] = ()) -> List[Dict[str, Any]]:
-    """Ce se adaugă azi la listă. ``taken`` = ce e deja în listă: {day, role, lei, live, ids}, din toate zilele."""
+    """Ce se adaugă azi la listă. ``taken`` = ce e deja în listă: {day, role, lei, live, ids, src}, din toate zilele."""
     today = now.astimezone(RO_TZ).date()
     monday = today - timedelta(days=today.weekday())
     start = max(canon_utc((now + timedelta(minutes=MARGIN_MIN)).isoformat()), morning(today.isoformat()))
-    taken, out = list(taken), []
+    taken, out, new = list(taken), [], []
     # din banii săptămânii rămâne loc pentru biletul zilnic de ~10 până duminică; altfel se terminau vineri și lipsea tocmai el
     daily = next(r for r in ROLES if r.daily)
     for r in ROLES:
@@ -109,14 +113,17 @@ def choose(tickets: Sequence[Dict[str, Any]], now: datetime, taken: Sequence[Dic
         mine = [x for x in taken if x["role"] == r.id]
         if any(x["day"] == today.isoformat() if r.daily else x["live"] for x in mine):
             continue
+        if r.rich and sum((t.get("kind"), t.get("variant")) in r.src and t.get("date") == today.isoformat() for t in tickets) \
+                + sum(x.get("src") in r.src and x["day"] == today.isoformat() and x not in new for x in taken) < 2:
+            continue
         left = min(DAY_CAP - sum(x["lei"] for x in taken if x["day"] == today.isoformat()),
-                   BUDGET - sum(x["lei"] for x in taken if x["day"] >= monday.isoformat()) - (0 if r.daily else keep))
+                   BUDGET - sum(x["lei"] for x in taken if x["day"] >= monday.isoformat()) - (0 if r is daily else keep))
         best = None
         for t in tickets:
             if (t.get("kind"), t.get("variant")) not in r.src or t.get("status") not in (None, "pending") or first_kick(t) <= start or r.lei > left:
                 continue
             v, ids = value(t), _ids(t)
-            if v is None or v < r.floor or any(len(ids & x["ids"]) > max(1, min(len(ids), len(x["ids"])) // COMMON)
+            if v is None or v < r.floor or any(len(ids & x["ids"]) > max(1 if x["role"] == daily.id else r.common, min(len(ids), len(x["ids"])) // COMMON)
                                                      for x in taken if x["live"] and (x["role"] in BIG) == (r.id in BIG)):
                 continue
             key = ((t["kind"], t["variant"]) == r.first, v, t.get("p_ticket") or 0)
@@ -124,7 +131,8 @@ def choose(tickets: Sequence[Dict[str, Any]], now: datetime, taken: Sequence[Dic
                 best = (key, {"t": t, "role": r.id, "lei": r.lei, "value": v})
         if best:
             out.append(best[1])
-            taken.append({"day": today.isoformat(), "role": r.id, "lei": r.lei, "live": True, "ids": _ids(best[1]["t"])})
+            new.append({"day": today.isoformat(), "role": r.id, "lei": r.lei, "live": True, "ids": _ids(best[1]["t"])})
+            taken.append(new[-1])
     return out
 
 
@@ -132,8 +140,8 @@ def _taken(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
     legs: Dict[int, Set[int]] = defaultdict(set)
     for tid, mid in conn.execute("SELECT l.ticket_id, l.match_id FROM list_ticket p JOIN ticket_leg l ON l.ticket_id=p.ticket_id"):
         legs[tid].add(mid)
-    return [{"id": r[0], "day": r[1], "role": r[2], "lei": r[3], "live": bool(r[4]), "ids": legs[r[0]]} for r in conn.execute(
-        """SELECT p.ticket_id, p.day, p.role, p.lei, t.status='pending' AND NOT EXISTS (SELECT 1 FROM ticket_leg x WHERE x.ticket_id=t.id AND x.result='lost')
+    return [{"id": r[0], "day": r[1], "role": r[2], "lei": r[3], "live": bool(r[4]), "ids": legs[r[0]], "src": (r[5], r[6])} for r in conn.execute(
+        """SELECT p.ticket_id, p.day, p.role, p.lei, t.status='pending' AND NOT EXISTS (SELECT 1 FROM ticket_leg x WHERE x.ticket_id=t.id AND x.result='lost'), t.kind, t.variant
            FROM list_ticket p JOIN ticket t ON t.id=p.ticket_id""")]
 
 

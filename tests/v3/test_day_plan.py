@@ -230,3 +230,24 @@ def test_postponed_match_takes_the_ticket_out(conn):
     d = ticket_json(conn, conn.execute("SELECT * FROM ticket WHERE id=?", (t,)).fetchone())
     assert [bool(x.get("unavailable")) for x in d["legs"]].count(True) == 1 and (d.get("play") or {"missing": 1})["missing"] == 1
     assert P.save(conn, NOW) == 0
+
+
+def test_second_small_ticket_only_on_rich_days(conn):
+    """Al doilea bilet de ~10 intră doar când rubrica SuperAvantaj a făcut azi cel puțin două, cu meciuri diferite, și doar din banii rămași."""
+    a = ticket(conn, "acca_sa", "sa10", 10, [1, 2, 3, 4], 1.8, 0.04)
+    e = ticket(conn, "claude", "e10", 10, [5, 6, 7, 8], 1.8, 0.0)
+    assert P.save(conn, NOW) == 1                                            # o zi obișnuită: unul singur
+    b = ticket(conn, "acca_sa", "sa10", 10, [20, 21, 22, 23], 1.8, 0.04)
+    ticket(conn, "acca_sa", "sa10", 10, [30, 31, 32, 33], 1.8, 0.04)
+    assert P.save(conn, NOW + timedelta(hours=1)) == 1 and P.save(conn, NOW + timedelta(hours=2)) == 0
+    got = {x["role"]: (x["id"], x["lei"]) for x in P.doc(conn, NOW)["today"]}
+    assert set(got) == {"zece", "zece2"} and got["zece"] == (a, 3) and got["zece2"][0] > e and got["zece2"][1] == 3 and b
+
+
+def test_both_small_tickets_can_enter_in_the_same_run_within_the_budget(conn, monkeypatch):
+    for k in (0, 10):
+        ticket(conn, "acca_sa", "sa10", 10, [k + 1, k + 2, k + 3, k + 4], 1.8, 0.04)
+    docs = P.ticket_docs(conn)
+    assert [x["role"] for x in P.choose(docs, NOW)] == ["zece", "zece2"]
+    monkeypatch.setattr(P, "BUDGET", 18)                                     # marți: 3 lei azi și câte 3 până duminică; pentru al doilea nu rămâne
+    assert [x["role"] for x in P.choose(docs, NOW)] == ["zece"]

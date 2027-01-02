@@ -24,6 +24,8 @@ export interface Settings {
   /** arată și urmărește „variantele în plus” la biletele mari (când ai buget mai mare) */
   showExtra?: boolean;
   showTest?: boolean;
+  /** arată doar biletele la care se întorc, în medie, măcar atâția lei din 100 (0 sau lipsă = toate) */
+  minBack?: number;
   /** câte bilete se arată pe fiecare rubrică și cotă (vezi lib/counts); lipsă = toate */
   ticketCounts?: Record<string, number>;
   /** miza mea pe fiecare fel de bilet din „Ce joc azi” (lei); lipsă = cea din listă */

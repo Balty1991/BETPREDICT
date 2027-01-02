@@ -23,8 +23,8 @@ export function TopTab() {
   const limit = useTicketLimit();
   if (loading || limit.loading) return <Loading />;
   // doar biletele alese în Setări; locurile se numără din nou
-  const top = (data?.top ?? []).filter(limit.show).map((x, i) => ({ ...x, rank: i + 1 }));
-  const rest = (data?.rest ?? []).filter(limit.show).map((x, i) => ({ ...x, rank: top.length + i + 1 }));
+  const top = (data?.top ?? []).filter((x) => limit.show(x.ticket)).map((x, i) => ({ ...x, rank: i + 1 }));
+  const rest = (data?.rest ?? []).filter((x) => limit.show(x.ticket)).map((x, i) => ({ ...x, rank: top.length + i + 1 }));
   if (!data || (!top.length && !rest.length)) return <PlanToday />;
   const b = data.backtest;
   const name = (l: string) => l.replace(/^Test · Test /, 'Test · ').replace(' +EV', '');

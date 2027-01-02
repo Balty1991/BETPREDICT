@@ -20,6 +20,7 @@ import { TestTab } from '@/components/tickets/TestTab';
 import { Robot2, isR2 } from '@/components/tickets/Robot2';
 import { SaAlarm, SaWatch } from '@/components/tickets/SaWatch';
 import { TopTab } from '@/components/tickets/TopTab';
+import { WorthBar } from '@/components/tickets/WorthBar';
 import { LimitNote } from '@/components/tickets/LimitNote';
 import { useTicketLimit } from '@/lib/counts';
 import { ExtraSet } from '@/components/tickets/ExtraSet';
@@ -53,6 +54,7 @@ export default function TicketsPage() {
   const ctrack = useAsync(() => getJSON<CornerDoc>('api/stats/corner_tickets.json').catch(() => null), []);
   const limit = useTicketLimit();
   const ana = useAnalysts(limit.show);
+  const anaWeak = useAnalysts(limit.weak);
   const showExtra = useStore((s) => !!s.settings.showExtra);
   const showTest = useStore((s) => !!s.settings.showTest);
 
@@ -107,7 +109,10 @@ export default function TicketsPage() {
 
   const busy = loading || history.loading || limit.loading;
   /** Treapta oprită din Setări dispare cu tot cu titlu, dacă n-are un bilet jucat de mine. */
-  const off = (key: string, list: Ticket[]) => !list.length && limit.off(key);
+  const gone = (key: string) => limit.minBack > 0 || limit.off(key);
+  const off = (key: string, list: Ticket[]) => !list.length && gone(key);
+  const weakN = (ks: (t: Ticket) => boolean) => new Set(all.filter((t) => ks(t) && !finished(t) && !t.extra && !t.test && limit.weak(t)).map((t) => String(t.id))).size;
+  const weak: Partial<Record<Tab, number>> = { robot: weakN((t) => t.kind === 'acca_super' || isR2(t)), cornere: weakN(isCorner), sa: weakN((t) => t.kind === 'acca_sa'), zile: weakN((t) => t.kind === 'acca_week'), claude: anaWeak.claude, muse: anaWeak.muse };
   const focusT = focus ? (all.find((t) => String(t.id) === focus) ?? testDone.find((t) => String(t.id) === focus)) : undefined;
   const autoTab: Tab = !focusT ? 'robot'
     : isR2(focusT) && !finished(focusT) ? 'robot'
@@ -162,6 +167,7 @@ export default function TicketsPage() {
         <PickRow ids={pick} value={tab} onPick={(id) => setTab(id as Tab)} n={(id) => (busy ? undefined : live[id as keyof typeof live])} />
       )}
 
+      {tab in weak && <WorthBar hidden={weak[tab] ?? 0} />}
       {tab === 'top' && <TopTab />}
 
       {tab === 'robot' && (
@@ -187,13 +193,13 @@ export default function TicketsPage() {
             sub="2–3 pe zi, din meciurile următoarelor 48 de ore, cu SuperBonus. Iese cam 1 din 60.">
             <Rows list={mids} busy={busy} title={rowTitle} empty="Niciun bilet de ~50 în joc. Robotul face 2–3 pe zi, din meciurile următoarelor 48 de ore, cu selecții diferite între ele." />
           </Group>}
-          {!(off('acca_super:s100', longs) && limit.off('acca_super:s500')) && <Group icon={<Rocket className="h-5 w-5" />} tone="sec-robot" title="Bilete mari" count={busy ? undefined : longs.length}
+          {!(off('acca_super:s100', longs) && gone('acca_super:s500')) && <Group icon={<Rocket className="h-5 w-5" />} tone="sec-robot" title="Bilete mari" count={busy ? undefined : longs.length}
             agg={track.data?.long} last={tl.filter((x) => x.variant !== 's10' && x.variant !== 's50')}
             sub={<><b className="text-warn">Doar de distracție</b>: ies foarte rar. În joc e cel mult unul de 500+; altul vine după ce se termină.</>}>
-            <Ladder tickets={longs.map((t) => (t.variant === 's100' ? t : { ...t, variant: 's500' }))} slots={slots([['s100', 'acca_super:s100'], ['s500', 'acca_super:s500']])} label={(v) => (v === 's500' ? '500+' : bigLbl(v))} />
+            {!limit.minBack && <Ladder tickets={longs.map((t) => (t.variant === 's100' ? t : { ...t, variant: 's500' }))} slots={slots([['s100', 'acca_super:s100'], ['s500', 'acca_super:s500']])} label={(v) => (v === 's500' ? '500+' : bigLbl(v))} />}
             <Rows list={longs} busy={busy} title={rowTitle} empty="Niciun bilet mare în joc. Robotul ține 2 × 100+ și 1 × 500+; unul terminat se înlocuiește la următoarea rulare." />
           </Group>}
-          {!(off('acca_r2:r2_10', r2live) && limit.off('acca_r2:r2_50') && limit.off('acca_r2:r2_100')) && <Robot2 live={r2live} done={(history.data ?? []).filter((t) => isR2(t) && finished(t))} busy={busy} />}
+          {!(off('acca_r2:r2_10', r2live) && gone('acca_r2:r2_50') && gone('acca_r2:r2_100')) && <Robot2 live={r2live} done={(history.data ?? []).filter((t) => isR2(t) && finished(t))} busy={busy} />}
           <StatsLink id="robot" />
         </div>
       )}
@@ -217,10 +223,10 @@ export default function TicketsPage() {
             sub="Până la 3 pe zi, din meciurile următoarelor 48 de ore. Prețul e slab: 1 leu jucat valorează cam 54 de bani, deci miză mică.">
             <Rows list={c50} busy={busy} empty="Niciun bilet de cornere ~50 în joc. Robotul face până la 3 pe zi, când sunt destule meciuri cu combinația în ofertă." />
           </Group>}
-          {!(off('acca_corners:100', cBig) && limit.off('acca_corners:500')) && <Group icon={<Rocket className="h-5 w-5" />} tone="sec-cornere" title="Cornere mari" count={busy ? undefined : cBig.length}
+          {!(off('acca_corners:100', cBig) && gone('acca_corners:500')) && <Group icon={<Rocket className="h-5 w-5" />} tone="sec-cornere" title="Cornere mari" count={busy ? undefined : cBig.length}
             agg={cBigAgg} last={cl.filter((x) => x.variant !== '10' && x.variant !== '50')}
             sub={<><b className="text-warn">Doar de distracție</b>: ies foarte rar, iar 1 leu jucat valorează cam 48 de bani. Când se termină unul, Robotul face altul.</>}>
-            <Ladder tickets={cBig} slots={slots([['100', 'acca_corners:100'], ['500', 'acca_corners:500']])} label={bigLbl} />
+            {!limit.minBack && <Ladder tickets={cBig} slots={slots([['100', 'acca_corners:100'], ['500', 'acca_corners:500']])} label={bigLbl} />}
             <Rows list={cBig} busy={busy} empty="Niciun bilet mare de cornere în joc. Robotul ține 2 × 100+ și 1 × 500+, când sunt destule meciuri." />
           </Group>}
           <StatsLink id="cornere" />
@@ -233,11 +239,12 @@ export default function TicketsPage() {
           {!off('acca_sa:sa10', saT.filter((t) => t.variant === 'sa10')) && <Group icon={<Goal className="h-5 w-5" />} tone="sec-sa" title="Cotă ~10" count={busy ? undefined : saT.filter((t) => t.variant === 'sa10').length} agg={saAgg('sa10')}
             sub={<>
               Doar „1” sau „2” la meciurile unde Superbet plătește pariul și dacă echipa conduce <b>oricând cu 2 goluri</b>, chiar dacă la final nu câștigă. Pariul trebuie pus înainte de meci, la „Final”, nu la Super Cota.
+              În zilele cu multe meciuri bune se fac până la trei bilete, fără meciuri comune; în cele slabe, niciunul.
               Nu intră echipele pe care clasamentul le arată mult mai bune decât cota: de obicei casa știe ceva.
               La verificare, la 100 de lei jucați pe câte o selecție s-au întors cam 100, față de 96 după scorul final. Pe bilete întregi e prea devreme să știm. Dacă o selecție e salvată de cele 2 goluri, biletul se plătește fără SuperBonus.
             </>}>
             <Heroes list={saT.filter((t) => t.variant === 'sa10')} busy={busy} label="SuperAvantaj ~10"
-              empty={<p className="nv-none">Niciun bilet de ~10 în joc. Robotul face unul pe zi, când sunt destule meciuri în ofertă la un preț bun.</p>} />
+              empty={<p className="nv-none">Niciun bilet de ~10 în joc. Robotul face unul pe zi, iar în zilele cu multe meciuri bune până la trei.</p>} />
           </Group>}
           {!off('acca_sa:sa50', saT.filter((t) => t.variant === 'sa50')) && <Group icon={<Dices className="h-5 w-5" />} tone="sec-sa" title="Cotă ~50" count={busy ? undefined : saT.filter((t) => t.variant === 'sa50').length} agg={saAgg('sa50')}
             sub="Mereu unul în joc, din meciurile următoarelor 2–3 zile. Iese cam 1 din 60.">
@@ -260,7 +267,7 @@ export default function TicketsPage() {
         <div className="space-y-5">
           <LimitNote section="zile" shown={live.zile} />
           <SaAlarm />
-          {!(off('acca_week:w1', weekT) && limit.off('acca_week:w2') && limit.off('acca_week:w3') && limit.off('acca_week:w4') && limit.off('acca_week:w5')) && <Group icon={<CalendarRange className="h-5 w-5" />} tone="sec-zile" title="Pe mai multe zile" count={busy ? undefined : weekT.length}
+          {!(off('acca_week:w1', weekT) && gone('acca_week:w2') && gone('acca_week:w3') && gone('acca_week:w4') && gone('acca_week:w5')) && <Group icon={<CalendarRange className="h-5 w-5" />} tone="sec-zile" title="Pe mai multe zile" count={busy ? undefined : weekT.length}
             sub={<>
               <b>3 zile</b>: 8–12 meciuri, cel mult 4 pe zi, cota între 50 și 95; iese cam 1 din 95. <b>7 zile</b>: 12–16 meciuri, cota între 200 și 400; iese cam 1 din 400. <b>Big win</b>: 20–24 de meciuri, două în joc: unul la cota 1.000–1.800 (iese cam 1 din 3.000) și unul la 4.000–8.000 (cam 1 din 10.000), plus 75–95% SuperBonus. Al treilea, <b>big win SuperAvantaj</b>, are 10–14 victorii plătite și la 2 goluri avans, cota 900–1.500 și iese cam 1 din 1.400, după calcul. E loterie curată.
               Toate cotele sunt de la 1,42 în sus, ca să intre la SuperBonus. Robotul ia combinația care valorează cel mai mult: piețe de goluri la preț bun și victorii din SuperAvantaj, cel mult jumătate, câte 6 meciuri pe zi cel mult. În joc stau până la două pe 3 zile, trei pe 7 zile și trei big win, cu cel mult 3 meciuri comune: când unul pierde, Robotul face altul la următoarea rulare. Joacă-le cu miză mică și mereu aceeași; un bilet pierdut e regula, nu excepția.

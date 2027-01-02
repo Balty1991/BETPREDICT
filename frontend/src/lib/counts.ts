@@ -5,6 +5,7 @@ import { addDays, todayRo } from './format';
 import { isLostTicket } from './board';
 import { getState, subscribeState, useStore } from './store';
 import { isNativeApp, nativeNotify } from './native';
+import { madeValue } from './value';
 import { budgetBase } from './stake';
 import type { SectionId } from './sections';
 import type { Ticket } from './types';
@@ -28,7 +29,7 @@ const tiers = (kind: string, rows: [string, string, number, boolean, number][]):
 export const COUNT_GROUPS: CountGroup[] = [
   { id: 'robot', name: 'Robot', kind: 'acca_super', tiers: tiers('acca_super', [['s10', 'Cotă ~10', 4, true, 12], ['s50', 'Cotă ~50', 3, true, 50], ['s100', 'Cotă 100+', 2, false, 120], ['s500', 'Cotă 500+', 1, false, 600]]) },
   { id: 'cornere', name: 'Cornere', kind: 'acca_corners', tiers: tiers('acca_corners', [['10', 'Cotă ~10', 4, true, 12], ['50', 'Cotă ~50', 3, true, 50], ['100', 'Cotă 100+', 2, false, 120], ['500', 'Cotă 500+', 1, false, 600]]) },
-  { id: 'sa', name: 'SuperAvantaj', kind: 'acca_sa', tiers: tiers('acca_sa', [['sa10', 'Cotă ~10', 1, true, 10], ['sa50', 'Cotă ~50', 1, false, 50], ['sa100', 'Cotă ~100', 1, false, 105], ['sa400', 'Cotă ~300–500', 1, false, 400]]) },
+  { id: 'sa', name: 'SuperAvantaj', kind: 'acca_sa', tiers: tiers('acca_sa', [['sa10', 'Cotă ~10', 3, true, 10], ['sa50', 'Cotă ~50', 1, false, 50], ['sa100', 'Cotă ~100', 1, false, 105], ['sa400', 'Cotă ~300–500', 1, false, 400]]) },
   { id: 'zile', name: 'Pe zile', kind: 'acca_week', tiers: tiers('acca_week', [['w1', '3 zile, ~70', 2, false, 70], ['w2', '7 zile, ~300', 3, false, 300], ['w3', 'Big win 4.000+', 1, false, 5000], ['w4', 'Big win 1.000+', 1, false, 1500], ['w5', 'Big win SuperAvantaj', 1, false, 1200]]) },
   { id: 'claude', name: 'Claude', kind: 'claude', tiers: tiers('claude', [['e10', 'Cotă ~10', 1, true, 10], ['e100', 'Cotă ~100', 1, true, 110], ['e500', 'Cotă ~500', 1, true, 500], ['e1000', 'Cotă ~1.000', 1, true, 1000], ['week', '7 zile, ~300', 3, false, 300]]) },
   { id: 'muse', name: 'Muse', kind: 'muse', tiers: tiers('muse', [['m10', 'Cotă ~10', 1, true, 10], ['m50', 'Cotă ~50', 1, true, 50], ['m100', 'Cotă ~100', 1, true, 110], ['m500', 'Cotă ~500', 1, true, 500]]) },
@@ -116,6 +117,7 @@ const NONE: Ticket[] = [];
 export function useTicketLimit() {
   const counts = useStore((s) => s.settings.ticketCounts);
   const my = useStore((s) => s.myTickets);
+  const minBack = useStore((s) => s.settings.minBack ?? 0);
   const today = todayRo();
   const on = useMemo(() => [...TIER.keys()].some((k) => limited(counts, k)), [counts]);
   const all = useAsync(async () => {
@@ -127,16 +129,23 @@ export function useTicketLimit() {
     const list = [...lite, ...(day?.tickets ?? []), ...[claude, muse].flatMap((d) => [...(d?.history ?? []), ...(d?.today ?? [])])].filter((t) => (t.date ?? '') >= from);
     return [...new Map(list.map((t) => [String(t.id), t])).values()];
   }, [on, today]);
-  const hidden = useMemo(() => hiddenTickets(all.data ?? NONE, counts, new Set(my.filter((t) => t.followed).flatMap((t) => [String(t.id), ...(t.played_as ? [t.played_as] : [])]))), [all.data, counts, my]);
-  return useMemo(() => ({
+  const mine = useMemo(() => new Set(my.filter((t) => t.followed).flatMap((t) => [String(t.id), ...(t.played_as ? [t.played_as] : [])])), [my]);
+  const hidden = useMemo(() => hiddenTickets(all.data ?? NONE, counts, mine), [all.data, counts, mine]);
+  return useMemo(() => {
+    /** Sub limita aleasă la „Se întorc cel puțin”. Cele puse de mine și cele nemăsurate rămân la vedere. */
+    const weak = (t: Ticket) => minBack > 0 && t.created_by !== 'user' && !mine.has(String(t.id)) && (madeValue(t) ?? 1) * 100 < minBack - 0.5;
+    return {
     on, loading: on && all.loading && !all.data?.length,
-    show: (t: { id: Ticket['id'] }) => !hidden.has(String(t.id)),
+    show: (t: Ticket) => !hidden.has(String(t.id)) && !weak(t),
+    minBack,
+    /** Ascuns doar de limita de valoare. */
+    weak: (t: Ticket) => !hidden.has(String(t.id)) && weak(t),
     /** Treapta e oprită din Setări (0 bilete). */
     off: (key: string) => wanted(counts, key) === 0,
     want: (key: string) => wanted(counts, key),
     /** Câte bilete în joc ale rubricii sunt ascunse de alegere. */
     hiddenIn: (kind: string) => (all.data ?? NONE).filter((t) => t.kind === kind && !!tierKey(t) && open(t) && hidden.has(String(t.id))).length,
-  }), [on, all.loading, all.data, hidden, counts]);
+  }; }, [on, all.loading, all.data, hidden, counts, mine, minBack]);
 }
 
 /** Alegerea ajunge și la notificările aplicației Android, care verifică biletele în fundal, fără site. Doar treptele limitate. */

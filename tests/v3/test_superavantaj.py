@@ -133,15 +133,30 @@ def test_three_tiers_no_shared_match_and_refill(monkeypatch):
     monkeypatch.setattr(T, "TIERS", (T.TIERS[0], replace(T.TIERS[1], total=(45.0, 80.0)), *T.TIERS[2:]))
     c.execute("INSERT INTO ticket (id, kind, variant, created_by, status, created_at, day, notes) VALUES (900,'acca_sa','sa10','robot','lost','2026-12-27T08:00:00Z','2026-12-27','{\"test\": true, \"sa\": true}')")
     r = T.build(c, date(2026, 12, 28), NOW)
-    assert [m["variant"] for m in r["made"]] == ["sa10", "sa50", "sa100", "sa400"], r
-    for m, t in zip(r["made"], T.TIERS):
+    assert [m["variant"] for m in r["made"]] == ["sa10", "sa50", "sa100", "sa400", "sa10", "sa10"], r   # zi bogată: trei de ~10
+    for m, t in zip(r["made"], (*T.TIERS, T.TIERS[0], T.TIERS[0])):
         assert t.total[0] <= m["odds"] <= t.total[1]
-    rows = [x[0] for x in c.execute("SELECT l.match_id FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.kind='acca_sa'")]
-    assert len(rows) == len(set(rows))
+    ids = [{x[0] for x in c.execute("SELECT match_id FROM ticket_leg WHERE ticket_id=?", (m["id"],))} for m in r["made"]]
+    assert len(set().union(*ids[:4])) == sum(map(len, ids[:4])) and not ids[0] & ids[4] and not ids[4] & ids[5] and not ids[0] & ids[5]
+    assert all(len(x & y) <= T.DAY_COMMON for x in ids[4:] for y in ids[1:4])
     assert json.loads(c.execute("SELECT notes FROM ticket WHERE id=900").fetchone()[0]) == {"sa": True}  # proba veche intră în rubrică
     assert T.build(c, date(2026, 12, 28), NOW) == {"tickets": 0, "have": True}
     c.execute("UPDATE ticket_leg SET result='lost' WHERE rowid=(SELECT MIN(l.rowid) FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.variant='sa50')")
-    assert [m["variant"] for m in T.build(c, date(2026, 12, 28), NOW)["made"]] == ["sa50"]  # ~50 pierdut → altul; ~10 rămâne unul pe zi
+    assert [m["variant"] for m in T.build(c, date(2026, 12, 28), NOW)["made"]] == ["sa50"]  # ~50 pierdut → altul; ~10 rămân trei pe zi
+
+
+def test_extra_daily_tickets_only_from_today_and_only_when_worth_it(monkeypatch):
+    from betpredict.builder import market_settle as MS
+
+    monkeypatch.setattr(MS, "teams", lambda raw, home=None: ("Gazde", "Oaspeti"))
+    monkeypatch.setattr(T, "TIERS", T.TIERS[:1])
+    size = lambda c: len(T.build(c, date(2026, 12, 28), NOW)["made"])
+    assert size(_future(5)) == 1 and size(_future(9)) == 2 and size(_future(30)) == T.DAY_MAX
+    c = _future(9)
+    c.execute("UPDATE match SET kickoff_utc='2026-12-29T17:00:00Z' WHERE id>=104")   # azi sunt doar 4 meciuri: al doilea nu se face din cele de mâine
+    assert size(c) == 1
+    monkeypatch.setattr(T, "DAY_Q", 9.0)
+    assert size(_future(30)) == 1
 
 
 def test_long_ticket_does_not_block_the_smaller_ones(monkeypatch):
@@ -157,6 +172,7 @@ def test_long_ticket_does_not_block_the_smaller_ones(monkeypatch):
         assert [m["variant"] for m in made] == [T.LONG] and long_.total[0] <= made[0]["odds"] <= long_.total[1]
         assert not match_cap.sa_uses(c)   # nu ocupă locuri la limita pe meci
         monkeypatch.setattr(T, "TIERS", (small, long_))
+        monkeypatch.setattr(T, "DAY_MAX", 1)
         assert [m["variant"] for m in T.build(c, date(2026, 12, 28), NOW)["made"]] == ["sa10"]
         ids = [{r[0] for r in c.execute("SELECT l.match_id FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id WHERE t.variant=?", (v,))} for v in ("sa10", T.LONG)]
         assert bool(ids[0] & ids[1]) == shared

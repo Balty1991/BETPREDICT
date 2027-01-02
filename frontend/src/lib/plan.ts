@@ -2,8 +2,8 @@ import type { Ticket } from './types';
 import { getJSON, useAsync } from './fetcher';
 
 /** „Ce joc azi”: lista o face serverul (betpredict/publish/day_plan.py), ca să fie aceeași pe telefon, în notificări și în bilanț. */
-export type PlanRole = 'big' | 'big1' | 'big2' | 'zece' | 'cincizeci' | 'suta' | 'tun' | 'tun2';
-export const ROLE_NAME: Record<PlanRole, string> = { big: 'Big win 4.000+', big1: 'Big win 1.000+', big2: 'Big win SuperAvantaj', zece: 'Cotă ~10', cincizeci: 'Cotă ~50', suta: 'Cotă ~100', tun: 'Cotă ~300–500', tun2: 'Cotă ~300–500, al doilea' };
+export type PlanRole = 'big' | 'big1' | 'big2' | 'zece' | 'zece2' | 'cincizeci' | 'suta' | 'tun' | 'tun2';
+export const ROLE_NAME: Record<PlanRole, string> = { big: 'Big win 4.000+', big1: 'Big win 1.000+', big2: 'Big win SuperAvantaj', zece: 'Cotă ~10', zece2: 'Cotă ~10, al doilea', cincizeci: 'Cotă ~50', suta: 'Cotă ~100', tun: 'Cotă ~300–500', tun2: 'Cotă ~300–500, al doilea' };
 
 export type PlanSum = { made: number; n: number; won: number; pending: number; /** pus pe biletele terminate */ lei: number; back: number; hits: number };
 export type PlanRow = Pick<Ticket, 'id' | 'kind' | 'variant' | 'target_odds' | 'variant_label'> & { role: PlanRole; odds: number; lei: number; back: number | null; status: 'won' | 'lost' | 'partial' | 'pending' | 'void' };

@@ -215,7 +215,7 @@ function AnalystTab({ who }: { who: Analyst }) {
         <Head title="În joc" n={openN} help={<><p>{who.intro}</p>{d.note && <p><b>Analiza zilei.</b> {d.note}</p>}</>} />
         <LimitNote section={who.id} shown={openN} />
         {live.length === 0 ? (
-          <Empty title={`Niciun bilet ${who.name} în joc`} icon={<Sparkles className="h-8 w-8" />}>{who.empty}</Empty>
+          limit.minBack > 0 ? <p className="nv-none">Niciun bilet peste limita aleasă mai sus.</p> : <Empty title={`Niciun bilet ${who.name} în joc`} icon={<Sparkles className="h-8 w-8" />}>{who.empty}</Empty>
         ) : (
           <div className="tk-stack"><TicketList list={live} title={title} spot /></div>
         )}

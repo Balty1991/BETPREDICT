@@ -55,6 +55,8 @@ TIERS = (Tier("sa10", 10.0, (8.5, 13.0), (3, 6), (0, 1), 14, 2, True),
          Tier("sa50", 50.0, (45.0, 70.0), (5, 9), (1, 2), 16, 3, False),
          Tier("sa100", 100.0, (90.0, 140.0), (6, 11), (1, 2, 3), 16, 3, False),
          Tier("sa400", 400.0, (280.0, 500.0), (8, 13), (2, 3, 4), 16, 3, False))
+DAY_MAX, DAY_Q = 3, 1.00     # ~10: în zilele cu multe meciuri bune se mai fac două, doar din meciurile de azi și doar dacă biletul valorează cel puțin cât costă
+DAY_COMMON = 2               # câte meciuri pot avea acestea în comun cu un bilet lung al rubricii: lungile se fac cu zile înainte și ocupau toată sâmbăta
 LONG = "sa400"               # iese o dată la câteva sute: își lasă meciurile celorlalte trepte când altfel nu s-ar putea face
 
 
@@ -123,8 +125,8 @@ def value(legs: Sequence[Dict[str, Any]]) -> float:
     return p * total + p0 * (total - 1) * bonus_on([x["odds"] for x in legs])
 
 
-def choose(cands: Sequence[Dict[str, Any]], tier: Tier = TIERS[0]) -> Optional[List[Dict[str, Any]]]:
-    """Combinația cu cota în jurul țintei și valoarea cea mai mare."""
+def choose(cands: Sequence[Dict[str, Any]], tier: Tier = TIERS[0], others: Sequence[Set[int]] = (), common: int = 0) -> Optional[List[Dict[str, Any]]]:
+    """Combinația cu cota în jurul țintei și valoarea cea mai mare, cu cel mult ``common`` meciuri din fiecare bilet din ``others``."""
     top = sorted(cands, key=lambda x: (-x["q"], x["m"].match_id))[:tier.pool]
     best, best_v = None, 0.0
     for n in range(tier.legs[0], tier.legs[1] + 1):
@@ -132,7 +134,7 @@ def choose(cands: Sequence[Dict[str, Any]], tier: Tier = TIERS[0]) -> Optional[L
             if not tier.total[0] <= math.prod(x["odds"] for x in cb) <= tier.total[1]:
                 continue
             v = value(cb)
-            if v <= best_v:
+            if v <= best_v or any(sum(x["m"].match_id in o for x in cb) > common for o in others):
                 continue
             lg = Counter(x["m"].league_id or f"m{x['m'].match_id}" for x in cb)
             if max(lg.values()) <= tier.league_cap:
@@ -150,7 +152,8 @@ def _live(conn: sqlite3.Connection) -> Dict[int, Tuple[str, Set[int]]]:
 
 
 def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
-    """~10: unul pe zi. ~50, ~100 și ~300–500: mereu câte unul în joc; altul vine după ce se termină. Un meci stă pe un singur bilet din rubrică;
+    """~10: unul pe zi, iar în zilele cu ofertă bună până la ``DAY_MAX`` (2.01.2027, cerut de Alin): pe 35 de zile, în 12 erau meciuri pentru 2–3
+    bilete, în 9 nici pentru unul. Cele în plus se fac ultimele, fără meciuri comune între ele și cu cel mult ``DAY_COMMON`` din fiecare bilet lung. ~50, ~100 și ~300–500: mereu câte unul în joc; altul vine după ce se termină. Un meci stă pe un singur bilet din rubrică;
     doar meciurile biletului lung (``LONG``) se pot folosi a doua oară, dacă fără ele un bilet mai mic nu s-ar putea face.
 
     Rubrica nu intră la limita comună de 3 bilete pe meci (match_cap): cele câteva zeci de meciuri din ofertă sunt aproape toate ocupate de
@@ -162,14 +165,17 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     have = {v for v, _ in live.values()}
     need = [t for t in TIERS if (conn.execute("SELECT 1 FROM ticket WHERE kind=? AND variant=? AND day=? AND status!='replaced'",
                                               (KIND, t.variant, today.isoformat())).fetchone() is None if t.daily else t.variant not in have)]
-    if not need:
+    first = next((t for t in TIERS if t.daily), None)
+    made_today = conn.execute("SELECT COUNT(*) FROM ticket WHERE kind=? AND variant=? AND day=? AND status!='replaced'", (KIND, first.variant, today.isoformat())).fetchone()[0] if first else DAY_MAX
+    if not need and made_today >= DAY_MAX:
         return {"tickets": 0, "have": True}
     used = {m for v, ids in live.values() if v != LONG for m in ids}
     long_ids = {m for v, ids in live.values() if v == LONG for m in ids}
     uses = match_cap.sa_uses(conn)  # aceeași victorie, cel mult 3 bilete în toate rubricile
-    cands = [x for x in pool(conn, now) if x["m"].match_id not in used and uses[x["m"].match_id] < match_cap.MATCH_CAP]
-    form = inflated(conn, cands, now)
-    cands = [x for x in cands if x["m"].match_id not in form]
+    good = [x for x in pool(conn, now) if uses[x["m"].match_id] < match_cap.MATCH_CAP]
+    form = inflated(conn, good, now)
+    good = [x for x in good if x["m"].match_id not in form]
+    cands = [x for x in good if x["m"].match_id not in used]
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
     made, skipped = [], []
     for t in need:
@@ -184,6 +190,16 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
             continue
         made.append(_insert(conn, legs, today, created, t))
         used |= {x["m"].match_id for x in legs}
+        made_today += t is first
+    while first and 1 <= made_today < DAY_MAX:
+        now_live = list(_live(conn).values())
+        small, longs = {m for v, ids in now_live if v == first.variant for m in ids}, [ids for v, ids in now_live if v != first.variant]
+        rows = [x for x in good if x["m"].day == str(ro_date_of(canon_utc(now.isoformat()))) and x["m"].match_id not in small]
+        legs = next((g for k in range(DAY_COMMON + 1) for g in [choose(rows, first, longs, k)] if g), None)
+        if not legs or value(legs) < DAY_Q:
+            break
+        made.append(_insert(conn, legs, today, created, first))
+        made_today += 1
     return {"tickets": len(made), "pool": len(cands), "form_out": len(form), "made": made, "skipped": skipped}
 
 

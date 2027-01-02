@@ -32,6 +32,12 @@ export function ticketValue(t: Ticket): number | null {
   return legsValue(t.legs.map((l) => ({ odds: Number(l.odds), sa: l.sa || t.kind === 'acca_sa' })), t.superbonus);
 }
 
+/** Valoarea biletului așa cum a fost făcut, și după ce a început: pentru filtrul „se întorc cel puțin”. null = nu e măsurat. */
+export function madeValue(t: Ticket): number | null {
+  const legs = Array.isArray(t.legs) ? t.legs : [];
+  return ticketValue({ ...t, status: 'pending', legs: legs.map((l) => ({ ...l, result: null })) });
+}
+
 export const valueTxt = (v: number) => v.toLocaleString('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export type SlipInfo = { total: number; /** ca parte din profitul biletului */ bonus: number; /** procentul din grilă */ pct: number; value: number | null; tips: string[] };
