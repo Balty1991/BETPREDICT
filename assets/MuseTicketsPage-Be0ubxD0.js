@@ -1,0 +1,1 @@
+import{j as e}from"./react-CkvefpY6.js";import{M as s}from"./MuseTab-B4bZcH4i.js";import"./index-DqZ2jnah.js";import"./shared-B4o2Coh6.js";function n(){return e.jsxs("div",{className:"space-y-4",children:[e.jsx("h1",{className:"font-display px-0.5 text-[28px] font-black leading-none tracking-tight",children:"Bilete Muse"}),e.jsx(s,{})]})}export{n as default};
