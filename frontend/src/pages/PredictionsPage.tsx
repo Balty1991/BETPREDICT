@@ -7,7 +7,7 @@ import { SlidersHorizontal, Search, CalendarDays, Flag, FlaskConical } from 'luc
 import { useDay, useDays, useStuck } from '@/lib/hooks';
 import { useAsync, getJSON } from '@/lib/fetcher';
 import { loadDayIndex } from '@/lib/data';
-import { useStore } from '@/lib/store';
+import { actions, DEFAULT_SETTINGS, useStore } from '@/lib/store';
 import { addDays, todayRo, longDay, roDay, roDateTime } from '@/lib/format';
 import { MARKET_GROUPS, SAFE_GOALS, isFinished, isStarted, passesSafeGoal, safeGoalKind, superbetPrice } from '@/lib/markets';
 import { Segmented, Loading, Empty, Notice, Sheet } from '@/components/kit';
@@ -31,6 +31,7 @@ const MODE_SUB: Record<Mode, string> = { top: 'Cele mai bune ale zilei', all: 'T
 const MODE_TITLE: Record<Mode, string> = { top: 'Predicții', all: 'Predicții', ss: 'Piețe speciale', exp: 'Experimente' };
 type Goal = 'off' | 'o15' | 'ht' | 'both';
 
+const ro2 = (v: number) => v.toFixed(2).replace('.', ',');
 const hourRo = (iso: string) => Number(new Intl.DateTimeFormat('ro-RO', { timeZone: 'Europe/Bucharest', hour: '2-digit', hour12: false }).format(new Date(iso)));
 
 const wdFmt = new Intl.DateTimeFormat('ro-RO', { weekday: 'short', timeZone: 'UTC' });
@@ -197,7 +198,10 @@ export default function PredictionsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filtered, sort]);
   const nPred = flat.length;
-  const hiddenCheap = minP >= 0.7 && !showCheap ? matches.filter((m) => passM(m) && !m.predictions.some((p) => passP(p)) && m.predictions.some((p) => passP(p, { noOddsFloor: true }))).length : 0;
+  // meciuri ascunse doar de cota minimă din Setări (Alin, 2.01.2027: la 1,80+ rămânea un singur meci din 83, fără nicio explicație)
+  const shown = new Set(filtered.map(({ m }) => m.id));
+  const hiddenCheap = !showCheap && minOdds <= settingsMin && (settingsMin > DEFAULT_SETTINGS.minOdds || minP >= 0.7)
+    ? matches.filter((m) => !shown.has(m.id) && passM(m) && m.predictions.some((p) => passP(p, { noOddsFloor: true }))).length : 0;
   const nActive = [goal !== 'off', group !== 'all', minP !== 0.5, minOdds !== settingsMin, maxOdds < 10, onlyRec, onlySafe, onlySbBeats, !onlyWithOdds, showCheap, grades.length > 0, !!league, status !== 'all', slot !== 'all'].filter(Boolean).length;
   const reset = () => { setGoal('off'); setGroup('all'); setMinP(0.5); setMinOdds(settingsMin); setMaxOdds(10); setOnlyRec(false); setOnlySafe(false); setOnlySbBeats(false); setOnlyWithOdds(true); setShowCheap(false); setGrades([]); setLeague(''); setStatus('all'); setSlot('all'); };
   const goalScan = useMemo(() => {
@@ -332,9 +336,14 @@ export default function PredictionsPage() {
       {day.data?._source === 'legacy' && <Notice tone="warn">Ziua asta nu e încă actualizată: vezi predicțiile vechi, unele fără cotă.</Notice>}
 
       {!specialMode && hiddenCheap > 0 && (
-        <Notice>
-          Încă <b>{hiddenCheap}</b> {hiddenCheap === 1 ? 'meci are' : 'meciuri au'} selecții de șansă mare, dar cu cota sub {settingsMin.toFixed(2)} (cota minimă din Setări).{' '}
-          <button type="button" className="font-bold text-primary underline" onClick={() => setShowCheap(true)}>Arată-le</button>
+        <Notice tone={settingsMin > DEFAULT_SETTINGS.minOdds ? 'warn' : undefined}>
+          {settingsMin > DEFAULT_SETTINGS.minOdds ? <>
+            Ai cota minimă {ro2(settingsMin)} în Setări, așa că {hiddenCheap === 1 ? <><b>1</b> meci e ascuns</> : <><b>{hiddenCheap}</b> meciuri sunt ascunse</>}.{' '}
+            <button type="button" className="inline-flex min-h-11 items-center font-bold text-primary underline" onClick={() => { actions.setSettings({ minOdds: DEFAULT_SETTINGS.minOdds }); setMinOdds(DEFAULT_SETTINGS.minOdds); }}>Arată toate meciurile</button>
+          </> : <>
+            Încă <b>{hiddenCheap}</b> {hiddenCheap === 1 ? 'meci are' : 'meciuri au'} selecții cu șansă mare, dar cu cota sub {ro2(settingsMin)}.{' '}
+            <button type="button" className="inline-flex min-h-11 items-center font-bold text-primary underline" onClick={() => setShowCheap(true)}>Arată-le</button>
+          </>}
         </Notice>
       )}
       {catalog && filtered.length > 0 && <p className="pk-bar !justify-start !gap-1"><b className="num text-foreground">{view === 'flat' ? nPred : filtered.length}</b> {view === 'flat' ? 'predicții' : filtered.length === 1 ? 'meci' : 'meciuri'}{!isAll && day.data?.generated_at && <> · actualizat {roDateTime(day.data.generated_at)}</>}{offerOpen && view === 'match' && best && best.all.n >= best.min && <> · ies {Math.round((best.all.won / best.all.n) * 100)} din 100</>}</p>}
