@@ -1,3 +1,4 @@
+import { bonusPart } from './value';
 import type { Ticket } from './types';
 import { isLostTicket } from './board';
 import { settledOdds } from './robot';
@@ -50,7 +51,7 @@ export const isSettled = (t: Ticket) => cashed(t) != null || t.status === 'won' 
 /** Cota la care s-a plătit biletul: cea scrisă, sau cea recalculată când o selecție a fost anulată ori pe jumătate. */
 export const wonOdds = (t: Ticket) => cashed(t) ?? settledOdds(t) ?? t.total_odds ?? 0;
 /** Cât încasezi la 1 leu: cota plătită, plus SuperBonusul aplicat pe câștig (ca în pipeline). */
-export const paid = (t: Ticket) => { const c = cashed(t); if (c != null) return c; if (t.paid != null) return t.paid; const o = wonOdds(t); return o + (t.superbonus ?? 0) * Math.max(0, o - 1); };
+export const paid = (t: Ticket) => { const c = cashed(t); if (c != null) return c; if (t.paid != null) return t.paid; const o = wonOdds(t); return o + bonusPart(t.superbonus) * Math.max(0, o - 1); };
 
 export interface Tally { n: number; won: number; pending: number; profit: number; roi: number | null; best: number | null; expected: number; /** câte ar trebui să iasă după cote ca să fii pe zero */ even: number; /** cele mai multe câștigate în aceeași zi */ day: number }
 /** Câștigate, terminate și rezultatul la miză egală (1 leu pe bilet). */

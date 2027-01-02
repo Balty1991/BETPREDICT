@@ -18,7 +18,7 @@ export function useSections() {
   // la Muse treapta e pusă după cota reală doar în fișierul rubricii, deci acesta are prioritate
   const muse = useAsync(() => getJSON<AnalystDoc>('api/muse.json').catch(() => null), []);
   const claude = useAsync(() => getJSON<AnalystDoc>('api/claude.json').catch(() => null), []);
-  const mine = useSettledTickets(useStore((s) => s.myTickets)).tickets;
+  const { tickets: mine, loading: settling } = useSettledTickets(useStore((s) => s.myTickets));
   const lists = useMemo(() => {
     const map = new Map<string, Ticket>();
     for (const t of [...(day.data?.tickets ?? []), ...(lite.data ?? []), ...(muse.data?.history ?? []), ...(muse.data?.today ?? []), ...(claude.data?.history ?? []), ...(claude.data?.today ?? [])]) map.set(String(t.id), t);
@@ -34,7 +34,7 @@ export function useSections() {
     for (const s of SECTIONS) out[s.id] = tally(lists[s.id]);
     return out;
   }, [lists]);
-  return { lists, tallies, loading: (lite.loading && !lite.data) || (day.loading && !day.data) };
+  return { lists, tallies, /** biletele mele încă își iau rezultatele */ settling, loading: (lite.loading && !lite.data) || (day.loading && !day.data) };
 }
 
 /** Biletele câștigate cu selecțiile lor, ca să poată fi deschise. */

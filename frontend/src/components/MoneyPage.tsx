@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { Empty, Sheet, Skeleton } from '@/components/kit';
+import { ticketTitle } from '@/components/TicketCard';
 import { Figures, Head, NavRow, PageTop, SecMark, Switcher } from '@/components/nova/ui';
 import { addDays, dayLabel, todayRo } from '@/lib/format';
 import { ORIGINS, backOf, bilete, curve, endDay, hasStake, isOver, lei, netOf, originOf, per100, signLei, stakeOf, sumUp, type Sum } from '@/lib/money';
 import { parseRo } from '@/lib/played';
 import { usePlan } from '@/lib/plan';
-import { handMade, isWon, type SectionId } from '@/lib/sections';
+import { handMade, isWon, wonOdds, type SectionId } from '@/lib/sections';
 import { weekStart } from '@/lib/stake';
 import { actions, useStore } from '@/lib/store';
 import type { Ticket } from '@/lib/types';
@@ -143,7 +144,9 @@ function ListVsRest({ all }: { all: Ticket[] }) {
 
 /** „Banii mei”: cât am pus, cât am luat și de unde, numai din biletele mele. */
 export function MoneyPage() {
-  const { lists, loading } = useSections();
+  const { lists, loading: busy, settling } = useSections();
+  // până vin rezultatele, suma ar fi greșită: aștept în loc să arăt una care sare
+  const loading = busy || settling;
   const [span, setSpan] = useState<Span>('all');
   const [by, setBy] = useState<By>('sec');
   const mine = useMemo(() => [...lists.plasate, ...lists.mele], [lists]);
@@ -172,10 +175,10 @@ export function MoneyPage() {
             <b className={cn('num', s.n > 0 && tone(s.net))}>{s.n ? signLei(s.net) : '0 lei'}</b>
             {s.n ? <>
               <p>Ai pus <span className="num">{lei(Math.round(s.put * 100) / 100)}</span> pe {bilete(s.n)} {s.n === 1 ? 'terminat' : 'terminate'} și ai luat înapoi <span className="num">{lei(Math.round(s.back * 100) / 100)}</span>. {r100 != null && <>Din 100 de lei s‑au întors <span className="num">{r100}</span>.</>}</p>
-              <p>{s.won === 1 ? 'A ieșit' : 'Au ieșit'} <span className="num">{s.won}</span> din <span className="num">{s.n}</span>.{top && s.won > 1 && <> Cel mai mare ți-a adus <span className="num">{lei(Math.round(backOf(top)))}</span>. Fără el ai fi fost la <span className="num">{signLei(s.net - netOf(top))}</span>.</>}</p>
+              <p>{s.won === 1 ? 'A ieșit' : 'Au ieșit'} <span className="num">{s.won}</span> din <span className="num">{s.n}</span>.{top && s.won > 1 && <> Cel mai mare ți-a adus <span className="num">{lei(Math.round(backOf(top)))}</span> ({ticketTitle(top)}, cota <span className="num">{wonOdds(top).toLocaleString('ro-RO', { maximumFractionDigits: 2 })}</span>, miza <span className="num">{lei(stakeOf(top))}</span>). Fără el ai fi fost la <span className="num">{signLei(s.net - netOf(top))}</span>.</>}</p>
             </> : <p>Niciun bilet de-al tău nu s-a terminat {span === 'week' ? 'săptămâna asta' : 'în perioada asta'}.</p>}
             {live.length > 0 && <p>Mai ai în joc <span className="num">{lei(live.reduce((a, t) => a + stakeOf(t), 0))}</span>, pe {bilete(live.length)}.</p>}
-            {noStake > 0 && <p>{noStake === 1 ? 'Un bilet n-are miza trecută și nu intră' : `${bilete(noStake)} n-au miza trecută și nu intră`} în calcul.</p>}
+            {noStake > 0 && <p>{noStake === 1 ? 'Un bilet nu intră în calcul: n-are miza trecută sau era' : `${bilete(noStake)} nu intră în calcul: n-au miza trecută sau erau`} de probă.</p>}
             {points.length > 2 && <Line points={points} />}
           </div>
         </section>

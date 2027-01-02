@@ -3,6 +3,7 @@
  * jurnalul local al propunerilor Robotului și retragerile din piramidă.
  * Jurnalul oficial e pe server (pipeline); acesta e doar pentru ce face utilizatorul pe dispozitiv.
  */
+import { bonusPart } from './value';
 import { useSyncExternalStore } from 'react';
 import { WEEK_BUDGET } from './stake';
 import type { Ticket, TicketLeg, PyramidHistoryRow } from './types';
@@ -87,7 +88,8 @@ export function sanitizeMine(list: Ticket[], budget: number): Ticket[] {
   // „L-am jucat altfel” ia locul copiei simple „Plasat” a aceluiași bilet
   const replaced = new Set(list.map((t) => (t.played_as !== String(t.id) ? t.played_as : undefined)).filter(Boolean));
   const out: Ticket[] = [];
-  for (const t of list) {
+  for (const raw0 of list) {
+    const t = (raw0.superbonus ?? 0) > 1 ? { ...raw0, superbonus: bonusPart(raw0.superbonus) } : raw0;
     const id = String(t.id);
     if (seen.has(id) || replaced.has(id)) continue;
     seen.add(id);

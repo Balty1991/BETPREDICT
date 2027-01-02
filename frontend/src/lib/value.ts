@@ -7,6 +7,8 @@ export const back = (odds: number, sa?: boolean) => (sa && odds <= 2.4 ? 1 : odd
 
 const GRID: Record<number, number> = { 3: 0.03, 4: 0.04, 5: 0.06, 6: 0.08, 7: 0.1, 8: 0.15, 9: 0.2, 10: 0.25 };
 export const gridPct = (n: number) => (n < 3 ? 0 : GRID[n] ?? Math.min(1, 0.25 + 0.05 * (n - 10)));
+/** SuperBonusul ca parte (0,18). Copiile salvate pe telefon până în decembrie 2026 îl au în procente (18), ca serverul de atunci; peste 100% nu există. */
+export const bonusPart = (b: number | null | undefined) => (!b ? 0 : b > 1 ? b / 100 : b);
 const prod = (xs: number[]) => xs.reduce((a, b) => a * b, 1);
 /** Cota minimă ca o selecție să prindă SuperBonus (regulament). */
 export const BONUS_MIN = 1.4;

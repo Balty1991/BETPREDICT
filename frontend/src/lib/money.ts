@@ -5,7 +5,7 @@ import { budgetCost } from './stake';
 import type { Ticket } from './types';
 
 /** Banii pe biletele puse de mine: aceleași reguli la „Plasate”, „Ale mele” și „Banii mei”. */
-export const lei = (x: number) => (x === 1 ? '1 leu' : `${x.toLocaleString('ro-RO', { maximumFractionDigits: Math.abs(x) >= 100 ? 0 : 2 })} lei`);
+export const lei = (x: number) => (x === 1 ? '1 leu' : `${x.toLocaleString('ro-RO', Math.abs(x) >= 100 ? { maximumFractionDigits: 0 } : { maximumFractionDigits: 2, minimumFractionDigits: Math.abs(x % 1) < 0.005 ? 0 : 2 })} lei`);
 export const signLei = (x: number) => `${x > 0.005 ? '+' : x < -0.005 ? '−' : ''}${lei(Math.abs(Math.round(x * 100) / 100))}`;
 export const bilete = (n: number) => (n === 1 ? '1 bilet' : `${n.toLocaleString('ro-RO')} ${n % 100 >= 20 || (n > 0 && n % 100 === 0) ? 'de ' : ''}bilete`);
 
