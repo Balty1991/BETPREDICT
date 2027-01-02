@@ -177,12 +177,15 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     good = [x for x in good if x["m"].match_id not in form]
     cands = [x for x in good if x["m"].match_id not in used]
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
+    seen = match_cap.everywhere(conn, today)
+    fresh = lambda rows, make: match_cap.pick_fresh(rows, seen, lambda x: x["m"].match_id, make, value)  # noqa: E731
     made, skipped = [], []
     for t in need:
         legs = None
         for taken, d in itertools.product((used | long_ids, used) if long_ids else (used,), t.days):
             days = {str(ro_date_of(canon_utc((now + timedelta(days=k)).isoformat()))) for k in range(d + 1)}
-            legs = choose([x for x in cands if x["m"].day in days and x["m"].match_id not in taken], t)
+            rows = [x for x in cands if x["m"].day in days and x["m"].match_id not in taken]
+            legs = fresh(rows, lambda part: choose(part, t))
             if legs:
                 break
         if not legs:
@@ -190,15 +193,17 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
             continue
         made.append(_insert(conn, legs, today, created, t))
         used |= {x["m"].match_id for x in legs}
+        seen.update(x["m"].match_id for x in legs)
         made_today += t is first
     while first and 1 <= made_today < DAY_MAX:
         now_live = list(_live(conn).values())
         small, longs = {m for v, ids in now_live if v == first.variant for m in ids}, [ids for v, ids in now_live if v != first.variant]
         rows = [x for x in good if x["m"].day == str(ro_date_of(canon_utc(now.isoformat()))) and x["m"].match_id not in small]
-        legs = next((g for k in range(DAY_COMMON + 1) for g in [choose(rows, first, longs, k)] if g), None)
-        if not legs or value(legs) < DAY_Q:
+        legs = fresh(rows, lambda part: next((g for k in range(DAY_COMMON + 1) for g in [choose(part, first, longs, k)] if g and value(g) >= DAY_Q), None))
+        if not legs:
             break
         made.append(_insert(conn, legs, today, created, first))
+        seen.update(x["m"].match_id for x in legs)
         made_today += 1
     return {"tickets": len(made), "pool": len(cands), "form_out": len(form), "made": made, "skipped": skipped}
 

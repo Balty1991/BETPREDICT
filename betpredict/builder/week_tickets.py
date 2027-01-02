@@ -227,6 +227,9 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
     if not todo:
         return rep
     cap = match_cap.load(conn, today)
+    seen = match_cap.everywhere(conn, today)
+    from betpredict.builder.r2_tickets import value
+
     matches = upcoming(conn, now)
     rep["matches"] = len(matches)
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -237,7 +240,9 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
         days = sorted({x["m"].day for x in legs})
         pick: List[Dict[str, Any]] = []
         for i in range(max(1, len(days) - s.days + 1)):  # primele zile cu meciuri; dacă nu iese, următoarele la rând
-            pick = assemble([x for x in legs if x["m"].day in days[i:i + s.days]], s.legs, s.total, others, s.per_day, sa_only=s.sa_only, big=bigs)
+            rows = [x for x in legs if x["m"].day in days[i:i + s.days]]
+            pick = match_cap.pick_fresh(rows, seen, lambda x: x["m"].match_id,
+                                        lambda part: assemble(part, s.legs, s.total, others, s.per_day, sa_only=s.sa_only, big=bigs), value)
             if pick:
                 break
         if not pick and s.days < DAYS and not k:  # zile sărace: primul se întinde pe toată săptămâna
@@ -246,6 +251,7 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None)
             rep.setdefault(s.variant, []).append({"skipped": f"din {len(legs)} selecții nu iese un bilet de {s.legs[0]}+ meciuri"})
             continue
         rep.setdefault(s.variant, []).append(_insert(conn, s, pick, today, created))
+        seen.update(x["m"].match_id for x in pick)
         if not s.sa_only:
             cap.add(x["m"].match_id for x in pick)
         rep["tickets"] += 1

@@ -892,6 +892,7 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
     plan: List[Tuple[str, str]] = [("s10", "")] * need_short + [("s50", "")] * need_mid + plan_long
     spec = {v: (t, rng) for v, t, _, rng in TIERS}
     cap, cap10 = match_cap.load(conn, today), match_cap.load(conn, today, small=True)  # cele de ~10 au limita lor
+    seen = match_cap.everywhere(conn, today)
     # întâi biletele de azi, apoi setul principal, apoi variantele în plus; în fiecare, cele mai grele întâi
     # (biletul de 10.000 are nevoie de selecțiile cu cotă mai mare, cel de 100 se face din orice)
     plan.sort(key=lambda x: (x[0] not in SHORT, x[0] not in MID, {"": 0, "extra": 1, "test": 2}[x[1]], -spec[x[0]][0] if x[0] not in DAILY else 0))
@@ -907,7 +908,9 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
             free_c = (cap10 if fam == "short" else cap).keep(cands_by[fam], reserve=1 if bucket == "test" else 0)
             # biletul de ~10: întâi doar din piețele de nivel A, apoi din toate
             # biletele lungi: întâi cât mai aproape de țintă (LONG_SPANS), apoi cu fereastra mai largă
-            tries = [(cs, sp, lcap, scap) for cs in ([tier_a(free_c), free_c] if fam == "short" else [free_c])
+            # în fiecare pas, întâi meciurile care nu sunt deja pe alte bilete în joc (match_cap.fresh_first)
+            tries = [(cs, sp, lcap, scap) for rows in match_cap.fresh_first(free_c, seen, lambda c: c.match_id)
+                     for cs in ([tier_a(rows), rows] if fam == "short" else [rows])
                      for sp in ((SPAN,) if fam == "short" else MID_SPANS if fam == "mid" else LONG_SPANS)
                      for lcap, scap in (DIVERSITY_SHORT if fam == "short" else DIVERSITY_LONG) if cs]
             # întâi cât mai variat (ligi diferite, ore diferite), apoi, în zilele cu puține meciuri, cu limite mai largi;
@@ -935,6 +938,8 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
             for c in legs:
                 used[c.match_id] = used.get(c.match_id, 0) + 1
             made_sets.append({c.match_id for c in legs})
+            if not bucket:
+                seen.update({c.match_id for c in legs})
             cap.add(c.match_id for c in legs)
             if fam == "short":
                 cap10.add(c.match_id for c in legs)

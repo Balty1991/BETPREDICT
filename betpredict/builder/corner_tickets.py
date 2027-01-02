@@ -450,6 +450,8 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
     from betpredict.timeutil import ro_day_bounds_utc
 
     cap, cap10 = match_cap.load(conn, today, corners=True), match_cap.load(conn, today, small=True)  # cele de ~10 au limita lor
+    seen = match_cap.everywhere(conn, today)
+    fresh = lambda rows: match_cap.fresh_first(rows, seen, lambda c: c["match_id"])  # noqa: E731 – întâi meciurile care nu sunt pe alte bilete
     day_end = ro_day_bounds_utc(today)[1][:19]
     # biletele zilei: meciurile lor (pot fi și pe biletele lungi), cel mult DAY_SHARE comune între ele
     d_uses: Dict[int, int] = {}
@@ -464,8 +466,10 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
             until_d = (now + timedelta(hours=DAY_HOURS[shape])).strftime("%Y-%m-%dT%H:%M:%S") if shape in DAY_HOURS else day_end
             legs, best_p = None, -1.0
             for src, rng_legs in ([(band, BAND_LEGS), (pool, LEGS_10_BONUS), (pool10, TIER_LEGS["10"])] if shape == "10" else [(pool, TIER_LEGS[shape]), (pool_big, TIER_LEGS[shape])]):
-                dpool = [c for c in (cap10 if shape == "10" else cap).keep(src) if c["kickoff"][:19] <= until_d]
-                for seed in range(12):
+                day_rows = [c for c in (cap10 if shape == "10" else cap).keep(src) if c["kickoff"][:19] <= until_d]
+                for dpool, seed in ((rows, k) for rows in fresh(day_rows) for k in range(12)):
+                    if legs and not seed:
+                        break
                     cand = _build_to(dpool, TIER_TARGET[shape], rng_legs, d_uses, d_made, random.Random(seed * 17 + i),
                                      DAY_USE_CAP, DAY_SHARE)
                     if not cand:
@@ -482,6 +486,7 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
             for c in legs:
                 d_uses[c["match_id"]] = d_uses.get(c["match_id"], 0) + 1
             d_made.append(_ids(legs))
+            seen.update(_ids(legs))
             cap.add(_ids(legs))
             if shape == "10":
                 cap10.add(_ids(legs))
@@ -491,8 +496,9 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
             legs = None
             best_p = -1.0
             for src in (pool, pool_big):
-                free_c = cap.keep(src)
-                for seed in range(12):
+                for free_c, seed in ((rows, k) for rows in fresh(cap.keep(src)) for k in range(12)):
+                    if legs and not seed:
+                        break
                     cand = _build_to(free_c, TIER_TARGET[shape], TIER_LEGS[shape], uses, made, random.Random(seed * 31 + i))
                     if not cand:
                         continue
@@ -508,6 +514,8 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
             for c in legs:
                 uses[c["match_id"]] = uses.get(c["match_id"], 0) + 1
             made.append(_ids(legs))
+            if not bk:
+                seen.update(_ids(legs))
             cap.add(_ids(legs))
             inserted.append({**_insert(conn, shape, legs, today, created, bk == "extra", bk == "test"), "extra": bk == "extra", "test": bk == "test"})
     return {"pool": len(pool), "free": free, "active_before": len(active), "inserted": len(inserted), "made": inserted}

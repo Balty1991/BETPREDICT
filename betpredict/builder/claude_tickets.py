@@ -87,12 +87,14 @@ def cautious_q(q: float, odds: float, sa: bool) -> float:
     return (min(1.0, q) + (1.0 if sa else _back(odds))) / 2
 
 
-def combine(legs: Sequence[Dict[str, Any]], left: Optional[Dict[int, int]] = None) -> Dict[str, List[Dict[str, Any]]]:
+def combine(legs: Sequence[Dict[str, Any]], left: Optional[Dict[int, int]] = None, seen: Optional[Dict[int, int]] = None) -> Dict[str, List[Dict[str, Any]]]:
     """Biletele zilei din selecțiile alese de Claude (pot fi mai multe la un meci): ``m``, ``selection``, ``odds``, ``p``, ``q``, ``extra``, ``sa``.
     Meciurile de pe ~10 nu se repetă; celelalte stau pe cel mult două bilete (``left`` = câte
-    locuri mai are meciul la limita pe meci). Unde nu iese o combinație, biletul lipsește."""
+    locuri mai are meciul la limita pe meci). Unde nu iese o combinație, biletul lipsește.
+    ``seen`` = pe câte bilete în joc e fiecare meci: întâi cele noi, dacă biletul rămâne aproape la fel de bun (match_cap.pick_fresh)."""
     from collections import Counter
 
+    from betpredict.builder.r2_tickets import value
     from betpredict.builder.week_tickets import assemble
 
     pool = [{**x, "q": cautious_q(x["q"], x["odds"], x["sa"])} for x in legs if x["odds"] >= MIN_ODDS]
@@ -100,7 +102,9 @@ def combine(legs: Sequence[Dict[str, Any]], left: Optional[Dict[int, int]] = Non
     out, uses, sets = {}, Counter(), []
     room = lambda i: min(2, (left or {}).get(i, 2))  # noqa: E731
     for v, (n, total, first) in SHAPES.items():
-        got = assemble([x for x in pool if x["m"].day in days[:first] and uses[x["m"].match_id] < room(x["m"].match_id)], n, total, sets, per_day=99, every_day=False)
+        rows = [x for x in pool if x["m"].day in days[:first] and uses[x["m"].match_id] < room(x["m"].match_id)]
+        got = match_cap.pick_fresh(rows, Counter(seen or {}) + uses, lambda x: x["m"].match_id,
+                                   lambda part: assemble(part, n, total, sets, per_day=99, every_day=False), value)
         if not got:
             continue
         out[v] = got

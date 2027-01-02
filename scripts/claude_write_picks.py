@@ -58,7 +58,7 @@ def from_picks(conn: sqlite3.Connection, picks: dict, now: datetime) -> list:
                      "odds": b["odds"], "p": b["p"], "q": b["q"], "extra": b.get("sa") or 0.0, "sa": sa})
     # un meci cu un singur loc liber nu poate sta pe două bilete
     out, left = [], {x["m"].match_id: match_cap.MATCH_CAP - cap.uses[x["m"].match_id] for x in pool}
-    got = combine(pool, left)
+    got = combine(pool, left, match_cap.everywhere(conn))
     for v in SHAPES:
         val = value(got[v]) if v in got else 0
         if val < MIN_VALUE:

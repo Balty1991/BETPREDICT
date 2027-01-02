@@ -145,13 +145,15 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
     used = {m for _, ids in live.values() for m in ids}
     uses = match_cap.sa_uses(conn)
     cands = [x for x in pool(conn, now, robot) if x["mid"] not in used and not (x["sa"] and uses[x["mid"]] >= match_cap.MATCH_CAP)]
+    seen = match_cap.everywhere(conn, today)
     created = now.isoformat(timespec="seconds").replace("+00:00", "Z")
     made, skipped = [], []
     for t in need:
         legs = None
         for d in t.days:
             days = {str(ro_date_of(canon_utc((now + timedelta(days=k)).isoformat()))) for k in range(d + 1)}
-            legs = choose([x for x in cands if x["day"] in days and x["mid"] not in used], t)
+            rows = [x for x in cands if x["day"] in days and x["mid"] not in used]
+            legs = match_cap.pick_fresh(rows, seen, lambda x: x["mid"], lambda part: choose(part, t), value)
             if legs:
                 break
         if not legs:
@@ -159,6 +161,7 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
             continue
         made.append(_insert(conn, legs, today, created, t))
         used |= {x["mid"] for x in legs}
+        seen.update(x["mid"] for x in legs)
     return {"tickets": len(made), "pool": len(cands), "made": made, "skipped": skipped}
 
 

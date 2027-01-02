@@ -36,6 +36,7 @@ MARGIN_MIN = 20
 KINDS = ("acca_super", "acca_corners", "acca_week", "acca_sa", "acca_r2", "claude", "muse")
 OLD_LEI = 2
 COMMON = 4                               # două bilete din listă au în comun cel mult un sfert din meciurile celui mai scurt (măcar unul);
+LIST_CAP = 2                           # câte bilete din listă pot avea același meci (2.01.2027)
                                          # între un big win și celelalte nu contează: el iese așa de rar, că nu le strică șansele
 CHART_DAYS = 120
 KEEP_DAYS = 60
@@ -126,7 +127,9 @@ def choose(tickets: Sequence[Dict[str, Any]], now: datetime, taken: Sequence[Dic
             if v is None or v < r.floor or any(len(ids & x["ids"]) > max(1 if x["role"] == daily.id else r.common, min(len(ids), len(x["ids"])) // COMMON)
                                                      for x in taken if x["live"] and (x["role"] in BIG) == (r.id in BIG)):
                 continue
-            key = ((t["kind"], t["variant"]) == r.first, v, t.get("p_ticket") or 0)
+            # un meci stă pe cel mult LIST_CAP bilete din listă, cât timp există un alt bilet bun pe locul ăsta
+            crowded = any(sum(m in x["ids"] for x in taken if x["live"]) >= LIST_CAP for m in ids)
+            key = ((t["kind"], t["variant"]) == r.first, not crowded, v, t.get("p_ticket") or 0)
             if best is None or key > best[0]:
                 best = (key, {"t": t, "role": r.id, "lei": r.lei, "value": v})
         if best:
