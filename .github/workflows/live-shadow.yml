@@ -27,4 +27,4 @@ jobs:
           mkdir -p live_shadow
           gh release download live-shadow -p "$D.jsonl" -D live_shadow 2>/dev/null || true
           python3 scripts/live_shadow.py live_shadow
-          gh release upload live-shadow "live_shadow/$D.jsonl" --clobber
+          if [ -s "live_shadow/$D.jsonl" ]; then gh release upload live-shadow "live_shadow/$D.jsonl" --clobber; fi  # fișier gol (niciun meci în joc) → GitHub refuză încărcarea
