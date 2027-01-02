@@ -10,6 +10,8 @@ import type { ManualPyr } from './manualPyr';
 
 export interface Settings {
   minOdds: number;
+  /** cota minimă aleasă din butoane; fără semn = a rămas din bara veche, mișcată din greșeală la derulare → revine la 1,15 (Alin, 2.01.2027) */
+  minOddsSet?: boolean;
   theme: 'dark' | 'light';
   allowEstimatedOdds: boolean;
   defaultStake: number;
@@ -230,7 +232,7 @@ function load(): State {
       ...empty, ...s,
       myTickets: sanitizeMine(s.myTickets ?? [], budget),
       robotArchive: s.robotArchive ?? Object.entries(s.robotLog ?? {}).flatMap(([d, ts]) => (ts ?? []).map((t) => ({ ...t, date: t.date ?? d }))),
-      settings: { ...DEFAULT_SETTINGS, ...(s.settings ?? {}), pyramid: { ...DEFAULT_SETTINGS.pyramid, ...(s.settings?.pyramid ?? {}) } },
+      settings: { ...DEFAULT_SETTINGS, ...(s.settings ?? {}), ...(s.settings?.minOddsSet ? {} : { minOdds: DEFAULT_SETTINGS.minOdds }), pyramid: { ...DEFAULT_SETTINGS.pyramid, ...(s.settings?.pyramid ?? {}) } },
     };
     // refacem bifările din cheia mică, dacă starea mare le-a pierdut la o scriere picată
     const mine = readMine();

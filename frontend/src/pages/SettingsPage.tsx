@@ -63,7 +63,7 @@ export default function SettingsPage() {
       <More title="Predicții și bilete" hint={`Cotă minimă ${ro2(s.minOdds)}`} icon={<Ticket />} open={grup === 'predictii'}><div className="space-y-4">
         <div className="space-y-2 text-sm">
           <p id="cota-min">Cotă minimă pe selecție: <b>{ro2(s.minOdds)}</b></p>
-          <div className="flex flex-wrap gap-2" role="group" aria-labelledby="cota-min">{[...new Set([1.15, 1.3, 1.4, 1.5, 1.6, 1.8, 2, s.minOdds])].sort((a, b) => a - b).map((v) => <button key={v} type="button" aria-pressed={s.minOdds === v} className={`chip ${s.minOdds === v ? 'chip-on' : ''}`} onClick={() => { actions.setSettings({ minOdds: v }); clearCache(); }}>{ro2(v)}</button>)}</div>
+          <div className="flex flex-wrap gap-2" role="group" aria-labelledby="cota-min">{[...new Set([1.15, 1.3, 1.4, 1.5, 1.6, 1.8, 2, s.minOdds])].sort((a, b) => a - b).map((v) => <button key={v} type="button" aria-pressed={s.minOdds === v} className={`chip ${s.minOdds === v ? 'chip-on' : ''}`} onClick={() => { actions.setSettings({ minOdds: v, minOddsSet: true }); clearCache(); }}>{ro2(v)}</button>)}</div>
           <p className="text-xs text-muted-foreground">Sub această cotă selecțiile nu se afișează. Cu 1,15 vezi toate meciurile; de la 1,80 în sus nu mai rămâne aproape niciunul.</p>
         </div>
         <label className="flex items-start gap-3 text-sm">
