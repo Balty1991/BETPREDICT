@@ -461,11 +461,25 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
             d_made.append(ms)
             for m in ms:
                 d_uses[m] = d_uses.get(m, 0) + 1
+    from betpredict.builder import best_price as BP
+
+    same = {v: {m for _, x, ms in daily if x == v for m in ms} for v in DAILY_COMP}  # biletele de aceeași mărime n-au meciuri comune
+    try:  # 2.01.2027: întâi biletul din cele mai bine plătite pariuri cu cornere (best_price); regulile de mai jos doar dacă nu ajung meciurile
+        priced = BP.pool(conn, now, HORIZON_D * 24, corners=True)
+    except Exception as exc:  # noqa: BLE001
+        print("cornere, cel mai bun preț:", exc)
+        priced = []
+
+    def by_price(rows, target: float, used) -> Optional[List[Dict[str, Any]]]:
+        got = match_cap.pick_fresh([x for x in rows if x["match_id"] not in used], seen, lambda x: x["match_id"], lambda part: BP.choose(part, target), BP.value)
+        return [{**x, "price": True} for x in got] if got else None
+
     with conn:
         for i, shape in enumerate(plan_day):
             until_d = (now + timedelta(hours=DAY_HOURS[shape])).strftime("%Y-%m-%dT%H:%M:%S") if shape in DAY_HOURS else day_end
-            legs, best_p = None, -1.0
-            for src, rng_legs in ([(band, BAND_LEGS), (pool, LEGS_10_BONUS), (pool10, TIER_LEGS["10"])] if shape == "10" else [(pool, TIER_LEGS[shape]), (pool_big, TIER_LEGS[shape])]):
+            best_p = -1.0
+            legs = by_price([x for x in (cap10 if shape == "10" else cap).keep(priced) if x["kickoff"][:19] <= until_d], TIER_TARGET[shape], same[shape])
+            for src, rng_legs in [] if legs else ([(band, BAND_LEGS), (pool, LEGS_10_BONUS), (pool10, TIER_LEGS["10"])] if shape == "10" else [(pool, TIER_LEGS[shape]), (pool_big, TIER_LEGS[shape])]):
                 day_rows = [c for c in (cap10 if shape == "10" else cap).keep(src) if c["kickoff"][:19] <= until_d]
                 for dpool, seed in ((rows, k) for rows in fresh(day_rows) for k in range(12)):
                     if legs and not seed:
@@ -486,6 +500,7 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
             for c in legs:
                 d_uses[c["match_id"]] = d_uses.get(c["match_id"], 0) + 1
             d_made.append(_ids(legs))
+            same[shape] |= _ids(legs)
             seen.update(_ids(legs))
             cap.add(_ids(legs))
             if shape == "10":
@@ -493,9 +508,9 @@ def build(conn, today: date, now: Optional[datetime] = None) -> Dict[str, Any]:
             inserted.append({**_insert(conn, shape, legs, today, created), "extra": False})
         for i, (shape, bk) in enumerate(plan):
             uses, made = uses_by[bk], made_by[bk]
-            legs = None
+            legs = by_price(cap.keep(priced), TIER_TARGET[shape], uses)
             best_p = -1.0
-            for src in (pool, pool_big):
+            for src in () if legs else (pool, pool_big):
                 for free_c, seed in ((rows, k) for rows in fresh(cap.keep(src)) for k in range(12)):
                     if legs and not seed:
                         break
@@ -540,16 +555,23 @@ def _insert(conn, shape: str, legs: List[Dict[str, Any]], today: date, created: 
     back = total + bonus * (total - 1)
     band = all(c.get("band") for c in legs)
     label, why, overlap = _copy(shape, len(legs), total, band)
+    priced = all(c.get("price") for c in legs)
+    if priced:
+        from betpredict.builder.best_price import why as leg_why
+
+        why = f"La fiecare meci e luat pariul cu cornere cel mai bine plătit de Superbet față de prețul corect. {len(legs)} meciuri, cotă {total:.1f}."
+        overlap = f"Din 100 de lei se întorc în medie cam {p * back * 100:.0f}, cu tot cu SuperBonus."
+    sel = lambda c: c["key"] if c.get("price") else f"{c['market']}|{c['outcome']}"  # noqa: E731
     notes = {
         "paper": True, "experimental": True, "risk_acknowledged": True,
         "tier": shape, "label": label, "fp": _fp(shape, legs), "superbonus": round(bonus, 4),
-        "payout_bonus": round(back, 2), **({"rule": "band"} if band else {}), **({"extra": True} if extra else {}), **({"test": True} if test else {}), **_mc(legs, bonus),
-        "leg_p": {f"{c['match_id']}|{c['market']}|{c['outcome']}": round(c["p"] or 0.0, 4) for c in legs},
+        "payout_bonus": round(back, 2), **({"rule": "price"} if priced else {"rule": "band"} if band else {}), **({"extra": True} if extra else {}), **({"test": True} if test else {}), **_mc(legs, bonus),
+        "leg_p": {f"{c['match_id']}|{sel(c)}": round(c["p"] or 0.0, 4) for c in legs},
         "reasons": [why, overlap,
                     f"{f'Superbonus {round(bonus * 100)}% din profit' if bonus else 'Cotele sunt sub pragul SuperBonusului'}. La 2 lei, plata e cam {round(2 * back)} lei.",
                     "Nu e marcat plasat. Îl pui tu, dacă vrei."],
-        "leg_reasons": [{"m": c["match_id"], "s": f"{c['market']}|{c['outcome']}",
-                         "r": [f"Șansă {round((c['p'] or 0) * 100)}% · cotă Superbet {c['odds']}"]} for c in legs],
+        "leg_reasons": [{"m": c["match_id"], "s": sel(c),
+                         "r": [leg_why(c) if priced else f"Șansă {round((c['p'] or 0) * 100)}% · cotă Superbet {c['odds']}"]} for c in legs],
     }
     cur = conn.execute(
         """INSERT INTO ticket (kind, variant, created_by, target_odds, total_odds, p_ticket, ev, stake, status, created_at, notes, day)
@@ -559,7 +581,7 @@ def _insert(conn, shape: str, legs: List[Dict[str, Any]], today: date, created: 
     for c in sorted(legs, key=lambda c: c["kickoff"]):
         conn.execute(
             "INSERT INTO ticket_leg (ticket_id, prediction_id, match_id, market, selection, odds, odds_source) VALUES (?,?,?,?,?,?,?)",
-            (cur.lastrowid, None, c["match_id"], "bb", f"{c['market']}|{c['outcome']}", c["odds"], "superbet"))
+            (cur.lastrowid, None, c["match_id"], "sb|0" if c.get("price") else "bb", sel(c), c["odds"], "superbet"))
     return {"variant": shape, "id": cur.lastrowid, "legs": len(legs), "odds": round(total, 2), "p": round(p, 6)}
 
 

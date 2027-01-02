@@ -90,6 +90,15 @@ def fair(conn: sqlite3.Connection, g: Optional[np.ndarray], k: Key) -> Tuple[Opt
                     return None, 0.0
                 pc *= c
         return float(g[ok].sum()) * pc, 0.0
+    if market == "sb" and "cornere" in sel:
+        from betpredict.builder.best_price import corner_dist, corner_p, split
+
+        try:
+            cd = corner_dist({("Total cornere", o): float(x) for o, x in conn.execute(
+                "SELECT outcome, price FROM sb_offer_close WHERE match_id=? AND market_name='Total cornere'", (mid,)) if x})
+        except sqlite3.OperationalError:
+            cd = None
+        return (corner_p(*split(sel), cd, g) if cd is not None else None), 0.0
     name = _name(market, line, sel)
     v = payoff(*name) if name else None
     return (float(g @ v[0]), float(g @ v[1])) if v is not None else (None, 0.0)

@@ -27,6 +27,7 @@ from betpredict.timeutil import canon_utc, ro_date_of
 
 KIND = "acca_r2"
 SINCE = "2026-12-28"
+COMPARE_SINCE = "2027-01-03"  # de atunci Robotul alege altfel (best_price): comparația începe din nou
 ODDS = (1.42, 2.40)
 QMIN, QMAX = 0.92, 1.00
 Q_CORNERS = 0.95
@@ -228,7 +229,7 @@ def compare_doc(tickets: Iterable[Dict[str, Any]], values: Dict[Any, Tuple[float
     by: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     names = {v for _, a, b in PAIRS for v in (a, b)}
     for t in tickets:
-        if t.get("variant") in names and (t.get("date") or "") >= SINCE and not t.get("extra") and (t.get("kind") == KIND or t.get("kind") == "acca_super" and not t.get("test")):
+        if t.get("variant") in names and (t.get("date") or "") >= COMPARE_SINCE and not t.get("extra") and (t.get("kind") == KIND or t.get("kind") == "acca_super" and not t.get("test")):
             by[t["variant"]].append(t)
 
     def side(v: str) -> Tuple[Dict[str, Any], List[float]]:
@@ -245,4 +246,4 @@ def compare_doc(tickets: Iterable[Dict[str, Any]], values: Dict[Any, Tuple[float
             se = math.sqrt(np.var(va, ddof=1) / len(va) + np.var(vb, ddof=1) / len(vb))
             verdict = "same" if abs(d) <= Z * se else "better" if d > 0 else "worse"
         rows.append({"target": target, "robot": old, "r2": new, "verdict": verdict})
-    return {"schema": "betpredict.robot2.v1", "since": SINCE, "min_tickets": MIN_TICKETS, "rows": rows}
+    return {"schema": "betpredict.robot2.v1", "since": COMPARE_SINCE, "min_tickets": MIN_TICKETS, "rows": rows}

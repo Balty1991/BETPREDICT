@@ -499,7 +499,9 @@ function builderFlags(leg: TicketLeg, res: MatchResult): Array<boolean | null> |
     if (!m || side == null) return null;
     return [side, lineOk(m[2], ft, Number(m[3]))];
   }
-  const blobs = [outcome, fold(leg.label || '')].filter(Boolean);
+  // „Total cornere: Peste 8.5” și „Total goluri: Sub 2.5”: felul stă în numele pieței
+  const kind = /(^|:)total (goluri|cornere)$/.exec(market)?.[2];
+  const blobs = [kind ? `${outcome} ${kind}` : '', outcome, fold(leg.label || '')].filter(Boolean);
   for (const blob of blobs) {
     const bits = blob.split(';').map((s) => s.trim()).filter(Boolean);
     const flags: Array<boolean | null> = [];

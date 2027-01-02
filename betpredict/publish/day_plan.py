@@ -14,7 +14,7 @@ lui: în zilele bune intră încă un bilet de ~10, cu 3 lei, în același buget
 
 2.01.2027, după-amiaza (Alin: „cele mai bune recomandări din toate generate, pe categoriile stabilite”): pe fiecare loc concurează biletele din
 toate rubricile, iar fiecare selecție se cântărește la prețul Pinnacle de acum (``leg_value``), nu doar după mărimea cotei. Nu mai are nicio rubrică
-întâietate. Robotul, Cornerele și Muse valorează de obicei 0,70–0,79, deci intră doar când au un bilet cu adevărat bun. ``reserve`` = următorul bun din
+întâietate. Robotul și Cornerele aleg și ele după preț de pe 2.01 (``best_price``); Muse intră doar când are un bilet cu adevărat bun. ``reserve`` = următorul bun din
 fiecare categorie, pentru cine mai vrea un bilet: nu intră în buget și nici în bilanț.
 
 Un bilet intrat în listă nu mai iese și nu-și mai schimbă miza; peste zi se completează doar rolurile rămase goale. Câștigul se socotește
@@ -37,7 +37,7 @@ HOURS = (0, 21)                          # ora României: rularea de la miezul n
 MORNING = 8                              # lista făcută noaptea ia doar bilete care se mai pot pune la ora asta; tot atunci se termină orele de liniște
 FLOOR = 0.80                             # sub atât la 1 leu biletul nu intră (big win e loterie: fără prag)
 GOOD = 0.95                              # al doilea bilet de ~10 intră doar de la atât în sus: asta e „o zi bună”
-RESERVE_FLOOR = 0.92
+RESERVE_FLOOR = 0.88
 MARGIN_MIN = 20
 KINDS = ("acca_super", "acca_corners", "acca_week", "acca_sa", "acca_r2", "claude", "muse")
 OLD_LEI = 2

@@ -87,7 +87,7 @@ const HELP = (
     <p><b>Banda colorată</b> arată unde poate fi valoarea adevărată. Cu cât se strâng meciuri, cu atât se îngustează.</p>
     <p><b>Când spunem „clar”</b>: doar când diferența e prea mare ca să fie noroc sau o eroare de măsurare.</p>
     <p>SuperAvantaj se judecă doar după rezultate, fiindcă plata la 2 goluri avans nu intră în prețul de la start.</p>
-    <p>La Robot și Cornere intră și selecțiile din „Variante în plus” și „Test 100+”, fiindcă sunt alese după aceleași reguli.</p>
+    <p>La Robot și Cornere intră și selecțiile din „Variante în plus” și „Test 100+”, făcute după regulile de dinainte de 3 ianuarie.</p>
   </>
 );
 

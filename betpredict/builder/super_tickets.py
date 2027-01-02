@@ -898,6 +898,14 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
     plan.sort(key=lambda x: (x[0] not in SHORT, x[0] not in MID, {"": 0, "extra": 1, "test": 2}[x[1]], -spec[x[0]][0] if x[0] not in DAILY else 0))
     made: List[Dict[str, Any]] = []
     created = repo.now_iso()
+    from betpredict.builder import best_price as BP
+
+    mid_end, priced = canon_utc((now + timedelta(hours=MID_HORIZON_H)).isoformat()), None
+    if given_pool is None and any(not b for _, b in plan):
+        try:
+            priced = BP.pool(conn, now, LONG_HORIZON_H, corners=False)
+        except Exception as exc:  # noqa: BLE001 — fără prețuri rămân regulile vechi
+            _soft("cel mai bun preț", exc)
     with conn:
         for i, (variant, bucket) in enumerate(plan):
             target, rng = spec[variant]
@@ -909,7 +917,12 @@ def build(conn: sqlite3.Connection, today: date, now: Optional[datetime] = None,
             # biletul de ~10: întâi doar din piețele de nivel A, apoi din toate
             # biletele lungi: întâi cât mai aproape de țintă (LONG_SPANS), apoi cu fereastra mai largă
             # în fiecare pas, întâi meciurile care nu sunt deja pe alte bilete în joc (match_cap.fresh_first)
-            tries = [(cs, sp, lcap, scap) for rows in match_cap.fresh_first(free_c, seen, lambda c: c.match_id)
+            if not bucket and priced is not None:  # 2.01.2027: cel mai bine plătit pariu al fiecărui meci (best_price); regulile vechi doar dacă nu ajung meciurile
+                rows = [x for x in (cap10 if fam == "short" else cap).keep(priced) if x["match_id"] not in used
+                        and (fam == "long" or x["kickoff"] <= (day_end if fam == "short" else mid_end)) and (fam != "short" or x["kickoff"] >= from_utc)]
+                got = match_cap.pick_fresh(rows, seen, lambda x: x["match_id"], lambda part: BP.choose(part, target), BP.value)
+                legs = [_priced(x) for x in got] if got else None
+            tries = [] if legs else [(cs, sp, lcap, scap) for rows in match_cap.fresh_first(free_c, seen, lambda c: c.match_id)
                      for cs in ([tier_a(rows), rows] if fam == "short" else [rows])
                      for sp in ((SPAN,) if fam == "short" else MID_SPANS if fam == "mid" else LONG_SPANS)
                      for lcap, scap in (DIVERSITY_SHORT if fam == "short" else DIVERSITY_LONG) if cs]
@@ -986,6 +999,24 @@ def regen_big(conn: sqlite3.Connection, kind: str, start: str, daily: set) -> in
     return n
 
 
+def _priced(x: Dict[str, Any]):
+    """Un pariu din ``best_price`` ca selecție a Robotului."""
+    from betpredict.builder.best_price import native, why
+    from betpredict.builder.pool import Cand
+
+    market, line, sel = native(x["market"], x["outcome"]) or ("sb", 0.0, x["key"])
+    c = Cand(prediction_id=0, match_id=x["match_id"], league_id=x["league_id"], league=x["league"], kickoff_utc=x["kickoff"], home=x["home"], away=x["away"],
+             market=market, line=line, selection=sel, odds=x["odds"], p=x["p"], ev=x["q"] - 1, grade="B", confidence=0, p_market=x["p"], odds_source="superbet")
+    c.extra.update({"fair_q": x["q"], "fair_why": why(x)})
+    return c
+
+
+def leg_p(c) -> float:
+    """Șansa arătată: la selecțiile din ``best_price`` cea din prețul corect, la celelalte cea prudentă."""
+    q = (getattr(c, "extra", None) or {}).get("fair_q")
+    return q / c.odds if q else shown_p(c.p_honest)
+
+
 def superbonus(legs: Sequence) -> float:
     from betpredict.builder.calea100 import bonus_on
 
@@ -1004,6 +1035,8 @@ def leg_reasons(c) -> List[str]:
     """De ce e selecția pe bilet, în română: șansa onestă față de cotă, marja Superbet la meci față de media pieței și
     cât a intrat piața la cotele de închidere, pe segmentul meciului."""
     ex = getattr(c, "extra", None) or {}
+    if ex.get("fair_why"):
+        return [ex["fair_why"]]
     p = shown_p(c.p_honest)
     out = [f"Cota {c.odds:.2f}: șansă estimată {p:.0%} (cota cu marjă spune {1 / c.odds:.0%}); "
            + ("aproape de prețul corect." if c.ev_honest >= -0.01 else f"marja casei rămâne ~{-c.ev_honest:.0%} pe selecție.")]
@@ -1037,7 +1070,7 @@ def _mc(legs: Sequence, bonus: float) -> Dict[str, Any]:
     """Șansa Monte Carlo, doar afișată (p_ticket rămâne produsul folosit la alegere)."""
     from betpredict.builder.optimizer import mc_display
     try:
-        return mc_display([shown_p(c.p_honest) for c in legs], [c.odds for c in legs],
+        return mc_display([leg_p(c) for c in legs], [c.odds for c in legs],
                           [getattr(c, "league_id", None) for c in legs], [c.kickoff_utc for c in legs], bonus)
     except Exception:  # afișarea nu are voie să oprească biletele
         return {}
@@ -1047,19 +1080,23 @@ def _insert(conn: sqlite3.Connection, variant: str, target: float, legs: Sequenc
             extra: bool = False, test: bool = False, label: Optional[str] = None,
             variant_note: Optional[str] = None, reasons: Optional[List[str]] = None) -> Dict[str, Any]:
     total = math.prod(c.odds for c in legs)
-    p = math.prod(shown_p(c.p_honest) for c in legs)
+    p = math.prod(leg_p(c) for c in legs)
     over = sum(1 for c in legs if c.ev_honest > 0)
     bonus = superbonus(legs)
     ev = p * (total + (total - 1) * bonus) - 1
+    by_price = all((getattr(c, "extra", None) or {}).get("fair_q") for c in legs)
+    if by_price and reasons is None:
+        reasons = [f"La fiecare meci e luat pariul pe goluri cel mai bine plătit de Superbet față de prețul corect al pieței. {len(legs)} meciuri, toate de la cota 1,42 în sus, ca să prindă SuperBonus.",
+                   f"Șansa biletului: ~1 la {max(1, round(1 / p)):,}".replace(",", ".") + f". Din 100 de lei se întorc în medie cam {(1 + ev) * 100:.0f}, cu tot cu SuperBonus."]
     stil = sum(1 for c in legs if c.market == "ss" and c.selection in STIL_ROI and c.selection not in {v[1] for v in REC.values()})
     leagues = len({c.league_id if c.league_id is not None else f"m{c.match_id}" for c in legs})
     cheap = sum(1 for c in legs if ovr_gap(c) < -0.005)
     notes = {"label": label or (f"Test {int(target):,}+".replace(",", ".") if test else f"Robot {int(target):,}+".replace(",", ".")), "super": True, "paper": True, "risk_acknowledged": True,
              **({"extra": True} if extra else {}), **({"test": True} if test else {}),
              **({"variant": variant_note} if variant_note else {}),
-             "rules": RULES_V, "superbonus": bonus, "payout_bonus": round(total + (total - 1) * bonus, 2),
+             "rules": RULES_V, **({"rule": "price"} if by_price else {}), "superbonus": bonus, "payout_bonus": round(total + (total - 1) * bonus, 2),
              **_mc(legs, bonus),
-             "leg_p": {f"{c.match_id}|{c.selection}": round(shown_p(c.p_honest), 4) for c in legs},
+             "leg_p": {f"{c.match_id}|{c.selection}": round(leg_p(c), 4) for c in legs},
              "leg_reasons": [{"m": c.match_id, "s": c.selection, "r": leg_reasons(c)} for c in legs],
              "reasons": [f"{len(legs)} selecții din piețele recomandate, din {leagues} ligi, " + ("din meciurile de azi (10–24)" if variant in SHORT else f"din meciurile următoarelor {MID_HORIZON_H} de ore, altele decât pe celelalte bilete de ~50" if variant in MID else f"din meciurile următoarelor {LONG_HORIZON_H // 24} zile")
                          + (f"; {stil} din piețele Stil care au ieșit pe plus." if stil else ".")

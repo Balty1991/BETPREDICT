@@ -55,7 +55,7 @@ def test_build_makes_two_small_and_one_of_each_big(monkeypatch):
 
 def _done(kind, v, i, q, n=4):
     legs = [{"match_id": i * 100 + k, "market": "1x2", "line": 0.0, "selection": "HOME", "odds": 1.8, "result": "won" if k else "lost"} for k in range(n)]
-    return {"id": i, "kind": kind, "variant": v, "status": "lost", "date": "2026-12-30", "total_odds": 1.8 ** n, "superbonus": 0.04, "legs": legs}, \
+    return {"id": i, "kind": kind, "variant": v, "status": "lost", "date": "2027-01-05", "total_odds": 1.8 ** n, "superbonus": 0.04, "legs": legs}, \
         {key_of(l): (q / 1.8, 0.0) for l in legs}
 
 

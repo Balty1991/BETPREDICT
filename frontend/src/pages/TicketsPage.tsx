@@ -175,7 +175,7 @@ export default function TicketsPage() {
           <LimitNote section="robot" shown={live.robot + r2live.length} />
           {!off('acca_super:s10', todayShort) && <Group icon={<Target className="h-5 w-5" />} tone="sec-robot" title="Azi · cotă ~10" count={busy ? undefined : todayShort.filter((t) => !finished(t)).length}
             agg={track.data?.short} last={tl.filter((x) => x.variant === 's10')}
-            sub="Biletul principal al zilei: 1–4 bilete din meciurile de azi, cotă între 10 și 24. Iese cam 1 din 8.">
+            sub="Până la 4 pe zi, din meciurile de azi, cu 3–5 meciuri. La fiecare meci e luat pariul pe goluri cel mai bine plătit. Iese cam 1 din 11.">
             <Heroes list={todayShort} busy={loading || limit.loading} label="Cotă ~10"
               empty={<Empty title="Azi fără bilet de ~10" icon={<TicketIcon className="h-8 w-8" />}>
                 {ts && ts.made === 0
@@ -209,7 +209,7 @@ export default function TicketsPage() {
           <LimitNote section="cornere" shown={live.cornere} />
           {!off('acca_corners:10', todayC10) && <Group icon={<Flag className="h-5 w-5" />} tone="sec-cornere" title="Azi · cornere ~10" count={busy ? undefined : todayC10.filter((t) => !finished(t)).length}
             agg={ctier('10')} last={cl.filter((x) => x.variant === '10')}
-            sub={<>Până la 4 bilete pe zi, doar din meciurile de azi, câte ajung. Primele se fac din „între 1 și 4–5 goluri, plus cel puțin 6–8 cornere”, următoarele din „cel puțin 1 gol și 8 cornere”. Iese cam 1 din 12–16.</>}>
+            sub="Până la 4 pe zi, din meciurile de azi, cu 3–5 meciuri. La fiecare meci e luat pariul cu cornere cel mai bine plătit. Iese cam 1 din 11.">
             <Heroes list={todayC10} busy={loading || limit.loading} label="Cornere ~10"
               empty={<p className="nv-none">Azi încă fără bilet de cornere ~10. Apare după rularea Robotului, dacă sunt destule meciuri de azi cu combinația în ofertă.</p>} />
           </Group>}
@@ -220,12 +220,12 @@ export default function TicketsPage() {
           )}
           {!off('acca_corners:50', c50) && <Group icon={<Dices className="h-5 w-5" />} tone="sec-cornere" title="Cornere ~50" count={busy ? undefined : c50.length}
             agg={ctier('50')} last={cl.filter((x) => x.variant === '50')}
-            sub="Până la 3 pe zi, din meciurile următoarelor 48 de ore. Prețul e slab: 1 leu jucat valorează cam 54 de bani, deci miză mică.">
+            sub="Până la 3 pe zi, din meciurile următoarelor 48 de ore. Iese cam 1 din 65.">
             <Rows list={c50} busy={busy} empty="Niciun bilet de cornere ~50 în joc. Robotul face până la 3 pe zi, când sunt destule meciuri cu combinația în ofertă." />
           </Group>}
           {!(off('acca_corners:100', cBig) && gone('acca_corners:500')) && <Group icon={<Rocket className="h-5 w-5" />} tone="sec-cornere" title="Cornere mari" count={busy ? undefined : cBig.length}
             agg={cBigAgg} last={cl.filter((x) => x.variant !== '10' && x.variant !== '50')}
-            sub={<><b className="text-warn">Doar de distracție</b>: ies foarte rar, iar 1 leu jucat valorează cam 48 de bani. Când se termină unul, Robotul face altul.</>}>
+            sub={<><b className="text-warn">Doar de distracție</b>: ies foarte rar. Când se termină unul, Robotul face altul.</>}>
             {!limit.minBack && <Ladder tickets={cBig} slots={slots([['100', 'acca_corners:100'], ['500', 'acca_corners:500']])} label={bigLbl} />}
             <Rows list={cBig} busy={busy} empty="Niciun bilet mare de cornere în joc. Robotul ține 2 × 100+ și 1 × 500+, când sunt destule meciuri." />
           </Group>}
