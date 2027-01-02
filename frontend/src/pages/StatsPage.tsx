@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Activity, CalendarDays, Flag, LineChart, Swords, Trophy, Wallet } from 'lucide-react';
+import { Activity, CalendarDays, Flag, LineChart, Swords, Trophy, Wallet, Handshake } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { todayRo, addDays } from '@/lib/format';
 import { SECTIONS, sectionOf, sectionTitle, tally, variantLabel, isSettled, isWon, wonOdds, BANDS, inBand, early, oneDay, type Band, type SectionDef, type Tally } from '@/lib/sections';
@@ -15,6 +15,8 @@ import { CornerTrack, NearMiss, RuleCheck, TrackStats } from '@/components/ticke
 import type { CornerDoc, RuleDoc, TrackDoc } from '@/components/tickets/shared';
 import { Figures, Head, More, NavRow, PageTop, SecMark, Switcher, acc, oddTxt, resTone, resTxt } from '@/components/nova/ui';
 import { CornerTrialPage, cornerTrialLine, useCornerTrial } from '@/components/CornerTrial';
+import { AgreePage, agreeLine } from '@/components/AgreeStats';
+import { useAgree } from '@/lib/agree';
 import { ContestPage, contestLine, useContest } from '@/components/Contest';
 import { MoneyPage } from '@/components/MoneyPage';
 import { WinsHero } from '@/components/nova/Hero';
@@ -41,6 +43,7 @@ export default function StatsPage() {
   if (id === 'banca') return <Sub title="Banca și simulare" sub="Cât au adus biletele Robotului"><BankrollPanel /></Sub>;
   if (id === 'sanatate') return <Sub title="Sănătatea predicțiilor" sub="Cât de bine nimeresc șansele estimate"><SkillCard /><SignalsCard /><HealthReport /></Sub>;
   if (id === 'probacornere') return <Sub title="Proba la cornere" sub="Un model nou, urmărit înainte să ajungă pe bilete"><CornerTrialPage /></Sub>;
+  if (id === 'potriviri') return <Sub title="Ales de mai mulți" sub="Ajută când aplicația și Claude sau Muse aleg la fel?"><AgreePage /></Sub>;
   const sec = sectionOf(id);
   return sec ? <SectionStats key={sec.id} sec={sec} /> : <Hub />;
 }
@@ -54,6 +57,7 @@ function Hub() {
   const { lists, loading } = useSections();
   const contest = useContest().data;
   const trial = useCornerTrial();
+  const agree = useAgree();
   const wonAll = useMemo(() => allWon(lists), [lists]);
   const week = addDays(todayRo(), -6);
   const best = wonAll.filter((t) => t.kind !== 'pyramid').reduce<Ticket | null>((b, t) => (!b || wonOdds(t) > wonOdds(b) ? t : b), null);
@@ -92,6 +96,7 @@ function Hub() {
           <NavRow to="/statistici?rubrica=concurs" mark={<span className="nv-ico"><Swords /></span>} name="Concurs între metode" hint={contest?.methods?.length ? contestLine(contest) : 'Care rubrică alege cel mai bine'} />
           <NavRow to="/statistici?rubrica=banca" mark={<span className="nv-ico"><LineChart /></span>} name="Banca și simulare" hint="Cât a câștigat Robotul" />
           <NavRow to="/statistici?rubrica=sanatate" mark={<span className="nv-ico"><Activity /></span>} name="Sănătatea predicțiilor" hint="Șansa estimată față de cât a ieșit" />
+          {agree && <NavRow to="/statistici?rubrica=potriviri" mark={<span className="nv-ico"><Handshake /></span>} name="Ales de mai mulți" hint={agreeLine(agree)} />}
           {trial && <NavRow to="/statistici?rubrica=probacornere" mark={<span className="nv-ico"><Flag /></span>} name="Proba la cornere" hint={cornerTrialLine(trial)} />}
         </div>
       </section>

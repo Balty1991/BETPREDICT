@@ -192,3 +192,21 @@ def test_combine_builds_the_day_from_chosen_picks():
     assert C.combine(pool[:2]) == {}
     # selecția care „arată” 1,00 nu e crezută pe cuvânt; victoria SuperAvantaj are media ei
     assert C.cautious_q(1.005, 1.7, False) == (1 + 0.935) / 2 and C.cautious_q(1.02, 1.7, True) == 1.0
+
+
+def test_my_superavantaj_wins_pass_the_section_filter(monkeypatch):
+    import sys
+    from pathlib import Path
+
+    import numpy as np
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+    import claude_write_picks as W
+
+    monkeypatch.setattr(W, "pinnacle_dist", lambda *a: np.full(len(W.RES), 1 / len(W.RES)))
+    monkeypatch.setattr(W.SA, "inflated", lambda conn, xs, now: {x["m"].match_id for x in xs if x["m"].match_id == 9})
+    good = {"odds": 1.90, "p": 0.53, "sa": 0.02, "q": 1.007}
+    assert W.sa_problem(None, 1, "SB:Final|1", good, NOW) is None
+    assert "clasamentul" in W.sa_problem(None, 9, "SB:Final|1", good, NOW)
+    assert "filtrului" in W.sa_problem(None, 1, "SB:Final|1", {**good, "odds": 2.5}, NOW)
+    assert "filtrului" in W.sa_problem(None, 1, "SB:Final|2", {"odds": 1.9, "p": 0.56, "sa": 0.02, "q": 1.06}, NOW)  # fără avans 1,03: preț vechi

@@ -4,6 +4,7 @@ Intrare: {"day": "AAAA-LL-ZZ", "note": "...", "reasons": {"<match_id>|SB:<piaț�
           "tickets": [{"variant": "c10", "why": "...", "legs": ["<cheie>", ...]}]}
 Din 29.12.2026, forma obișnuită: {"day", "note", "picks": {"<cheie>": "motiv"}} — doar selecțiile alese, iar ``claude_tickets.combine`` le pune pe
 bilete în combinația care valorează cel mai mult la 1 leu (de la 1,42, cel mult jumătate SuperAvantaj, fără rambursare). La un meci pot fi mai multe variante.
+„dropped”: {"<cheie>": "de ce"} (opțional) = selecții bune la preț, scoase după știri; nu intră pe bilete, dar se urmăresc.
 Cheile „SB:” sunt cele din dosar (rândurile „*”, orice piață de goluri); merge și forma veche „<match_id>|<piață>|<linie>|<selecție>”.
 Biletele zilei deja scrise la alte variante rămân. Refuză selecțiile fără preț corect, din afara regulilor de structură sau folosite de mai mult de 2 ori.
 Refuză și meciurile cu oferta Superbet citită acum mai mult de ``OFFER_MAX_H`` ore. Un meci apare pe cel mult 2 bilete ale zilei, socotind și variantele scrise mai devreme, iar meciurile de pe biletul ~10 nu se repetă:
@@ -19,14 +20,42 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from betpredict.builder import match_cap  # noqa: E402
-from betpredict.builder.claude_markets import price_pick  # noqa: E402
+from betpredict.builder import match_cap, sa_tickets as SA  # noqa: E402
+from betpredict.builder.claude_markets import RES, pinnacle_dist, price_pick  # noqa: E402
 from betpredict.builder.claude_tickets import MIN_ODDS, MIN_VALUE, OFFER_MAX_H, PICKS_PATH, SHAPES, TARGETS, _load_picks, combine, fair_board, offer_age_h  # noqa: E402
 from betpredict.builder.r2_tickets import value  # noqa: E402
 from betpredict.builder.week_tickets import PIN_MAX_H  # noqa: E402
 from betpredict.timeutil import canon_utc, ro_date_of  # noqa: E402
+
+
+# 3.01.2027, pe 2.866 de meciuri din 16.11–2.01: cât valorează selecția la alegere, atât valorează și la start, aproape unu la unu (0,94–0,96 → 0,949;
+# 0,96–0,98 → 0,964; 0,98–1,00 → 0,974–0,980). Deci prețul alege, nu impresia; pe 7 selecții, de la 0,95 la 0,97 biletul valorează cu 15% mai mult.
+MIN_Q = 0.96
+
+
+def sa_problem(conn: sqlite3.Connection, mid: int, rest: str, b: dict, now: datetime) -> Optional[str]:
+    """Filtrul rubricii SuperAvantaj, și pentru alegerile mele: victoriile alese doar de mine valorau 0,973 ± 0,018 la start (11), ale aplicației 1,000 ± 0,009 (50)."""
+    p0, home = b["p"] - b["sa"], rest.endswith("|1")
+    if b["odds"] > SA.ODDS[1] or not SA.QMIN <= p0 * b["odds"] <= SA.QMAX or b["q"] < SA.QSA:
+        return f"victorie SuperAvantaj în afara filtrului (q {b['q']:.3f}, fără avans {p0 * b['odds']:.3f})"
+    g = pinnacle_dist(conn, mid, canon_utc((now - timedelta(hours=PIN_MAX_H)).isoformat()), canon_utc(now.isoformat()))
+    rival = float(g[RES == (2 if home else 0)].sum()) if g is not None else None
+    cand = {"m": SimpleNamespace(match_id=mid), "selection": "HOME" if home else "AWAY", "p0": p0, "rival": rival}
+    return "clasamentul o arată mult mai bună decât cota: casa știe ceva" if SA.inflated(conn, [cand], now) else None
+
+
+def dropped(conn: sqlite3.Connection, keys: dict, now: datetime) -> list:
+    """Selecțiile bune la preț, scoase după știri sau absențe, cu prețul de atunci: ``claude_review`` arată mai târziu dacă am avut dreptate."""
+    out = []
+    for key, why in keys.items():
+        mid, rest = key.split("|", 1)
+        b = price_pick(conn, int(mid), rest, canon_utc((now - timedelta(hours=PIN_MAX_H)).isoformat()), canon_utc(now.isoformat()))
+        if b:
+            out.append({"match_id": int(mid), "selection": rest, "odds": b["odds"], "p": b["p"], **({"refund": b["refund"]} if b.get("refund", 0) > 0.0005 else {}), "why": why})
+    return out
 
 
 def check_overlap(tickets: list) -> None:
@@ -49,8 +78,8 @@ def from_picks(conn: sqlite3.Connection, picks: dict, now: datetime) -> list:
         no = ("fără meci, ofertă sau preț corect" if not m or not b else f"oferta nu e citită în ultimele {OFFER_MAX_H} ore" if age is None or age > OFFER_MAX_H
               else "a început" if canon_utc(m[0]) <= canon_utc(now.isoformat()) else "cu rambursare" if b.get("refund", 0) > 0.01
               else f"cota {b['odds']} în afara {MIN_ODDS}–2.60" if not MIN_ODDS <= b["odds"] <= 2.60
-              else f"q {b['q']:.3f} în afara regulilor" if not 0.94 <= b["q"] < (1.03 if sa else 1.01)
-              else f"meciul e deja pe {match_cap.MATCH_CAP} bilete" if not cap.free(int(mid)) or sa and sa_on[int(mid)] >= match_cap.MATCH_CAP else None)
+              else f"q {b['q']:.3f} în afara regulilor" if not MIN_Q <= b["q"] < (1.03 if sa else 1.01)
+              else f"meciul e deja pe {match_cap.MATCH_CAP} bilete" if not cap.free(int(mid)) or sa and sa_on[int(mid)] >= match_cap.MATCH_CAP else sa_problem(conn, int(mid), rest, b, now) if sa else None)
         if no:
             print(f"lăsată: {key}: {no}")
             continue
@@ -110,7 +139,7 @@ def main(db: str, src: str) -> None:
         assert t["variant"] in dict(TARGETS)
         print(f"{t['variant']}: {len(legs)} selecții, cotă {total:.2f}, 1 la {1 / p:.0f}")
         out.append({"variant": t["variant"], "why": t["why"], "legs": legs})
-    doc["days"][spec["day"]] = {"note": spec["note"], "tickets": out + kept}
+    doc["days"][spec["day"]] = {"note": spec["note"], "tickets": out + kept, **({"dropped": gone} if (gone := dropped(conn, spec.get("dropped") or {}, now)) else {})}
     PICKS_PATH.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 

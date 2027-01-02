@@ -12,6 +12,10 @@ Ce s-a verificat (27.12.2026), ca să nu se aleagă după impresii:
     față de 0,959 la scorul final. Șansa asta e deja în p și q;
   * la aceeași cotă de bilet, mai puține selecții la 1,9–2,5 dau șansă cu ~10–20% mai mare decât multe la 1,6.
 
+  * 3.01.2027, 2.866 de meciuri: valoarea de la alegere se regăsește la start aproape unu la unu, deci sub 0,96 nu se mai arată; la goluri mișcarea
+    Pinnacle din ultimele 24 h nu schimbă nimic (sub 0,5%), la victorii contează cam 1%; cotele peste 1,90 sunt plătite cu ~1% mai slab.
+  * „✗” la o victorie SA = n-ar trece de filtrul rubricii (preț vechi sau echipă umflată de clasament); nu intră pe bilete.
+
     python scripts/claude_dossier.py --db data.db --hours 48
 """
 from __future__ import annotations
@@ -30,6 +34,7 @@ from betpredict.builder.claude_markets import best_markets  # noqa: E402
 from betpredict.builder.claude_tickets import OFFER_MAX_H, fair_board, offer_age_h  # noqa: E402
 from betpredict.builder.week_tickets import PIN_MAX_H  # noqa: E402
 from betpredict.timeutil import canon_utc  # noqa: E402
+from claude_write_picks import MIN_Q, sa_problem  # noqa: E402
 
 
 def side(ctx: dict, k: str) -> str:
@@ -103,7 +108,7 @@ def main() -> None:
         board = fair_board(conn, m["id"], now, a.max_age)
         opts = [b for b in board if 1.60 <= b["odds"] <= 2.45 and 0.925 <= b["q"] < 0.98]
         best = best_markets(conn, m["id"], canon_utc((now - timedelta(hours=a.max_age)).isoformat()), canon_utc(now.isoformat()), 1.42, 2.6, 14)
-        best = [b for b in best if b["q"] >= 0.94]
+        best = [b for b in best if b["q"] >= MIN_Q]
         if not opts and not best:
             continue
         ctx = json.loads(m["context_json"] or "{}")
@@ -128,7 +133,7 @@ def main() -> None:
         print("  →", " ; ".join(f"{b['market']}|{b['line']:g} {b['selection']} @{b['odds']:.2f} p{b['p']:.0%} q{b['q']:.3f}" for b in opts))
         for b in best:
             print(f"  * {b['key'][3:]} @{b['odds']:.2f} p{b['p']:.0%}" + (f" ramb{b['refund']:.0%} (nu intră pe bilete)" if b["refund"] > .005 else "") + f" q{b['q']:.3f}"
-                  + (f"  SA (+{b['sa']:.1%} din 2 goluri avans, inclus în q)" if b.get("sa") else ""))
+                  + (f"  SA (+{b['sa']:.1%} din 2 goluri avans, inclus în q)" + (f" ✗ {no}" if (no := sa_problem(conn, m['id'], b['key'][3:], b, now)) else "") if b.get("sa") else ""))
         for n, i, pr, ev in conn.execute("SELECT name, info, price, ev FROM sb_boost WHERE match_id=? AND last_seen>=? AND ev>0", (m["id"], canon_utc((now - timedelta(hours=3)).isoformat()))):
             print(f"  + cotă mărită: {n} {i or ''} @{pr:.2f} ev{ev:+.1%}")
     print(f"\nSărite, deja pe {match_cap.MATCH_CAP} bilete în joc: {len(full)}")

@@ -830,6 +830,12 @@ def publish_tickets(conn: sqlite3.Connection, out_root: Path, days: List[date], 
         write_json(out_root / "api" / "stats" / "robot2.json", compare_doc(hist_json, values))
     except Exception as exc:  # noqa: BLE001
         _soft("Robot 2 față de Robot", exc)
+    try:
+        from betpredict.publish.agree import doc as agree_doc
+
+        write_json(out_root / "api" / "agree.json", agree_doc(conn, hist_json, values))
+    except Exception as exc:  # noqa: BLE001
+        _soft("potrivirea analizelor", exc)
     # Rezultatele selecțiilor (aceleași 90 de zile ca history.json; biletele mele „Plasat” pot fi vechi de o lună+), pentru decontarea biletelor mele în aplicație: în loc de
     # history.json întreg (~10 MB, secunde de așteptare pe telefon), un fișier mic doar cu meci/piață/rezultat.
     write_json(out_root / "api" / "tickets" / "leg_results.json", leg_results_doc(hist_json, today))

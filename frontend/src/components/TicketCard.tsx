@@ -21,6 +21,7 @@ import { isWeek } from '@/lib/board';
 import { useNow } from '@/lib/clock';
 import { InsurePanel } from './InsurePanel';
 import { LastLegBox } from './LastLeg';
+import { AlsoBy } from './AgreeStats';
 import { askWeak } from '@/lib/weakAsk';
 import { ticketValue } from '@/lib/value';
 
@@ -323,6 +324,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode, stake 
                 {l.home} – {l.away}{l.score ? <b className="num ml-1">{l.score}</b> : null}{l.sa_saved ? <span className="ml-1 text-win">· a condus cu 2 goluri</span> : null}
               </Link>
               <div className="num mt-0.5 text-[11px] font-medium text-muted-foreground">{roKickoff(l.kickoff_utc)}{l.absences ? ` · absenți ${l.absences.home}–${l.absences.away}` : ''}</div>
+              <AlsoBy t={t} l={l} />
               {l.reasons?.[0] && t.kind === 'claude' ? <div className="mt-0.5 text-[12px] leading-snug text-muted-foreground">{l.reasons.slice(0, 2).join(' · ')}</div> : null}
               {l.unavailable && <div className="mt-0.5 text-[11px] font-bold text-loss">Nu se mai poate pune pe Superbet acum</div>}
               {!l.unavailable && l.odds_now ? <div className="mt-0.5 text-[11px] font-bold text-warn">Cota pe Superbet acum: {fo(l.odds_now)}</div> : null}
@@ -548,6 +550,7 @@ export function HeroTicket({ t, eyebrow, stake, odd }: { t: Ticket; eyebrow?: st
                   {l.home} – {l.away}{l.score ? <b className="num ml-1">{l.score}</b> : null}{l.sa_saved ? <span className="ml-1 text-win">· a condus cu 2 goluri</span> : null}
                 </Link>
                 {l.league && <div className="truncate text-[11px] text-muted-foreground">{l.league}</div>}
+                <AlsoBy t={t} l={l} />
                 {l.unavailable && <div className="text-[11px] font-bold text-loss">Nu se mai poate pune pe Superbet acum</div>}
                 {!l.unavailable && l.odds_now ? <div className="text-[11px] font-bold text-warn">Cota acum: {fo(l.odds_now)}</div> : null}
               </div>

@@ -48,6 +48,21 @@ def main(db: str) -> None:
                 print(f"{day} {t['variant'][0]} {x['home']} - {x['away']} | {x['selection']} @{x['odds']:.2f} p{x['p']:.0%} | {r[0]} | valoare {q0:.3f} → "
                       + (f"{q1:.3f}" if q1 else "?"))
                 tot[t["variant"][0]].append((WIN[r[0]], x["p"], q0, q1))
+    gone = []
+    for day, doc in sorted((_load_picks().get("days") or {}).items()):
+        for x in doc.get("dropped") or []:
+            m = conn.execute("SELECT kickoff_utc FROM match WHERE id=?", (x["match_id"],)).fetchone()
+            if not m or canon_utc(m[0]) > canon_utc(datetime.now(timezone.utc).isoformat()):
+                continue
+            ko = datetime.fromisoformat(m[0].replace("Z", "+00:00"))
+            g, v = pinnacle_dist(conn, x["match_id"], canon_utc((ko - timedelta(hours=6)).isoformat()), canon_utc(ko.isoformat())), payoff(*MS.split_key(x["selection"]))
+            if g is not None and v:
+                q0 = x["p"] * x["odds"] + x.get("refund", 0)
+                q1 = (float(g @ v[0]) + _sa_add(conn, x["match_id"], g, *MS.split_key(x["selection"]))) * x["odds"] + float(g @ v[1])
+                gone.append((q0, q1))
+                print(f"{day} scoasă {x['match_id']} {x['selection']} | valoare {q0:.3f} → {q1:.3f} | {x['why']}")
+    if gone:
+        print(f"\nscoase după știri: {len(gone)}, valoare la alegere {sum(a for a, _ in gone) / len(gone):.3f}, la închidere {sum(b for _, b in gone) / len(gone):.3f} (scăzută = bine că le-am scos)")
     for s, v in tot.items():
         c = [(a, b) for *_, a, b in v if b]
         exp, sd = sum(p for _, p, *_ in v), math.sqrt(sum(p * (1 - p) for _, p, *_ in v))
