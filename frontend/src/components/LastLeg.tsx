@@ -69,7 +69,8 @@ export function LastLegBox({ t, className }: { t: Ticket; className?: string }) 
             <button type="button" className="btn btn-primary" disabled={!chosen?.h} onClick={save}>{chosen?.h ? `Am pus ${lei(chosen.h)}` : 'Am pus contra'}</button>
           </div>
         </>}
-      </> : <p>La pariul ăsta nu există un singur pariu opus. Biletul valorează acum cam <b className="num">{round(worthNow(pay, doc?.odds[legKey(l)] ?? Number(l.odds)))}</b>: ia Cash Out doar dacă îți dă aproape de atât.</p>}
+      </> : !doc?.opp || (l.kickoff_utc && Date.parse(l.kickoff_utc) - now > 23 * 36e5) ? <p>Contra și cota ei apar aici în ziua meciului, la următoarea actualizare.</p>
+        : <p>La pariul ăsta nu există un singur pariu opus. Biletul valorează acum cam <b className="num">{round(worthNow(pay, doc?.odds[legKey(l)] ?? Number(l.odds)))}</b>: ia Cash Out doar dacă îți dă aproape de atât.</p>}
     </section>
   );
 }

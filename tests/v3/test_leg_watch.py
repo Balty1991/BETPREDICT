@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 
 from betpredict.publish.leg_watch import doc, key, last_legs, opposite
+from betpredict.publish.outputs import SB_ROBOT
 from betpredict.store import repo
 from betpredict.store.db import connect, init_db
 
@@ -49,3 +50,18 @@ def test_results_of_settled_legs_reach_the_phone():
         conn.execute("INSERT INTO match(id, kickoff_utc, home_name, away_name, status) VALUES (?,?,'A','B','notstarted')", (i, ko))
         conn.execute("INSERT INTO ticket_leg(ticket_id, match_id, market, selection, odds, result) VALUES (1,?,'over_under|2.5','UNDER',1.5,?)", (i, res))
     assert last_legs(conn, NOW)[1] == {"1|over_under|2.5|UNDER": "won"}
+
+
+def test_opposite_stays_without_price_after_kickoff():
+    conn = connect(":memory:")
+    init_db(conn)
+    conn.execute("ALTER TABLE sb_offer ADD COLUMN ref TEXT")  # coloana o adaugă citirea ofertei Superbet
+    conn.execute("INSERT INTO ticket(id, day, kind, variant, total_odds, status, created_at) VALUES (1,'2026-12-28','acca_sa','sa10',4,'pending','2026-12-28T05:00:00Z')")
+    for i, ko in ((1, "2026-12-28T15:00:00Z"), (2, "2026-12-28T17:30:00Z")):
+        conn.execute("INSERT INTO match(id, kickoff_utc, home_name, away_name, status) VALUES (?,?,'A','B','notstarted')", (i, ko))
+        conn.execute("INSERT INTO ticket_leg(ticket_id, match_id, market, selection, odds) VALUES (1,?,'1x2','HOME',2.0)", (i,))
+        for m, o, price in (("Final", "1", 2.0), ("Șansă dublă", "X2", 1.7)):
+            conn.execute("INSERT INTO sb_offer(match_id, market_id, market_name, outcome, price, observed_at) VALUES (?,?,?,?,?,'2026-12-28T14:50:00Z')",
+                         (i, SB_ROBOT["1x2"] if m == "Final" else None, m, o, price))
+    o = last_legs(conn, NOW)[0]
+    assert o["1|1x2|0|HOME"] == {"m": "Șansă dublă", "o": "X2"} and o["2|1x2|0|HOME"]["p"] == 1.7

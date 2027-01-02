@@ -22,6 +22,7 @@ READ_MAX_H = 2      # cota citită mai demult nu spune cum e acum
 OPP_H = 24
 OPP_READ_H = 8
 RES_H = 36
+LIVE_H = 2.5          # cât durează un meci: pariul opus rămâne scris, dar fără cotă (se mișcă)
 DROP = 0.05         # de la câte puncte pierdute se anunță
 
 
@@ -73,17 +74,17 @@ def last_legs(conn: sqlite3.Connection, now: datetime) -> Tuple[Dict[str, Any], 
     opp: Dict[str, Any] = {}
     offers: Dict[int, Dict[Tuple[str, str], Tuple[float, str]]] = {}
     for t in cur.execute("""SELECT * FROM ticket WHERE status='pending' AND id IN (SELECT l.ticket_id FROM ticket_leg l JOIN match m ON m.id=l.match_id
-                            WHERE l.result IS NULL AND m.kickoff_utc>? AND m.kickoff_utc<=?)""", (iso(0), iso(OPP_H))).fetchall():
+                            WHERE l.result IS NULL AND m.kickoff_utc>? AND m.kickoff_utc<=?)""", (iso(-LIVE_H), iso(OPP_H))).fetchall():
         for x in ticket_json(conn, t, with_reasons=False)["legs"]:
             k, pk, mid = key(x["match_id"], x["market"], x["line"], x["selection"]), x.get("sb_pick"), x["match_id"]
-            if k in opp or x["result"] or not pk or not iso(0) < x["kickoff_utc"] <= iso(OPP_H):
+            if k in opp or x["result"] or not pk or not iso(-LIVE_H) < x["kickoff_utc"] <= iso(OPP_H):
                 continue
             if mid not in offers:
                 offers[mid] = {(norm(r[0]), norm(r[1])): (float(r[2]), r[3]) for r in conn.execute(
                     "SELECT market_name, outcome, price, observed_at FROM sb_offer WHERE match_id=? AND observed_at>=?", (mid, iso(-OPP_READ_H))) if r[2] and r[2] > 1}
             o = opposite(norm(pk["market"]), norm(pk["outcome"]), x["home"], x["away"], offers[mid])
             if o:
-                got = offers[mid].get(o)
+                got = offers[mid].get(o) if x["kickoff_utc"] > iso(0) else None
                 opp[k] = {"m": o[0], "o": o[1], **({"p": round(got[0], 2), "at": got[1]} if got else {})}
     res = {key(r[0], r[1].partition("|")[0], r[1].partition("|")[2] or 0, r[2]): r[3] for r in conn.execute(
         """SELECT l.match_id, l.market, l.selection, l.result FROM ticket_leg l JOIN ticket t ON t.id=l.ticket_id JOIN match m ON m.id=l.match_id
