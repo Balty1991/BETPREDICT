@@ -383,12 +383,8 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 .pk-dayb { display: flex; flex: none; flex-direction: column; align-items: center; justify-content: center; min-width: 60px; min-height: 46px; padding: 0 10px; border: 1px solid hsl(var(--nv-line)); border-radius: 16px; line-height: 1.2; }
 .pk-dayb span { font-size: 12px; color: hsl(var(--muted-foreground)); } .pk-dayb b { font-size: 14px; font-weight: 650; }
 .pk-dot { width: 8px; height: 8px; flex: none; border-radius: 9px; background: hsl(var(--acc)); }
-.pk-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-@media (min-width: 900px) { .pk-list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } .pk-day { grid-column: 1 / -1; } }
+@media (min-width: 900px) { .pk-day { grid-column: 1 / -1; } }
 .pk-day { padding: 10px 2px 0; font-size: 17px; font-weight: 650; }
-.pk-card { position: relative; padding: 0 12px 0 14px; border: 1px solid hsl(var(--acc) / 0.2); border-radius: 24px; background: radial-gradient(75% 130% at 0% 0%, hsl(var(--acc) / 0.2), transparent 70%), hsl(var(--nv-surface)); box-shadow: inset 0 1px 0 hsl(var(--nv-top)), 0 14px 30px -22px rgb(0 0 0 / 0.8); }
-:root:not(.dark) .pk-card { background: radial-gradient(75% 130% at 0% 0%, hsl(var(--acc) / 0.1), transparent 70%), hsl(var(--nv-surface)); box-shadow: 0 1px 2px rgb(40 30 90 / 0.05), 0 12px 28px -20px rgb(60 40 150 / 0.35); }
-.pk-card.is-on { border-color: hsl(var(--win) / 0.6); }
 .pk-main { display: flex; flex: 1; min-width: 0; align-items: center; gap: 13px; padding: 13px 0; text-align: left; }
 .pk-chance { display: grid; flex: none; justify-items: center; gap: 4px; } .pk-chance > small { font-size: 12px; line-height: 1; color: hsl(var(--muted-foreground)); }
 .pk-hit { font-size: 14px; line-height: 1.45; color: hsl(var(--muted-foreground)); } .pk-hit b { color: hsl(var(--foreground)); }
@@ -397,7 +393,6 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 .pk-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); filter: drop-shadow(0 0 7px hsl(var(--acc) / 0.35)); }
 .pk-ring circle { fill: none; stroke: hsl(var(--acc) / 0.16); stroke-width: 4.5; } .pk-ring .on { stroke: hsl(var(--acc)); stroke-linecap: round; }
 .pk-pick { display: block; margin-bottom: 5px; font-size: 16.5px; font-weight: 680; line-height: 1.2; letter-spacing: -0.01em; }
-.pk-team { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 14px; line-height: 1.5; } .pk-team > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pk-crest { display: grid; flex: none; place-items: center; width: 18px; height: 18px; border-radius: 9px; font-size: 10px; font-weight: 700; color: hsl(var(--acc)); background: hsl(var(--acc) / 0.16); } .pk-crest:has(img) { background: none; border-radius: 0; } .pk-crest img { width: 18px; height: 18px; object-fit: contain; }
 .pk-sub { display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; line-height: 1.35; color: hsl(var(--muted-foreground)); } .pk-sub b { color: hsl(var(--foreground)); }
 .pk-sub .pk-sa { font-weight: 600; color: hsl(var(--sec-sa)); }
@@ -436,6 +431,8 @@ a.nv-row:active, button.nv-row:active { background: hsl(var(--accent)); }
 .tp-list { overflow: hidden; border: 1px solid hsl(var(--nv-line)); border-radius: 26px; background: hsl(var(--nv-surface)); box-shadow: inset 0 1px 0 hsl(var(--nv-top)), 0 14px 30px -22px rgb(0 0 0 / 0.8); }
 .tp-list.tp-flat { border: 0; border-radius: 0; background: none; box-shadow: none; } .tp-list .pk-day { padding: 16px 16px 6px; }
 .tp-row { position: relative; padding: 0 12px 0 14px; } .tp-row + .tp-row { border-top: 1px solid hsl(var(--nv-line)); } .tp-flat .tp-row { padding: 0; }
+.tp-cell + .tp-cell, .tp-cell .tp-row + .tp-row { border-top: 1px solid hsl(var(--nv-line)); }
+.tp-spot-head .pk-sa { color: hsl(var(--sec-sa)); } .tp-spot > .pk-link { min-height: 44px; margin: -8px 0 -10px; }
 .tp-row.is-on { background: hsl(var(--win) / 0.07); }
 .tp-row .pk-ring { width: 48px; height: 48px; font-size: 15.5px; } .tp-row .pk-pick { margin-bottom: 3px; font-size: 16px; text-wrap: pretty; } .tp-row .pk-odd { width: 70px; min-height: 52px; border-radius: 16px; font-size: 18px; }
 .tp-match { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 1.4; color: hsl(var(--foreground) / 0.86); }

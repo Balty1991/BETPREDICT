@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useAsync, getJSON } from '@/lib/fetcher';
 import { SbPickButton } from '@/components/SuperbetLink';
 import { useDays } from '@/lib/hooks';
-import { roDay } from '@/lib/format';
-import { PickRow } from '@/components/PickRow';
+import { dayLabel, roDay } from '@/lib/format';
+import { LineRow, ListHead, SpotCard } from '@/components/PickRow';
 import type { Match, Prediction } from '@/lib/types';
 import { toLeg } from '@/components/MatchCard';
 import { cn } from '@/lib/utils';
@@ -51,7 +51,6 @@ const GROUPS: Array<[string, string, string[]]> = [
   ['cartonase', 'Cartonașe', ['YC35', 'YC45', 'YCU45', 'YCU55', 'BOTH15', 'HY15', 'AY15', 'HY25', 'AY25']],
   ['echipe', 'Pe echipă', ['HO05', 'HO15', 'AO05', 'AO15', 'HG13', 'AG13', 'BB_HG13_U35', 'BB_AG13_U35', 'BB_HG14_U45', 'BB_AG14_U45']],
 ];
-const ICON: Record<string, string> = { all: '◎', masurat: '●', reprize: '⏱', combo: '🔗', interval: '↔', r1_cornere: '⚑', cornere: '⛳', cartonase: '🟨', echipe: '⚽' };
 const SHORT: Record<string, string> = { BB_G05_C75: 'Gol + 7,5 cornere', H13x2: '1-3 fiecare repriză', R1R2: 'Gol ambele reprize', BB_H13x2_O15: '1-3 reprize & 1.5',
   R1O15: 'R1 0.5 & 1.5', R1O25: 'R1 0.5 & 2.5', GGO25: 'GG sau 2.5', GG: 'GG', YC35: 'Peste 3.5', YC45: 'Peste 4.5', YCU45: 'Sub 4.5', YCU55: 'Sub 5.5', BOTH15: 'Fiecare 1.5+', HY15: 'Gazde 1.5+', AY15: 'Oaspeți 1.5+', HY25: 'Gazde 2.5+', AY25: 'Oaspeți 2.5+', HO05: 'Gazdele marchează', HO15: 'Gazde 1.5+ goluri', AO05: 'Oaspeții marchează', AO15: 'Oaspeți 1.5+ goluri', DCX2_O15: 'X2 & 1.5', DC1X_O15: '1X & 1.5', DC12_O15: '12 & 1.5', H1O05: 'R1 Peste 0.5', H1O15: 'R1 Peste 1.5', H2G13: 'R2 1-3', G13: '1-3', G24: '2-4', G25: '2-5', H1CLT5: 'sub 5', H1C56: '5-6', H1C7P: '7+',
   H1C25: 'Peste 2.5', H1C35: 'Peste 3.5', H1U65: 'Sub 6.5', BB_H1C25_U65: 'Interval 3-6', BB_H1C25_U75: 'Interval 3-7',
@@ -197,54 +196,41 @@ export function SupersocialList({ day = null, today }: { day?: string | null; to
       .map((rs) => [...rs].sort((a, b) => Number(b.key === 'BB_G05_C75') - Number(a.key === 'BB_G05_C75') || b.p - a.p))
       .sort((a, b) => Number(live(b[0].kickoff_utc)) - Number(live(a[0].kickoff_utc)) || Number(b[0].key === 'BB_G05_C75') - Number(a[0].key === 'BB_G05_C75') || a[0].kickoff_utc.localeCompare(b[0].kickoff_utc));
   }, [rows, now]);
+  const spot = cards.find(([r]) => Date.parse(r.kickoff_utc) > now && !!r.odds && !r.est && !r.suspect && byId.has(r.match_id));
   if ((!heavy && feed.loading) || (heavy && q.loading)) return <div className="card p-4 text-sm text-muted-foreground">Se încarcă…</div>;
   if (heavy && !q.data) return <div className="card p-4 text-sm text-muted-foreground">Predicțiile nu sunt publicate încă.</div>;
   if (day && today && day < today) return <div className="card p-4 text-sm text-muted-foreground">Aici apar doar meciurile care urmează.</div>;
   if (day && !pool.length) return <div className="card p-4 text-sm text-muted-foreground">Pentru ziua asta nu e încă oferta Superbet citită: piețele astea apar pentru azi și mâine.</div>;
   return (
-    <div className="space-y-2 overflow-x-hidden">
-      {g === 'masurat' && !more ? (
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-[12px] text-muted-foreground">Doar Peste 0,5 goluri + Peste 7,5 cornere.</p>
-          <button type="button" className="btn btn-outline min-h-9 shrink-0 px-3 text-xs" onClick={() => setMore(true)}>Alte piețe</button>
+    <div className="space-y-4">
+      {(g !== 'masurat' || more) && (
+        <div className="pk-chips" role="group" aria-label="Piață">
+          {GROUPS.map(([id, l, ks]) => (
+            <button key={id} type="button" className={cn('chip', g === id && 'chip-on')} aria-pressed={g === id} onClick={() => { setG(id); setK(''); setLimit(40); }}>
+              {l} <span className="num">{cnt((r) => id === 'all' ? playable(r) : !ks.length || ks.includes(r.key))}</span>
+            </button>
+          ))}
         </div>
-      ) : (
-      <div className="scrollbar-none -mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 pb-0.5">
-        {GROUPS.map(([id, l, ks]) => (
-          <button key={id} className={cn('chip shrink-0 snap-start whitespace-nowrap min-h-[40px]', g === id && 'chip-on')} aria-pressed={g === id}
-            onClick={() => { setG(id); setK(''); setLimit(40); }}>
-            <span aria-hidden>{ICON[id]}</span> {l}
-            <span className="num ml-1 rounded-full bg-white/10 px-1.5 text-[10px]">{cnt((r) => id === 'all' ? playable(r) : !ks.length || ks.includes(r.key))}</span>
-          </button>
-        ))}
-      </div>
       )}
-      {g !== 'masurat' && <p className="text-[12px] text-muted-foreground">Fără rezultate destule: nu le trata ca ponturi.</p>}
       {keys.length > 1 && (
-        <div className="scrollbar-none -mx-1 flex gap-1 overflow-x-auto px-1">
-          <button className={cn('chip shrink-0 whitespace-nowrap px-2.5 py-1 text-[11px] min-h-[34px]', !k && 'chip-on')} onClick={() => setK('')}>Toate</button>
-          {keys.map((x) => <button key={x} className={cn('chip shrink-0 whitespace-nowrap px-2.5 py-1 text-[11px] min-h-[34px]', k === x && 'chip-on')} aria-pressed={k === x}
-            onClick={() => { setK(x); setLimit(40); }}>{SHORT[x] ?? x} <span className="num opacity-70">{cnt((r) => r.key === x)}</span></button>)}
+        <div className="pk-chips" role="group" aria-label="Pariul exact">
+          <button type="button" className={cn('chip', !k && 'chip-on')} aria-pressed={!k} onClick={() => setK('')}>Toate</button>
+          {keys.map((x) => <button key={x} type="button" className={cn('chip', k === x && 'chip-on')} aria-pressed={k === x}
+            onClick={() => { setK(x); setLimit(40); }}>{SHORT[x] ?? x} <span className="num">{cnt((r) => r.key === x)}</span></button>)}
         </div>
       )}
-      {g !== 'masurat' && <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Șansă minimă">
+      {g !== 'masurat' && <div className="pk-chips" role="group" aria-label="Șansă minimă">
         {[0, 0.6, 0.7, 0.8, 0.9].map((x) => {
           const n = pool.filter((r) => (k ? r.key === k : g === 'all' ? playable(r) : keys.includes(r.key)) && passMin(r, x)).length;
-          return (
-            <button key={x} type="button" aria-pressed={minP === x} onClick={() => { setMinP(x); setLimit(40); }}
-              className={cn('pred-hud press !min-h-[54px] !py-1.5', minP === x && 'pred-hud-on')}>
-              <span className="num text-[15px] font-extrabold leading-none">{n}</span>
-              <span className="text-[10px] font-bold leading-tight text-muted-foreground">{x ? `${x * 100}%+` : 'Orice'}</span>
-            </button>
-          );
+          return <button key={x} type="button" className={cn('chip', minP === x && 'chip-on')} aria-pressed={minP === x} onClick={() => { setMinP(x); setLimit(40); }}>{x ? `Șansă ${x * 100}%+` : 'Orice șansă'} <span className="num">{n}</span></button>;
         })}
       </div>}
-      <div className="flex items-center gap-2 text-xs">
-        <span className="text-muted-foreground">{g === 'masurat'
-          ? <><b className="num text-foreground">{cards.length}</b> meciuri cu gol + 7,5 cornere</>
-          : <><b className="num text-foreground">{cards.length}</b> meciuri · <b className="num text-foreground">{rows.length}</b> selecții</>}</span>
-        <button aria-label="Informații" aria-expanded={info} onClick={() => setInfo(!info)}
-          className={cn('ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/10 text-sm', info && 'chip-on')}>ⓘ</button>
+      <ListHead n={cards.length} one="meci" many="meciuri" name={!day ? 'care urmează' : day === today ? 'azi' : dayLabel(day).toLowerCase()}>
+        {g === 'masurat' ? <>Cel puțin 1 gol și 8 cornere</> : <>Fără rezultate destule: nu sunt ponturi</>}
+      </ListHead>
+      <div className="pk-bar">
+        {g === 'masurat' && !more ? <button type="button" className="min-h-10 font-semibold text-primary" onClick={() => setMore(true)}>Alte piețe: cornere, reprize, cartonașe</button> : <span><b className="num text-foreground">{rows.length}</b> selecții</span>}
+        <button type="button" className="min-h-10 shrink-0 font-semibold text-primary" aria-expanded={info} onClick={() => setInfo(!info)}>Despre</button>
       </div>
       {minP >= 0.8 && rows.length > 0 && rows.every((r) => /^(C|H1|BB_C|BB_H1C|CU)/.test(r.key)) && (
         <p className="text-[11px] text-muted-foreground">Peste {minP * 100}% intră doar cornere: piețele de goluri pe reprize și intervale nu ajung atât de sus. Coboară pragul ca să le vezi.</p>
@@ -259,8 +245,11 @@ export function SupersocialList({ day = null, today }: { day?: string | null; to
           </div>
         </div>
       )}
-      <div className="pk-list">
-        {cards.slice(0, limit).map((rs) => <SsCard key={rs[0].match_id} rows={rs} m={byId.get(rs[0].match_id)} picks={picks} />)}
+      <div className="tp">
+        {spot && <SsCard key={spot[0].match_id} rows={spot} m={byId.get(spot[0].match_id)} picks={picks} spot />}
+        {cards.length > (spot ? 1 : 0) && <div className="tp-list">
+          {cards.filter((rs) => rs !== spot).slice(0, limit).map((rs) => <SsCard key={rs[0].match_id} rows={rs} m={byId.get(rs[0].match_id)} picks={picks} />)}
+        </div>}
       </div>
       {cards.length > limit && (
         <button type="button" className="btn btn-outline w-full" onClick={() => setLimit((n) => n + 40)}>
@@ -271,15 +260,14 @@ export function SupersocialList({ day = null, today }: { day?: string | null; to
   );
 }
 
-/** Un meci: cea mai sigură predicție sus, restul la buton. Același card ca în pagina Predicții. */
-function SsCard({ rows, m, picks }: { rows: Row[]; m?: Match; picks: Map<string, GenRow> }) {
+/** Un meci: cea mai sigură predicție sus, restul la buton. Același rând (sau card mare) ca în pagina Predicții. */
+function SsCard({ rows, m, picks, spot }: { rows: Row[]; m?: Match; picks: Map<string, GenRow>; spot?: boolean }) {
   const [more, setMore] = useState(false);
-  return (
-    <div className="space-y-2">
-      {(more ? rows : rows.slice(0, 1)).map((r) => <SsPick key={r.key} r={r} m={m} gen={picks.get(`${r.match_id}|${r.key}`)} />)}
-      {rows.length > 1 && <button type="button" onClick={() => setMore(!more)} className="min-h-10 px-3.5 text-[13.5px] font-semibold text-primary">{more ? 'Mai puține' : `Încă ${rows.length - 1} ${rows.length === 2 ? 'predicție' : 'predicții'} la meciul ăsta`}</button>}
-    </div>
-  );
+  const gen = (r: Row) => picks.get(`${r.match_id}|${r.key}`);
+  const btn = rows.length > 1 ? <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="pk-link">{more ? 'Mai puține' : `Încă ${rows.length - 1} ${rows.length === 2 ? 'predicție' : 'predicții'} la meciul ăsta`}</button> : null;
+  const rest = more ? rows.slice(1).map((r) => <SsPick key={r.key} r={r} m={m} gen={gen(r)} />) : null;
+  if (spot) return <><SsPick r={rows[0]} m={m} gen={gen(rows[0])} spot="Urmează" foot={btn} />{rest && <div className="tp-list">{rest}</div>}</>;
+  return <div className="tp-cell"><SsPick r={rows[0]} m={m} gen={gen(rows[0])} />{rest}{btn && <div className="px-4">{btn}</div>}</div>;
 }
 
 /** Selecția Stil ca predicție de bilet: „+ bilet” o pune pe biletul meu, cu piața Superbet pentru biletul precompletat. */
@@ -290,12 +278,14 @@ function asPrediction(r: Row, g?: GenRow): Prediction {
 }
 const SS_NAME = (r: Row) => NAME[r.key] ?? (r.label === r.key ? SHORT[r.key] ?? r.label : r.label);
 
-function SsPick({ r, m, gen }: { r: Row; m?: Match; gen?: GenRow }) {
+function SsPick({ r, m, gen, spot, foot }: { r: Row; m?: Match; gen?: GenRow; spot?: string; foot?: ReactNode }) {
   const measured = r.key === 'BB_G05_C75';
   const info = SB[r.key];
+  const row = { id: r.match_id, day: roDay(r.kickoff_utc), kickoff: r.kickoff_utc, home: r.home, away: r.away, homeLogo: m?.home.logo, awayLogo: m?.away.logo, league: m?.league.name,
+    pick: measured ? 'Peste 0,5 goluri + Peste 7,5 cornere' : SS_NAME(r), p: r.p, odds: r.odds, leg: m && r.odds && !r.est ? toLeg(m, asPrediction(r, gen)) : null };
+  if (spot) return <SpotCard {...row} tag={spot} foot={foot} />;
   return (
-    <PickRow id={r.match_id} day={roDay(r.kickoff_utc)} kickoff={r.kickoff_utc} home={r.home} away={r.away} homeLogo={m?.home.logo} awayLogo={m?.away.logo} league={m?.league.name}
-      pick={measured ? 'Peste 0,5 goluri + Peste 7,5 cornere' : SS_NAME(r)} p={r.p} odds={r.odds} leg={m && r.odds && !r.est ? toLeg(m, asPrediction(r, gen)) : null} started={Date.parse(r.kickoff_utc) <= START}
+    <LineRow {...row} started={Date.parse(r.kickoff_utc) <= START}
       badge={(r.suspect || r.est) && <span className="text-warn"> · {r.suspect ? 'cotă prea bună, verific-o' : 'cotă estimată'}</span>}
       more={<>
         {info && <p>{info.what}</p>}

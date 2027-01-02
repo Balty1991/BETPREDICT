@@ -8,14 +8,14 @@ import { useDay, useDays, useStuck } from '@/lib/hooks';
 import { useAsync, getJSON } from '@/lib/fetcher';
 import { loadDayIndex } from '@/lib/data';
 import { actions, DEFAULT_SETTINGS, useStore } from '@/lib/store';
-import { addDays, todayRo, longDay, roDay, roDateTime } from '@/lib/format';
+import { addDays, todayRo, longDay, roDay } from '@/lib/format';
 import { MARKET_GROUPS, SAFE_GOALS, isFinished, isStarted, passesSafeGoal, safeGoalKind, superbetPrice } from '@/lib/markets';
 import { Segmented, Loading, Empty, Notice, Sheet } from '@/components/kit';
 import { confidence, isHighSafety, safetyOf } from '@/lib/ui';
 import { isRecommended, REC } from '@/lib/rules';
 import { compareOffers, withBest, MEASURED_KEY, measuredPrediction, type MeasuredRow } from '@/lib/offer';
 import { MatchCard, sbEdge } from '@/components/MatchCard';
-import { MatchPickRow } from '@/components/PickRow';
+import { ListHead, MatchPickRow } from '@/components/PickRow';
 import { LoadMore } from '@/components/LoadMore';
 import type { Match, Prediction } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -197,6 +197,9 @@ export default function PredictionsPage() {
   const flat = useMemo(() => filtered.flatMap(({ m, ps }) => ps.map((p) => ({ m, p }))).sort((a, b) => sort === 'time' && !onlySbBeats ? Number(b.p.odds != null) - Number(a.p.odds != null) || a.m.kickoff_utc.localeCompare(b.m.kickoff_utc) : sortP(a.p, b.p)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filtered, sort]);
+  // cardul mare: primul meci din listă care se mai poate juca
+  const spot = filtered.find((x) => x.ps.length > 0 && x.ps[0].odds != null && !isStarted(x.m));
+  const ended = filtered.map((x) => x.ps[0]?.result).filter((r) => r === 'won' || r === 'lost');
   const nPred = flat.length;
   // meciuri ascunse doar de cota minimă din Setări (Alin, 2.01.2027: la 1,80+ rămânea un singur meci din 83, fără nicio explicație)
   const shown = new Set(filtered.map(({ m }) => m.id));
@@ -346,7 +349,10 @@ export default function PredictionsPage() {
           </>}
         </Notice>
       )}
-      {catalog && filtered.length > 0 && <p className="pk-bar !justify-start !gap-1"><b className="num text-foreground">{view === 'flat' ? nPred : filtered.length}</b> {view === 'flat' ? 'predicții' : filtered.length === 1 ? 'meci' : 'meciuri'}{!isAll && day.data?.generated_at && <> · actualizat {roDateTime(day.data.generated_at)}</>}{offerOpen && view === 'match' && best && best.all.n >= best.min && <> · ies {Math.round((best.all.won / best.all.n) * 100)} din 100</>}</p>}
+      {catalog && filtered.length > 0 && <ListHead n={view === 'flat' ? nPred : filtered.length} one={view === 'flat' ? 'predicție' : 'meci'} many={view === 'flat' ? 'predicții' : 'meciuri'}
+        name={isAll ? 'pe toate zilele' : date === today ? 'azi' : date === addDays(today, 1) ? 'mâine' : date === addDays(today, -1) ? 'ieri' : longDay(date).toLowerCase()}>
+        {offerOpen && view === 'match' && (ended.length >= 5 ? <><b>{ended.filter((r) => r === 'won').length} din {ended.length}</b> au ieșit {date < today && !isAll ? '' : 'până acum'}</> : best && best.all.n >= best.min ? <>Au ieșit <b>{Math.round((best.all.won / best.all.n) * 100)} din 100</b> până acum</> : <>Regula a scos <b>71 din 100</b> la verificare</>)}
+      </ListHead>}
 
       {topMode ? <RecommendedList day={isAll ? null : date} today={today} /> : ssMode ? <SupersocialList day={isAll ? null : date} today={today} /> : expMode ? <Suspense fallback={<Loading />}><ExperimentalMarkets day={isAll ? null : date} /></Suspense> : loadingList ? <Loading /> : !matches.length ? (
         <Empty title="Nu există meciuri publicate pentru această zi" icon={<CalendarDays className="h-6 w-6" />}>Alege altă zi. Programul se publică pe ±7 zile.</Empty>
@@ -362,13 +368,17 @@ export default function PredictionsPage() {
           ) : <button type="button" className="btn btn-outline mt-1 min-h-11" onClick={reset}>Resetează filtrele</button>}
         </Empty>
       ) : view === 'match' ? (
-        <div className="pk-list">
-          {filtered.slice(0, limit * 2).map(({ m, ps }, i, arr) => (
-            <Fragment key={m.id}>
-              {isAll && sort === 'time' && (i === 0 || roDay(arr[i - 1].m.kickoff_utc) !== roDay(m.kickoff_utc)) && <div className="pk-day">{roDay(m.kickoff_utc) === today ? 'Azi' : longDay(roDay(m.kickoff_utc))}</div>}
-              <MatchPickRow m={m} p={ps[0]} all />
-            </Fragment>
-          ))}
+        <div className="tp">
+          {spot && <MatchPickRow key={spot.m.id} m={spot.m} p={spot.ps[0]} all spot={sort === 'time' ? 'Urmează' : sort === 'p' ? 'Cea mai mare șansă' : 'Nr. 1'} />}
+          {filtered.length > (spot ? 1 : 0) && <div className="tp-list">
+            {filtered.filter((x) => x !== spot).slice(0, limit * 2).map(({ m, ps }, i, arr) => (
+              <Fragment key={m.id}>
+                {isAll && sort === 'time' && (i === 0 || roDay(arr[i - 1].m.kickoff_utc) !== roDay(m.kickoff_utc)) && <div className="pk-day">{roDay(m.kickoff_utc) === today ? 'Azi' : longDay(roDay(m.kickoff_utc))}</div>}
+                {!isAll && sort === 'time' && isStarted(m) && (i === 0 ? !!spot : !isStarted(arr[i - 1].m)) && <div className="pk-day">Deja începute</div>}
+                <MatchPickRow m={m} p={ps[0]} all />
+              </Fragment>
+            ))}
+          </div>}
         </div>
       ) : view === 'cards' ? (
         <div className="stagger grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
@@ -380,14 +390,14 @@ export default function PredictionsPage() {
           ))}
         </div>
       ) : (
-        <div className="pk-list">
+        <div className="tp-groups"><div className="tp-list">
           {flat.slice(0, limit * 2).map(({ m, p }, i, arr) => (
             <Fragment key={`${m.id}-${p.id}`}>
               {isAll && sort === 'time' && (i === 0 || roDay(arr[i - 1].m.kickoff_utc) !== roDay(m.kickoff_utc)) && <div className="pk-day">{roDay(m.kickoff_utc) === today ? 'Azi' : longDay(roDay(m.kickoff_utc))}</div>}
               <MatchPickRow m={m} p={p} />
             </Fragment>
           ))}
-        </div>
+        </div></div>
       )}
       {catalog && (view === 'cards' ? filtered.length > limit : (view === 'flat' ? flat.length : filtered.length) > limit * 2) && (
         <LoadMore key={limit} onMore={() => setLimit((l) => l + 16)} />

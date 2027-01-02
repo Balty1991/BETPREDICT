@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useAsync, getJSON } from '@/lib/fetcher';
-import { addDays, roDay, todayRo } from '@/lib/format';
+import { addDays, dayLabel, roDay, todayRo } from '@/lib/format';
 import { SbPickButton } from '@/components/SuperbetLink';
 import { cn } from '@/lib/utils';
-import { PickRow } from '@/components/PickRow';
+import { LineRow, ListHead } from '@/components/PickRow';
 
  type MarketRow = {
   market: string; label: string; line: number; selection: string; p: number;
@@ -52,7 +52,7 @@ function paperRank(x: MarketRow): number {
 
 function PaperMatch({ m, now }: { m: MatchRow & { rows: MarketRow[] }; now: number }) {
   const [r, ...rest] = m.rows;
-  return <PickRow id={m.match_id} day={roDay(m.kickoff_utc)} kickoff={m.kickoff_utc} home={m.home} away={m.away} pick={r.label} p={r.p} odds={r.odds} started={Date.parse(m.kickoff_utc) <= now}
+  return <LineRow id={m.match_id} day={roDay(m.kickoff_utc)} kickoff={m.kickoff_utc} home={m.home} away={m.away} pick={r.label} p={r.p} odds={r.odds} started={Date.parse(m.kickoff_utc) <= now}
     badge={<span>· {r.result ? (r.result === 'won' ? 'câștigat' : 'pierdut') : 'doar test'}</span>}
     more={<>
       {r.odds != null && r.sb_pick && m.superbet_event_id ? <SbPickButton eventId={m.superbet_event_id} picks={[r.sb_pick]} webUrl={m.superbet_url} /> : null}
@@ -78,19 +78,19 @@ export function ExperimentalMarkets({ day = null }: { day?: string | null }) {
       || a.line - b.line || a.selection.localeCompare(b.selection));
   if (feed.loading) return <div className="card p-4 text-sm text-muted-foreground">Se încarcă predicțiile experimentale…</div>;
   const card = (m: MatchRow & { rows: MarketRow[] }) => <PaperMatch key={m.match_id} m={m} now={now} />;
-  return <section className="min-w-0 space-y-3 overflow-x-hidden" aria-label="Piețe experimentale">
-    <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-relaxed">
-      <b>Doar test.</b> Nu intră pe bilete. Dacă are cotă, o poți deschide pe Superbet.
-    </div>
+  return <section className="min-w-0 space-y-4" aria-label="Piețe experimentale">
     <div className="flex gap-1.5" role="group" aria-label="Cote">
       <button type="button" className={cn('chip', pricedOnly && 'chip-on')} aria-pressed={pricedOnly} onClick={() => setPricedOnly(true)}>Cu cotă</button>
       <button type="button" className={cn('chip', !pricedOnly && 'chip-on')} aria-pressed={!pricedOnly} onClick={() => setPricedOnly(false)}>Și fără cotă</button>
     </div>
-    {upcoming.length ? <div className="pk-list">{upcoming.map(card)}</div>
+    {upcoming.length ? <>
+      <ListHead n={upcoming.length} one="meci" many="meciuri" name={!day ? 'care urmează' : day === today ? 'azi' : dayLabel(day).toLowerCase()}><b>Doar test</b>, nu intră pe bilete</ListHead>
+      <div className="tp-groups"><div className="tp-list">{upcoming.map(card)}</div></div>
+    </>
       : <div className="card p-4 text-sm text-muted-foreground">Pentru ziua asta nu mai e niciun meci de jucat. Cele încheiate sunt mai jos, doar ca istoric.</div>}
     {finished.length > 0 && <details className="card min-w-0 px-3 py-2">
       <summary className="flex min-h-10 cursor-pointer items-center text-sm font-bold">Deja jucate ({finished.length})</summary>
-      <div className="pk-list mt-2">{finished.map(card)}</div>
+      <div className="tp-list tp-flat mt-2">{finished.map(card)}</div>
     </details>}
     <details className="card min-w-0 max-w-full px-4 py-2">
       <summary className="flex min-h-10 cursor-pointer items-center text-sm font-bold">Rezultate pe termen lung</summary>
