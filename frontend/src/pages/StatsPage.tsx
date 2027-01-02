@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Activity, CalendarDays, Flag, LineChart, Swords, Trophy } from 'lucide-react';
+import { Activity, CalendarDays, Flag, LineChart, Swords, Trophy, Wallet } from 'lucide-react';
 import { getJSON, useAsync } from '@/lib/fetcher';
 import { todayRo, addDays } from '@/lib/format';
 import { SECTIONS, sectionOf, sectionTitle, tally, variantLabel, isSettled, isWon, wonOdds, BANDS, inBand, early, oneDay, type Band, type SectionDef, type Tally } from '@/lib/sections';
@@ -16,6 +16,7 @@ import type { CornerDoc, RuleDoc, TrackDoc } from '@/components/tickets/shared';
 import { Figures, Head, More, NavRow, PageTop, SecMark, Switcher, acc, oddTxt, resTone, resTxt } from '@/components/nova/ui';
 import { CornerTrialPage, cornerTrialLine, useCornerTrial } from '@/components/CornerTrial';
 import { ContestPage, contestLine, useContest } from '@/components/Contest';
+import { MoneyPage } from '@/components/MoneyPage';
 import { WinsHero } from '@/components/nova/Hero';
 import type { Ticket } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -36,6 +37,7 @@ export default function StatsPage() {
   const id = sp.get('rubrica');
   if (id === 'castigate') return <AllWon />;
   if (id === 'concurs') return <ContestPage />;
+  if (id === 'bani') return <MoneyPage />;
   if (id === 'banca') return <Sub title="Banca și simulare" sub="Cât au adus biletele Robotului"><BankrollPanel /></Sub>;
   if (id === 'sanatate') return <Sub title="Sănătatea predicțiilor" sub="Cât de bine nimeresc șansele estimate"><SkillCard /><SignalsCard /><HealthReport /></Sub>;
   if (id === 'probacornere') return <Sub title="Proba la cornere" sub="Un model nou, urmărit înainte să ajungă pe bilete"><CornerTrialPage /></Sub>;
@@ -62,6 +64,8 @@ function Hub() {
       <PageTop title="Statistici" sub="Cifrele și biletele câștigate, pe rubrici" help={HELP} />
       <WinsHero loading={loading} n={wonAll.length} week={wonAll.filter((t) => (t.date ?? '') >= week).length} best={best && oddTxt(wonOdds(best))}
         days={Array.from({ length: 14 }, (_, i) => addDays(todayRo(), i - 13)).map((d) => ({ d, n: wonAll.filter((t) => t.date === d).length }))} />
+
+      <div className="nv-list"><NavRow to="/statistici?rubrica=bani" mark={<span className="nv-ico"><Wallet /></span>} name="Banii mei" hint="Cât ai pus și cât ai luat, doar pe biletele tale" /></div>
 
       <section>
         <Head title="Pe rubrici" />

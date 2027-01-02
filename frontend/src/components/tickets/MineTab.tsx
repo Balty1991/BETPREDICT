@@ -5,12 +5,10 @@ import { Head, More, acc } from '@/components/nova/ui';
 import { TicketList } from '@/components/TicketCard';
 import { MyMoney } from './MyMoney';
 import { Group, Rows, StatsLink } from './parts';
-import { SECTIONS, handMade, isWon, placedApp, sectionTitle } from '@/lib/sections';
+import { ORIGINS as APP, originOf as from } from '@/lib/money';
+import { handMade, isWon, placedApp, sectionTitle } from '@/lib/sections';
 import type { Ticket } from '@/lib/types';
 
-const APP = [...SECTIONS.filter((s) => s.id !== 'mele' && s.id !== 'plasate' && s.id !== 'test' && s.id !== 'extra'), { id: 'alt', name: 'Altele', tone: 'sec-test', match: () => true }];
-/** Rubrica din care am luat biletul; la cel jucat altfel scrie în numele lui. */
-const from = (t: Ticket) => APP.find((s) => (t.variant === 'altfel' ? (t.variant_label ?? '').startsWith(s.name) : s.match(t)) || (s.id === 'robot' && t.kind === 'acca_r2')) ?? APP[APP.length - 1];
 const title = (t: Ticket) => (t.created_by === 'user' ? undefined : sectionTitle(t));
 
 /** „Plasate” = biletele aplicației pe care le-am pus; „Ale mele” = doar cele făcute de mine în Generator. */

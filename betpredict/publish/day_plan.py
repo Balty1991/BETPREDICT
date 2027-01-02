@@ -266,4 +266,5 @@ def doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, A
             "old": {"stake": OLD_LEI, **_sum(old)},
             "roles": [{"role": k, **_sum(xs), "won_exp": round(sum(x["p"] for x in xs if x["back"] is not None), 2)}
                       for k in rank for xs in [[x for x in mine if x["role"] == k]] if xs or k != "big"],
-            "chart": chart[-CHART_DAYS:], "days": list(days.values())[:-KEEP_DAYS - 1:-1]}
+            "chart": chart[-CHART_DAYS:], "days": list(days.values())[:-KEEP_DAYS - 1:-1],
+            "ids": sorted(x["id"] for x in mine)}

@@ -23,8 +23,10 @@ export function useSections() {
     const map = new Map<string, Ticket>();
     for (const t of [...(day.data?.tickets ?? []), ...(lite.data ?? []), ...(muse.data?.history ?? []), ...(muse.data?.today ?? []), ...(claude.data?.history ?? []), ...(claude.data?.today ?? [])]) map.set(String(t.id), t);
     const all = [...map.values()].sort(byNew);
+    // rezultatul serverului are întâietate (știe cornerele și cota recalculată la selecții anulate), ca în Bilete
+    const own = mine.map((t) => { const s = t.created_by === 'user' ? undefined : map.get(String(t.id)); return s?.status && s.status !== 'pending' ? { ...t, status: s.status, settled_odds: s.settled_odds, paid: s.paid } : t; });
     const out = {} as Record<SectionId, Ticket[]>;
-    for (const s of SECTIONS) out[s.id] = s.id === 'mele' || s.id === 'plasate' ? mine.filter(s.match).sort(byNew) : all.filter(s.match);
+    for (const s of SECTIONS) out[s.id] = s.id === 'mele' || s.id === 'plasate' ? own.filter(s.match).sort(byNew) : all.filter(s.match);
     return out;
   }, [day.data, lite.data, muse.data, claude.data, mine]);
   const tallies = useMemo(() => {

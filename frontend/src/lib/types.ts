@@ -264,6 +264,8 @@ export interface Ticket {
   legs: TicketLeg[];
   reasons?: string[];
   stake?: number;
+  /** pasul din piramida mea (1 = miza de start); la pașii următori `stake` e suma rulată */
+  pyr_step?: number;
   /** miza reală în lei pusă de Alin (de la 18.10) */
   stake_lei?: number;
   /** miză sugerată de Robot, în unități (1u = 1% din bancă), ¼ Kelly plafonat */

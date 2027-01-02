@@ -30,6 +30,8 @@ export interface Settings {
   ticketCounts?: Record<string, number>;
   /** miza mea pe fiecare fel de bilet din „Ce joc azi” (lei); lipsă = cea din listă */
   planStakes?: Record<string, number>;
+  /** contul meu Superbet, scris de mine: cât am depus și am retras în total, cât e acum în cont (lei) */
+  wallet?: { in: number; out: number; now: number; at: string };
   pyramid: {
     startBank: number;
     withdrawSteps: number[];

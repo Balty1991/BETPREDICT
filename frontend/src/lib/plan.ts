@@ -15,6 +15,8 @@ export type PlanDoc = {
   roles: (PlanSum & { role: PlanRole; won_exp: number })[];
   chart: { day: string; list: number; old: number }[];
   days: { day: string; tickets: PlanRow[] }[];
+  /** toate biletele intrate vreodată în listă */
+  ids?: number[];
 };
 
 const load = () => getJSON<PlanDoc>('api/stats/plan.json').then((d) => (d?.schema === 'betpredict.plan.v2' ? d : null)).catch(() => null);

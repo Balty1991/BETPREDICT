@@ -23,6 +23,7 @@ const PLACES: Item[] = [
   { to: '/piramida?pista=alte', name: 'Piramida ta', hint: 'Alegi tu biletele și treptele', words: 'manuala alte piramide', icon: Layers },
   { to: '/generator', name: 'Generator', hint: 'Fă-ți propriul bilet', words: 'bilet manual bet builder', icon: Calculator },
   { to: '/statistici', name: 'Statistici', hint: 'Pe rubrici', words: 'cifre roi rezultate', icon: BarChart3 },
+  { to: '/statistici?rubrica=bani', name: 'Banii mei', hint: 'Cât am pus și cât am luat', words: 'bilant profit castig depus retras cont miza', icon: Wallet },
   { to: '/statistici?rubrica=banca', name: 'Banca și simulare', hint: 'Profit pe zile', words: 'bani profit simulator', icon: LineChart },
   { to: '/statistici?rubrica=sanatate', name: 'Sănătatea predicțiilor', hint: 'Estimat față de ieșit', words: 'calibrare', icon: Activity },
   { to: '/setari?grup=buget', name: 'Buget și mize', hint: 'Plafon pe zi și pe săptămână', words: 'bani limita banca miza', icon: Wallet },
