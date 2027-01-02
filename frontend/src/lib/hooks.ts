@@ -41,6 +41,10 @@ function sameSettlement(a: Ticket[], b: Ticket[]) {
   return true;
 }
 
+/** Pierdut, dar cu meciuri fără rezultat: biletul rămâne pierdut, iar celelalte selecții se completează (altfel păreau „în joc” și nu se număra câte au greșit). */
+const unfinished = (t: Ticket) => t.status === 'lost' && t.legs.some((l) => !l.result);
+const finish = (t: Ticket, res: Parameters<typeof settleTicket>[1]): Ticket => ({ ...settleTicket(t, res), status: 'lost', effective_odds: 0 });
+
 export function useSettledTickets(tickets: Ticket[]): { tickets: Ticket[]; loading: boolean } {
   const now = useNow();
   const dates = useMemo(() => {
@@ -51,6 +55,10 @@ export function useSettledTickets(tickets: Ticket[]): { tickets: Ticket[]; loadi
     for (const t of tickets) if (t.status === 'pending' || !t.status) for (const l of t.legs) {
       const k = l.kickoff_utc ? Date.parse(l.kickoff_utc) : NaN;
       if (k < now) s.add(k >= oldest ? roDay(l.kickoff_utc as string) : 'old');
+    }
+    for (const t of tickets) if (unfinished(t)) for (const l of t.legs) {
+      const k = !l.result && l.kickoff_utc ? Date.parse(l.kickoff_utc) : NaN;
+      if (k < now && k >= oldest) s.add(roDay(l.kickoff_utc as string));
     }
     return [...s].sort();
   }, [tickets, now]);
@@ -80,7 +88,7 @@ export function useSettledTickets(tickets: Ticket[]): { tickets: Ticket[]; loadi
       for (const m of scores.data ?? []) if (m.led && res.has(m.id)) res.get(m.id)!.led = m.led;
       for (const m of scores.data ?? []) if (!res.has(m.id)) res.set(m.id, { status: m.status || 'finished', ft: m.ft ?? null, ht: m.ht ?? null, corners: m.corners ?? null, led: m.led });
       const fill = (t: Ticket): Ticket => ({ ...t, legs: t.legs.map((l) => (l.result ? l : { ...l, ...known.get(legKey(l)) })) });
-      return tickets.map((t) => (t.status === 'pending' || !t.status ? settleTicket(known.size ? fill(t) : t, res) : t));
+      return tickets.map((t) => (t.status === 'pending' || !t.status ? settleTicket(known.size ? fill(t) : t, res) : unfinished(t) ? finish(fill(t), res) : t));
     })();
     // array nou la fiecare render (filter) — fără comparație, setOut redeclanșează efectul la infinit (React #185) și blochează meniul
     // eslint-disable-next-line react-hooks/set-state-in-effect -- identitate stabilă cerută de consumatori; setOut e no-op când decontarea nu s-a schimbat
@@ -90,6 +98,8 @@ export function useSettledTickets(tickets: Ticket[]): { tickets: Ticket[]; loadi
   return { tickets: out, loading: dates.length > 0 && (days.loading || scores.loading || history.loading || ssRes.loading) };
 }
 
+const done = (t: Ticket) => t.legs.filter((l) => l.result).length;
+
 /** Persistă decontarea biletelor mele, ca rezultatele să rămână și offline. */
 export function usePersistMySettlement(settled: Ticket[], original: Ticket[]) {
   useEffect(() => {
@@ -98,7 +108,8 @@ export function usePersistMySettlement(settled: Ticket[], original: Ticket[]) {
     // nesfârșit (6 ↔ 16 selecții), iar pagina Bilete îngheța pe telefon (React #185, 25.12.2026).
     const changed = settled.filter((t, i) => {
       const o = original[i];
-      if (!o || t.id !== o.id || (o.status && o.status !== 'pending')) return false;
+      if (!o || t.id !== o.id || (o.status && o.status !== 'pending' && !(unfinished(o) && t.status === 'lost'))) return false;
+      if (o.status === 'lost') return done(t) > done(o);
       return (t.status !== 'pending' && !!t.status) || (t.settled_legs ?? 0) > (o.settled_legs ?? 0);
     });
     if (changed.length) actions.updateTickets(changed);
