@@ -7,7 +7,10 @@ de acum nu mai anunța nimic. Acum serverul scrie anunțurile, iar aplicația do
 30.12: anunțurile țin cont de „Câte bilete vrei” din Setări. Alegerea stă doar în telefon, deci serverul trimite treapta biletului (``tier``)
 și biletele cu care își împarte locurile (``group``), iar telefonul hotărăște (``Choice.java``), cu aceeași regulă ca ``frontend/src/lib/counts.ts``.
 „Ce joc azi” e de la 1.01.2027 o listă fixă: nu ține cont de trepte. Telefonul reface planul din ``pool`` când ai limitat ceva, deci ``pool``
-e chiar lista, cu câte un loc (``slot``) pentru fiecare bilet și fără meciuri (``m``), altfel ar sări biletele cu un meci comun."""
+e chiar lista, cu câte un loc (``slot``) pentru fiecare bilet și fără meciuri (``m``), altfel ar sări biletele cu un meci comun.
+
+2.01.2027: Alin joacă lista, deci câștigurile și „mai lipsește un meci” ale biletelor din afara ei poartă ``other`` și ``tid``: telefonul
+le arată doar dacă biletul e pus de el."""
 from __future__ import annotations
 
 import json
@@ -139,6 +142,7 @@ def doc(conn: sqlite3.Connection, plan: Dict[str, Any], now: Optional[datetime] 
 
     today, planned = plan.get("today"), {x["id"] for d in plan.get("days") or [] for x in d["tickets"]}
     groups = Groups(conn, t0)
+    who = lambda r: {**({} if r["id"] in planned else {"other": True}), "tid": r["id"], **groups.of(r)}  # noqa: E731
     if today is not None:
         # un anunț pentru lista de dimineață și câte unul pentru fiecare completare; biletele începute ies din el, restul rămân de pus
         batches: Dict[str, List[Dict[str, Any]]] = {}
@@ -190,7 +194,7 @@ def doc(conn: sqlite3.Connection, plan: Dict[str, Any], now: Optional[datetime] 
         o = t.get("settled_odds") or t["total_odds"] or 0
         url = "#/piramida" if r["kind"] == "pyramid" else "#/bilete?fila=istoric"
         if r["status"] == "won":
-            add(f"won-{r['id']}", "tickets_won", f"Bilet câștigat: {name(t)}", f"Cota {_odds(o)}, {_n(t['legs_count'], 'meci', 'meciuri')}.", url, stop(r["settled_at"]), more=groups.of(r))
+            add(f"won-{r['id']}", "tickets_won", f"Bilet câștigat: {name(t)}", f"Cota {_odds(o)}, {_n(t['legs_count'], 'meci', 'meciuri')}.", url, stop(r["settled_at"]), more=who(r))
         else:
             miss = next((l for l in t["legs"] if l["result"] == "lost"), None)
             add(f"lost-{r['id']}", "tickets_lost", f"Bilet pierdut: {name(t)}",
@@ -210,7 +214,7 @@ def doc(conn: sqlite3.Connection, plan: Dict[str, Any], now: Optional[datetime] 
             l = open_[0]
             end = iso(datetime.fromisoformat(canon_utc(l["kickoff_utc"]).replace("Z", "+00:00")) + timedelta(minutes=100))
             add(f"one-{r['id']}", "tickets_won", f"Mai lipsește un meci: {name(t)}, cota {_odds(t['total_odds'])}",
-                f"Rămâne {l['home']} – {l['away']}: {_label(l)}. Vezi pe Superbet dacă ai cash-out.", "#/bilete", end, more=groups.of(r))
+                f"Rămâne {l['home']} – {l['away']}: {_label(l)}. Vezi pe Superbet dacă ai cash-out.", "#/bilete", end, more=who(r))
         elif today is not None and r["id"] not in planned and len(open_) == len(legs) and canon_utc(r["created_at"]) >= iso(now - timedelta(hours=NEW_H)):
             v = value(t)
             if v is not None and v >= NEW_VALUE and canon_utc(r["created_at"]) > max(canon_utc(plan["saved_at"]), morning(plan["day"])):

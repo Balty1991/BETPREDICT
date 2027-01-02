@@ -281,6 +281,8 @@ export interface Ticket {
   out_legs?: TicketLeg[];
   /** suma primită la închiderea anticipată (cash out), în lei */
   cashout_lei?: number;
+  /** pariul opus pus pe ultima selecție: numele lui, cota, miza și, dacă l-am închis mai devreme, suma primită; `leg` = cheia selecției acoperite */
+  hedge?: { leg: string; label: string; odds: number; stake: number; cash?: number };
 }
 
 export interface TicketsFile {

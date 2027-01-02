@@ -12,6 +12,8 @@ export interface PlayedInput {
   odds: number;
   stake: number;
   cashout: number | null;
+  /** pariul opus pus pe ultimul meci */
+  hedge?: Ticket['hedge'];
 }
 
 /** Biletul poate fi trecut „altfel”: orice bilet, în afară de piramide (au ecranul lor). */
@@ -46,7 +48,7 @@ export function buildPlayed(src: Ticket, x: PlayedInput, prev?: Ticket, now = ne
     // un bilet terminat trecut acum nu consumă plafonul de azi
     played_at: prev?.played_at ?? src.played_at ?? (open ? now.toISOString() : src.created_at ?? src.date),
     total_odds: x.odds, ...(bonus > 0 ? { superbonus: bonus } : {}), p_ticket: p,
-    stake: x.stake, stake_lei: x.stake, ...(x.cashout != null ? { cashout_lei: x.cashout } : {}),
+    stake: x.stake, stake_lei: x.stake, ...(x.cashout != null ? { cashout_lei: x.cashout } : {}), ...(x.hedge ? { hedge: x.hedge } : {}),
     legs: x.legs, ...(x.out.length ? { out_legs: x.out } : {}), legs_count: x.legs.length, settled_legs: 0, status: 'pending',
   };
   return settleTicket(t, new Map());

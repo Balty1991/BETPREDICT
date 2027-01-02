@@ -148,6 +148,13 @@ export function useTicketLimit() {
   }; }, [on, all.loading, all.data, hidden, counts, mine, minBack]);
 }
 
+/** O singură dată (2.01.2027): rămân pornite doar „Ce joc azi”, Cash Out și câștigurile; restul se pot porni din Setări. */
+const FOCUS = 'bp.notify.focus.v1';
+export function focusNotifications() {
+  if (!isNativeApp() || localStorage.getItem(FOCUS)) return;
+  nativeNotify.setPrefs({ tickets_new: false, tickets_lost: false, pyramid: false, weekly: false, legs: false }).then(() => localStorage.setItem(FOCUS, '1'), () => {});
+}
+
 /** Alegerea ajunge și la notificările aplicației Android, care verifică biletele în fundal, fără site. Doar treptele limitate. */
 export function startCountSync() {
   if (!isNativeApp()) return;

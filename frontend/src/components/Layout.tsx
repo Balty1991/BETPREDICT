@@ -8,6 +8,7 @@ import { useStore, actions } from '@/lib/store';
 import { dayLabel, longDay, roDay, todayRo, roDateTime, roTime } from '@/lib/format';
 import { SlipBar } from './Slip';
 import { WinWatcher } from './WinWatcher';
+import { WeakAskSheet } from './WeakAsk';
 import { usePullToRefresh } from '@/lib/gestures';
 import { clearCache, refreshIfNew } from '@/lib/fetcher';
 import { toast } from 'sonner';
@@ -249,7 +250,7 @@ export function Layout() {
       </nav>
       <MenuSheet open={more} onClose={closeMore} />
       <SearchSheet open={find} onClose={closeFind} />
-      <WinWatcher />
+      <WinWatcher /><WeakAskSheet />
     </div>
   );
 }

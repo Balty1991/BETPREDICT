@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bell, BellOff, BellRing, Download, Smartphone, Ticket, Trophy, XCircle, Triangle, Star, Moon, CalendarRange, Zap, BatteryCharging, RefreshCcw, TrendingDown } from 'lucide-react';
+import { Bell, BellOff, ChevronDown, ShieldCheck, BellRing, Download, Smartphone, Ticket, Trophy, XCircle, Triangle, Star, Moon, CalendarRange, Zap, BatteryCharging, RefreshCcw, TrendingDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card } from '@/components/kit';
 import { APK_URL, isAndroidBrowser, isNativeApp, latestApk, nativeNotify, type NativeStatus, type NotifyPrefs, type NotifyType } from '@/lib/native';
 
 const TYPES: Array<{ key: NotifyType; title: string; desc: string; icon: typeof Bell }> = [
   { key: 'daily', title: 'Ce joc azi', desc: 'Lista de dimineață, cu miza fiecărui bilet, și ce se adaugă peste zi.', icon: Star },
-  { key: 'tickets_won', title: 'Bilete câștigătoare', desc: 'Când un bilet intră sau îi mai lipsește un singur meci.', icon: Trophy },
-  { key: 'tickets_lost', title: 'Bilete pierdute', desc: 'Doar cele din „Ce joc azi”.', icon: XCircle },
-  { key: 'tickets_new', title: 'Bilete noi', desc: 'Când apare peste zi un bilet bun, de la 0,90 la 1 leu.', icon: Ticket },
-  { key: 'pyramid', title: 'Piramida zilei', desc: 'Pasul de azi. Rezultatul vine la „câștigătoare”.', icon: Triangle },
+  { key: 'cashout', title: 'Cash Out și contra', desc: 'Când mai ai un singur meci pe un bilet pus de tine.', icon: ShieldCheck },
+  { key: 'tickets_won', title: 'Bilete câștigate', desc: 'Cele puse de tine și cele din „Ce joc azi”.', icon: Trophy },
+];
+const MORE: typeof TYPES = [
   { key: 'legs', title: 'Schimbări la biletele tale', desc: 'Înainte de meci, dacă șansa unei selecții jucate a scăzut mult.', icon: TrendingDown },
+  { key: 'tickets_lost', title: 'Bilete pierdute', desc: 'Doar cele din „Ce joc azi”.', icon: XCircle },
+  { key: 'tickets_new', title: 'Bilete din afara listei', desc: 'Când apare peste zi unul bun, pe lângă „Ce joc azi”.', icon: Ticket },
+  { key: 'pyramid', title: 'Piramida zilei', desc: 'Pasul de azi.', icon: Triangle },
   { key: 'weekly', title: 'Raportul săptămânii', desc: 'Bilanțul săptămânal al Robotului.', icon: CalendarRange },
 ];
 
@@ -104,6 +107,17 @@ export function NotificationSettings() {
     setBusy(false);
   };
 
+  const row = ({ key, title, desc, icon: Icon }: (typeof TYPES)[number]) => (
+    <li key={key} className="flex items-center gap-3 py-3 first:pt-0">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-4 w-4" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold">{title}</span>
+        <span className="block text-xs text-muted-foreground">{desc}</span>
+      </span>
+      <Toggle label={title} on={!!prefs?.[key]} disabled={!prefs} onChange={(v) => set({ [key]: v })} />
+    </li>
+  );
+
   return (
     <Card className="space-y-4 p-4">
       <div className="flex items-center justify-between gap-2">
@@ -132,16 +146,7 @@ export function NotificationSettings() {
       )}
 
       <ul className="divide-y divide-border/60">
-        {TYPES.filter((t) => t.key !== 'legs' || !prefs || prefs.legs !== undefined).map(({ key, title, desc, icon: Icon }) => (
-          <li key={key} className="flex items-center gap-3 py-3 first:pt-0">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-4 w-4" /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold">{title}</span>
-              <span className="block text-xs text-muted-foreground">{desc}</span>
-            </span>
-            <Toggle label={title} on={!!prefs?.[key]} disabled={!prefs} onChange={(v) => set({ [key]: v })} />
-          </li>
-        ))}
+        {TYPES.filter((t) => t.key !== 'cashout' || !prefs || prefs.cashout !== undefined).map(row)}
         <li className="flex items-center gap-3 py-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground"><Moon className="h-4 w-4" /></span>
           <span className="min-w-0 flex-1">
@@ -151,6 +156,10 @@ export function NotificationSettings() {
           <Toggle label="Ore de liniște" on={!!prefs?.quiet_hours} disabled={!prefs} onChange={(v) => set({ quiet_hours: v })} />
         </li>
       </ul>
+      <details className="group">
+        <summary className="flex min-h-[44px] cursor-pointer items-center justify-between text-sm font-semibold">Alte notificări<ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" /></summary>
+        <ul className="divide-y divide-border/60">{MORE.filter((t) => t.key !== 'legs' || !prefs || prefs.legs !== undefined).map(row)}</ul>
+      </details>
 
       <div className="grid grid-cols-2 gap-2">
         <button className="btn btn-outline" disabled={busy || !st} onClick={checkNow}><RefreshCcw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />Verifică acum</button>

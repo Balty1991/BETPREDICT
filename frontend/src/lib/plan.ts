@@ -19,6 +19,6 @@ export type PlanDoc = {
   ids?: number[];
 };
 
-const load = () => getJSON<PlanDoc>('api/stats/plan.json').then((d) => (d?.schema === 'betpredict.plan.v2' ? d : null)).catch(() => null);
+export const loadPlan = () => getJSON<PlanDoc>('api/stats/plan.json').then((d) => (d?.schema === 'betpredict.plan.v2' ? d : null)).catch(() => null);
 
-export const usePlan = () => useAsync(load, []);
+export const usePlan = () => useAsync(loadPlan, []);

@@ -20,6 +20,8 @@ import { SECTIONS, handMade, isWon, paid, sectionTitle } from '@/lib/sections';
 import { isWeek } from '@/lib/board';
 import { useNow } from '@/lib/clock';
 import { InsurePanel } from './InsurePanel';
+import { LastLegBox } from './LastLeg';
+import { askWeak } from '@/lib/weakAsk';
 import { ticketValue } from '@/lib/value';
 
 const pctTxt = (p: number) => (p < 0.001 ? `1/${Math.round(1 / p).toLocaleString('ro-RO')}` : `${(p * 100).toLocaleString('ro-RO', { maximumFractionDigits: p < 0.1 ? 1 : 0 })}%`);
@@ -166,7 +168,9 @@ export function useTicketPlay(t: Ticket, /** miza aleasă pe ecranul de unde s-a
     else if (r === 'failed') toast.error('Nu am putut genera imaginea');
   };
   const home = handMade(t) ? 'Ale mele' : 'Plasate';
-  const markPlaced = () => {
+  const markPlaced = async () => {
+    // biletele din „Ce joc azi” (miza aleasă acolo) au trecut deja de prag
+    if (chosen == null && open && !(await askWeak(t))) return;
     const stake = (t.created_by === 'user' ? t.stake : undefined) ?? sugg ?? suggestedLei(t, getState().settings.bank ?? 0) ?? getState().settings.defaultStake;
     const st = getState(), weeklyBudget = st.settings.weeklyBudget ?? WEEK_BUDGET, spentNow = weekSpent(st.myTickets, new Date(), weeklyBudget);
     const cost = Number(stake) || 0, left = Math.max(0, weeklyBudget - spentNow);
@@ -349,6 +353,7 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode, stake 
           {all ? <><ChevronUp className="h-3.5 w-3.5" />Arată mai puține</> : <><ChevronDown className="h-3.5 w-3.5" />Încă {t.legs.length - 3} {t.legs.length - 3 === 1 ? 'meci' : 'meciuri'}</>}
         </button>
       )}
+      <LastLegBox t={t} className="mx-4 mb-3" />
       <InsurePanel t={t} />
       <FunBanner t={t} />
 
@@ -406,13 +411,13 @@ export function TicketCard({ t, saved, onRemove, compact, play: playMode, stake 
                 onClick={unplace}><CheckCircle2 className="h-4 w-4" />Pus</button>
             ) : t.status === 'pending' ? (
               <button className="btn btn-primary h-10 rounded-xl px-3" title="Trece biletul în „Plasate”. Pariul nu se trimite automat la Superbet."
-                onClick={markPlaced}>L-am pus</button>
+                onClick={() => void markPlaced()}>L-am pus</button>
             ) : <span className="inline-flex h-10 items-center rounded-xl bg-warn px-3 text-xs font-bold text-warn">Pe hârtie</span>
           ) : placed ? (
             <button className="btn h-10 gap-1 rounded-xl border-[hsl(var(--win))] px-3 text-win" title="E în „Plasate”. Atinge ca să-l scoți."
               onClick={unplace}><CheckCircle2 className="h-4 w-4" />Pus</button>
           ) : t.status && t.status !== 'pending' ? null : (
-            <button className="btn btn-primary h-10 rounded-xl px-3" title="Adaugă biletul la „Plasate” (cu miza ta)." onClick={markPlaced}>L-am pus</button>
+            <button className="btn btn-primary h-10 rounded-xl px-3" title="Adaugă biletul la „Plasate” (cu miza ta)." onClick={() => void markPlaced()}>L-am pus</button>
           ))}
         </div>
       </footer>
@@ -525,6 +530,7 @@ export function HeroTicket({ t, eyebrow, stake, odd }: { t: Ticket; eyebrow?: st
       </div>
       <PlayVerdict t={t} now={now} placed={placed} className="relative mx-4 mt-3" />
       {(placed || t.followed || t.created_by === 'user') && <LegChangesBox t={t} now={now} className="relative mx-4 mt-3" />}
+      <LastLegBox t={t} className="relative mx-4 mt-3" />
       <div className="relative mt-3"><ValueLine t={t} /></div>
       <LegBar st={pr.st} className="relative mx-4 mt-3 w-auto" />
       <ol className="relative mt-1 px-4">
@@ -570,7 +576,7 @@ export function HeroTicket({ t, eyebrow, stake, odd }: { t: Ticket; eyebrow?: st
           <button type="button" className="btn h-10 rounded-xl px-2 text-xs" onClick={() => void share()}><Share2 className="h-4 w-4" />Imagine</button>
           {placed
             ? <button type="button" className="btn h-10 rounded-xl border-[hsl(var(--win))] px-2 text-xs text-win" title="E în „Plasate”. Atinge ca să-l scoți." onClick={unplace}><CheckCircle2 className="h-4 w-4" />Pus</button>
-            : pending ? <button type="button" className="btn h-10 rounded-xl px-2 text-xs" title="Adaugă biletul la „Plasate” (cu miza sugerată)." onClick={markPlaced}><Plus className="h-4 w-4" />L-am pus</button>
+            : pending ? <button type="button" className="btn h-10 rounded-xl px-2 text-xs" title="Adaugă biletul la „Plasate” (cu miza sugerată)." onClick={() => void markPlaced()}><Plus className="h-4 w-4" />L-am pus</button>
             : <span className="inline-flex h-10 items-center justify-center rounded-xl bg-muted text-xs font-bold text-muted-foreground">{statusText(t.status)}</span>}
         </div>
       </footer>

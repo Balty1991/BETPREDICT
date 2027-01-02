@@ -573,3 +573,27 @@ button.nv-slot:active { background: hsl(var(--accent) / 0.5); }
 .nv-mine-chart { margin-top: 18px; padding-top: 16px; border-top: 1px solid hsl(var(--nv-line)); } .nv-mine-chart figcaption b { font-size: 14px; }
 .nv-mine-row { cursor: default; } .nv-mine-row .nv-row-hint { display: block; }
 .nv-money .nv-figs dd { font-size: 18px; }
+
+/* ultimul meci al biletului: cât pun contra */
+.nv-last { border: 1px solid hsl(var(--win) / 0.38); border-radius: 18px; background: hsl(var(--win) / 0.07); padding: 14px; font-size: 14px; line-height: 1.45; color: hsl(var(--muted-foreground)); }
+.nv-last > * + * { margin-top: 10px; }
+.nv-last h3 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 680; color: hsl(var(--foreground)); }
+.nv-last h3 svg { width: 20px; height: 20px; color: hsl(var(--win)); }
+.nv-last b { color: hsl(var(--foreground)); }
+.nv-last-price { display: flex; align-items: center; gap: 12px; }
+.nv-last-price > span { flex: 1; min-width: 0; }
+.nv-last-price b { display: block; font-size: 15px; }
+.nv-last-price .input { flex: none; width: 88px; font-size: 17px; font-weight: 650; text-align: center; color: hsl(var(--foreground)); }
+.nv-last-note { font-size: 13px; }
+.nv-last-t > * { display: grid; grid-template-columns: 1fr 1.25fr 1fr; align-items: center; width: 100%; min-height: 46px; padding: 0 12px; border: 1px solid transparent; border-radius: 12px; text-align: right; font-size: 15px; font-weight: 620; color: hsl(var(--foreground)); }
+.nv-last-t > * > :first-child { text-align: left; }
+.nv-last-t .is-head { min-height: 28px; font-size: 12.5px; font-weight: 550; color: hsl(var(--muted-foreground)); }
+.nv-last-t [aria-checked='true'], .nv-last-t .is-own { border-color: hsl(var(--win) / 0.7); background: hsl(var(--win) / 0.14); }
+.nv-last-t .is-zero { color: hsl(var(--muted-foreground)); }
+.nv-last-act { display: grid; grid-template-columns: 1fr 1.3fr; gap: 10px; }
+.nv-last-act > * { min-height: 46px; min-width: 0; }
+.nv-last-home { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid hsl(var(--win) / 0.38); border-radius: 18px; background: hsl(var(--win) / 0.1); text-decoration: none; }
+.nv-last-home > svg { flex: none; width: 22px; height: 22px; color: hsl(var(--win)); }
+.nv-last-home > svg:last-child { color: hsl(var(--muted-foreground)); }
+.nv-last-home > span { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.4; color: hsl(var(--muted-foreground)); }
+.nv-last-home b { display: block; font-size: 15.5px; color: hsl(var(--foreground)); }

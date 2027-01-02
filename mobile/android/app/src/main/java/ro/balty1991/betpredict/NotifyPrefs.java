@@ -17,11 +17,13 @@ final class NotifyPrefs {
     static final String DAILY = "daily";
     static final String WEEKLY = "weekly";
     static final String LEGS = "legs";
+    /** Mai e un singur meci pe un bilet al meu: moment de Cash Out sau de contra. */
+    static final String CASHOUT = "cashout";
     static final String QUIET = "quiet_hours";
     /** „Câte bilete vrei”: doar treptele limitate, ca {"acca_super:s50": 1}. Lipsa unei trepte = toate. */
     static final String COUNTS = "ticket_counts";
 
-    static final String[] TYPES = { TICKETS_NEW, TICKETS_WON, TICKETS_LOST, PYRAMID, DAILY, WEEKLY, LEGS };
+    static final String[] TYPES = { TICKETS_NEW, TICKETS_WON, TICKETS_LOST, PYRAMID, DAILY, WEEKLY, LEGS, CASHOUT };
 
     private NotifyPrefs() {}
 
@@ -30,15 +32,11 @@ final class NotifyPrefs {
     }
 
     static boolean defaultFor(String key) {
-        // Toate pornesc active; cine a oprit una rămâne cu ea oprită.
+        // De la 2.01.2027 pornesc doar cele de care ai nevoie ca să joci lista: „Ce joc azi”, Cash Out și câștigurile. Restul se pornesc din Setări.
         switch (key) {
-            case TICKETS_NEW:
             case TICKETS_WON:
-            case TICKETS_LOST:
-            case PYRAMID:
             case DAILY:
-            case WEEKLY:
-            case LEGS:
+            case CASHOUT:
             case QUIET:
                 return true;
             default:

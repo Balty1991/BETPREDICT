@@ -114,7 +114,9 @@ export default function TicketsPage() {
   const weakN = (ks: (t: Ticket) => boolean) => new Set(all.filter((t) => ks(t) && !finished(t) && !t.extra && !t.test && limit.weak(t)).map((t) => String(t.id))).size;
   const weak: Partial<Record<Tab, number>> = { robot: weakN((t) => t.kind === 'acca_super' || isR2(t)), cornere: weakN(isCorner), sa: weakN((t) => t.kind === 'acca_sa'), zile: weakN((t) => t.kind === 'acca_week'), claude: anaWeak.claude, muse: anaWeak.muse };
   const focusT = focus ? (all.find((t) => String(t.id) === focus) ?? testDone.find((t) => String(t.id) === focus)) : undefined;
-  const autoTab: Tab = !focusT ? 'robot'
+  // biletul pus de mine și încă în joc se deschide mereu la „Plasate” (acolo sunt toate), chiar dacă nu mai e în lista zilei
+  const focusMine = focus ? myActive.find((t) => String(t.id) === focus) : undefined;
+  const autoTab: Tab = focusMine ? (handMade(focusMine) ? 'mele' : 'plasate') : !focusT ? 'robot'
     : isR2(focusT) && !finished(focusT) ? 'robot'
     : focusT.test && focusT.kind !== 'acca_sa' ? 'test'
     : finished(focusT) && !shownTop.has(focus) ? 'istoric'

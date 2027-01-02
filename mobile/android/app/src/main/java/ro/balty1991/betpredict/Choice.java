@@ -23,7 +23,9 @@ final class Choice {
             JSONArray ts = new JSONObject(payload).optJSONArray("tickets");
             for (int i = 0; ts != null && i < ts.length(); i++) {
                 JSONObject t = ts.optJSONObject(i);
-                if (t != null && t.optBoolean("followed")) out.add(t.optString("id"));
+                if (t == null || !t.optBoolean("followed")) continue;
+                out.add(t.optString("id"));
+                if (!t.isNull("played_as")) out.add(t.optString("played_as"));  // „L-am jucat altfel”: copia are alt id
             }
         } catch (Exception ignored) { /* fără copie: niciun bilet jucat */ }
         return out;
@@ -43,6 +45,13 @@ final class Choice {
             else if (played.contains(x) || !passed) ahead++;
         }
         return ahead >= want;
+    }
+
+    /** Bilet din afara listei „Ce joc azi” (`other`), pe care nu l-am pus: câștigul lui nu mă privește. La cele puse,
+     *  „mai lipsește un meci” vine din copia mea, cu suma reală (Checker.lastLegs), deci anunțul serverului e în plus. */
+    static boolean notMine(JSONObject a, Set<String> played) {
+        boolean put = played.contains(a.optString("tid"));
+        return a.optBoolean("other") && !put || put && a.optString("id").startsWith("one-");
     }
 
     /** „Ce joc azi” refăcut doar din biletele alese; fără limite rămâne cel scris de server. */

@@ -3,7 +3,9 @@ import { getJSON, onFreshData } from './fetcher';
 import type { Ticket, TicketLeg } from './types';
 
 /** Cotele de acum la meciurile din următoarele ore (`api/leg_watch.json`), cheia `meci|piață|linie|selecție`. */
-export type LegWatchDoc = { generated_at: string; drop: number; odds: Record<string, number>; out: Record<string, { home: string[]; away: string[] }> };
+export type LegWatchDoc = { generated_at: string; drop: number; odds: Record<string, number>; out: Record<string, { home: string[]; away: string[] }>;
+  /** pariul opus (piața, ieșirea, cota și când a fost citită), pentru ultimul meci */ opp?: Record<string, { m: string; o: string; p?: number; at?: string }>;
+  /** rezultatele selecțiilor decontate de curând */ res?: Record<string, string> };
 
 let doc: LegWatchDoc | null | undefined;
 const subs = new Set<() => void>();

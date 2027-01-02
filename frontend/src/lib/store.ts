@@ -127,7 +127,7 @@ interface MinePayload { at?: number; tickets?: Ticket[] }
  *  „mai nouă" decât copia din IndexedDB. */
 const myLegs = (t: Ticket) => t.legs.map((l) => `${l.match_id}${l.selection}${l.my_result ? l.result : ''}`).join(',');
 /** Ce am schimbat eu pe bilet („L-am jucat altfel”); gol la biletele obișnuite, ca semnătura lor să rămână cea veche. */
-const mySig = (t: Ticket) => (t.played_as != null || t.cashout_lei != null ? `:${t.total_odds}:${t.cashout_lei ?? ''}:${myLegs(t)}` : '');
+const mySig = (t: Ticket) => (t.played_as != null || t.cashout_lei != null ? `:${t.total_odds}:${t.cashout_lei ?? ''}:${myLegs(t)}` : '') + (t.hedge ? `:h${t.hedge.stake}:${t.hedge.odds}:${t.hedge.cash ?? ''}` : '');
 export function mineSignature(tickets: Ticket[]): string {
   return tickets.map((t) => `${String(t.id)}:${t.followed ? 1 : 0}:${t.stake_lei ?? ''}:${t.stake ?? ''}${mySig(t)}`).join('|');
 }

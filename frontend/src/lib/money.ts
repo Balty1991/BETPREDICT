@@ -2,6 +2,7 @@ import { addDays, roDay, todayRo } from './format';
 import { isLostTicket } from './board';
 import { SECTIONS, cashed, isWon, paid, type SectionId } from './sections';
 import { budgetCost } from './stake';
+import { hedgeBack, hedgeOpen, hedgeStake } from './lastLeg';
 import type { Ticket } from './types';
 
 /** Banii pe biletele puse de mine: aceleași reguli la „Plasate”, „Ale mele” și „Banii mei”. */
@@ -9,11 +10,13 @@ export const lei = (x: number) => (x === 1 ? '1 leu' : `${x.toLocaleString('ro-R
 export const signLei = (x: number) => `${x > 0.005 ? '+' : x < -0.005 ? '−' : ''}${lei(Math.abs(Math.round(x * 100) / 100))}`;
 export const bilete = (n: number) => (n === 1 ? '1 bilet' : `${n.toLocaleString('ro-RO')} ${n % 100 >= 20 || (n > 0 && n % 100 === 0) ? 'de ' : ''}bilete`);
 
-export const isOver = (t: Ticket) => cashed(t) != null || t.status === 'won' || t.status === 'lost' || t.status === 'void' || t.status === 'partial' || isLostTicket(t);
+export const isOver = (t: Ticket) => !hedgeOpen(t) && (cashed(t) != null || t.status === 'won' || t.status === 'lost' || t.status === 'void' || t.status === 'partial' || isLostTicket(t));
 /** Cât am pus pe bilet. La piramidă pasul se joacă cu tot ce a adunat: și miza, și câștigul se socotesc pe suma asta, altfel un pas pierdut nu s-ar vedea. */
-export const stakeOf = (t: Ticket) => Number(t.pyr_step != null ? t.stake : t.stake_lei ?? t.stake) || 0;
+/** Cu tot cu contra, dacă am pus una. */
+export const stakeOf = (t: Ticket) => ownStake(t) + hedgeStake(t);
+const ownStake = (t: Ticket) => Number(t.pyr_step != null ? t.stake : t.stake_lei ?? t.stake) || 0;
 /** Cât am încasat: la închidere suma luată, altfel cota plătită cu SuperBonus. */
-export const backOf = (t: Ticket) => t.cashout_lei ?? (t.status === 'void' ? stakeOf(t) : t.status === 'won' || t.status === 'partial' || cashed(t) != null ? stakeOf(t) * paid(t) : 0);
+export const backOf = (t: Ticket) => hedgeBack(t) + (t.cashout_lei ?? (t.status === 'void' ? ownStake(t) : t.status === 'won' || t.status === 'partial' || cashed(t) != null ? ownStake(t) * paid(t) : 0));
 export const netOf = (t: Ticket) => backOf(t) - stakeOf(t);
 /** Are miza trecută, deci intră la bani. */
 export const hasStake = (t: Ticket) => stakeOf(t) > 0 && !budgetCost({ ...t, followed: true }).why.startsWith('pe hârtie');

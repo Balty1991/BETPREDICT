@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { LastLegHome } from '@/components/LastLeg';
 import { MyChanges } from '@/components/LegChanges';
 import { SaAlarm } from '@/components/tickets/SaWatch';
 import { AlertTriangle, Calculator, LineChart, Search, Trophy } from 'lucide-react';
@@ -118,6 +119,7 @@ export default function HomePage() {
 
       <button type="button" className="nv-search nv-search-btn" onClick={openSearch}><Search className="h-5 w-5 text-muted-foreground" aria-hidden /><span>Caută o echipă sau o rubrică</span></button>
 
+      <LastLegHome />
       <MyChanges />
       {plan.loading ? <Skeleton className="h-52 w-full rounded-3xl" /> : (
         <PlanHero lei={plan.sum(plan.todo).toLocaleString('ro-RO', { maximumFractionDigits: 2 })} n={plan.todo.length} placed={plan.placed.length} off={!plan.d} ready={plan.isToday && !!plan.d?.today}

@@ -81,7 +81,7 @@ final class Checker {
                 if (seeded && !fresh.isEmpty()) {
                     JSONObject counts = NotifyPrefs.counts(c);
                     Set<String> played = Choice.played(c.getSharedPreferences("betpredict_mine", Context.MODE_PRIVATE).getString("payload", "{}"));
-                    for (JSONObject i : fresh) if (!Choice.hidden(i, counts, played)) announce(c, r, Choice.plan(i, counts, played));
+                    for (JSONObject i : fresh) if (!Choice.notMine(i, played) && !Choice.hidden(i, counts, played)) announce(c, r, Choice.plan(i, counts, played));
                 }
                 ed.putString("notify_seen", next.toString());
                 if (h.etag != null) ed.putString("etag_notify", h.etag); else ed.remove("etag_notify");
@@ -148,7 +148,7 @@ final class Checker {
     }
 
     private static void announce(Context c, Result r, JSONObject a) {
-        String ch = a.optString("ch");
+        String ch = a.optString("id").startsWith("one-") ? NotifyPrefs.CASHOUT : a.optString("ch");
         if (!Arrays.asList(NotifyPrefs.TYPES).contains(ch) || !NotifyPrefs.get(c, ch)) return;
         List<String> lines = new ArrayList<>();
         JSONArray ls = a.optJSONArray("lines");
@@ -160,6 +160,7 @@ final class Checker {
             a.optString("title"), text, lines, a.optString("url", "#/"));
         switch (ch) {
             case NotifyPrefs.TICKETS_NEW: r.newTickets++; break;
+            case NotifyPrefs.CASHOUT:
             case NotifyPrefs.TICKETS_WON: r.won++; break;
             case NotifyPrefs.TICKETS_LOST: r.lost++; break;
             case NotifyPrefs.PYRAMID: r.pyramid++; break;
@@ -240,10 +241,14 @@ final class Checker {
      *  mult înainte de meci se anunță o singură dată. Aceeași regulă ca în aplicație (lib/legWatch.ts). */
     static void legAlerts(Context c, SharedPreferences st) {
         try {
-            if (!NotifyPrefs.get(c, NotifyPrefs.LEGS)) return;
+            boolean legs = NotifyPrefs.get(c, NotifyPrefs.LEGS), cash = NotifyPrefs.get(c, NotifyPrefs.CASHOUT);
+            if (!legs && !cash) return;
             String mine = c.getSharedPreferences("betpredict_mine", Context.MODE_PRIVATE).getString("payload", null);
             if (mine == null) return;
             JSONObject doc = new JSONObject(fetch("api/leg_watch.json", null).body), seen = parseState(st.getString("legs_seen", "{}")), next = new JSONObject();
+            if (cash) for (String[] a : lastLegs(new JSONObject(mine), doc, parseState(st.getString("last_seen", "{}")), isoNow(), System.currentTimeMillis() / 86_400_000L, st))
+                Notifier.show(c, NotifyPrefs.CASHOUT, 7401 + (a[0].hashCode() & 0xFFFF), a[1], a[2], null, "#/bilete?bilet=" + a[0]);
+            if (!legs) return;
             List<String> lines = changed(new JSONObject(mine), doc, seen, isoNow(), System.currentTimeMillis() / 86_400_000L, next);
             st.edit().putString("legs_seen", next.toString()).apply();
             if (lines.isEmpty()) return;
@@ -252,6 +257,52 @@ final class Checker {
         } catch (Exception ignored) {
             // fișier lipsă sau rețea: următoarea verificare
         }
+    }
+
+    /** Biletele mele la care restul a intrat și mai e un singur meci, neînceput: [id, titlu, text], o singură dată pe bilet.
+     *  Aceeași regulă ca în aplicație (lib/lastLeg.ts); rezultatele vin și din „res”, fiindcă pe telefon se scriu doar când deschizi aplicația. */
+    static List<String[]> lastLegs(JSONObject mine, JSONObject doc, JSONObject seen, String now, long day, SharedPreferences st) throws JSONException {
+        List<String[]> out = new ArrayList<>();
+        JSONObject res = doc.optJSONObject("res"), next = new JSONObject();
+        JSONArray ts = mine.optJSONArray("tickets");
+        if (res == null || ts == null) return out;
+        for (Iterator<String> it = seen.keys(); it.hasNext(); ) {
+            String k = it.next();
+            if (seen.optLong(k) >= day - 10) next.put(k, seen.optLong(k));
+        }
+        for (int i = 0; i < ts.length(); i++) {
+            JSONObject t = ts.optJSONObject(i), left = null;
+            JSONArray legs = t == null ? null : t.optJSONArray("legs");
+            if (legs == null || legs.length() < 2 || !"pending".equals(t.optString("status", "pending")) || has(t, "cashout_lei") || has(t, "hedge")
+                || has(t, "pyr_step") || "pyramid".equals(t.optString("kind"))) continue;
+            double stake = has(t, "stake_lei") ? t.optDouble("stake_lei") : t.optDouble("stake", 0), pays = t.optDouble("total_odds", 0), bonus = t.optDouble("superbonus", 0);
+            int open = 0;
+            boolean lost = false;
+            for (int j = 0; j < legs.length(); j++) {
+                JSONObject l = legs.optJSONObject(j);
+                String r = has(l, "result") ? l.optString("result") : res.optString(legKey(l), "");
+                if (r.isEmpty()) { open++; left = l; }
+                else if ("void".equals(r)) pays /= Math.max(1, l.optDouble("odds", 1));
+                else if (!"won".equals(r) && !"half_won".equals(r)) lost = true;
+            }
+            String id = t.optString("id");
+            if (lost || open != 1 || !(stake > 0) || next.has(id) || left.optString("kickoff_utc", "").compareTo(now) <= 0) continue;
+            next.put(id, day);
+            if (bonus > 1) bonus /= 100;
+            out.add(new String[] {id, "Mai ai un singur meci: " + left.optString("home") + " – " + left.optString("away") + ", " + hhmm(left.optString("kickoff_utc")),
+                "Dacă iese, iei cam " + Math.round(stake * (pays + bonus * (pays - 1))) + " lei. Atinge ca să vezi cât poți pune contra."});
+        }
+        if (st != null) st.edit().putString("last_seen", next.toString()).apply();
+        return out;
+    }
+
+    private static boolean has(JSONObject o, String k) { return o.has(k) && !o.isNull(k); }
+
+    /** Cheia selecției, ca în api/leg_watch.json: meci|piață|linie|selecție. */
+    private static String legKey(JSONObject l) {
+        double line = l.optDouble("line", 0);
+        String ln = Double.isNaN(line) || line == 0 ? "0" : line == Math.rint(line) ? String.valueOf((long) line) : String.valueOf(line);
+        return l.optLong("match_id") + "|" + l.optString("market") + "|" + ln + "|" + l.optString("selection");
     }
 
     static List<String> changed(JSONObject mine, JSONObject doc, JSONObject seen, String now, long day, JSONObject next) throws JSONException {
@@ -273,9 +324,8 @@ final class Checker {
             for (int j = 0; j < legs.length(); j++) lost |= "lost".equals(legs.optJSONObject(j).optString("result"));
             for (int j = 0; !lost && j < legs.length(); j++) {
                 JSONObject l = legs.optJSONObject(j);
-                double took = l.optDouble("odds", 0), line = l.optDouble("line", 0);
-                String ln = Double.isNaN(line) || line == 0 ? "0" : line == Math.rint(line) ? String.valueOf((long) line) : String.valueOf(line);
-                String key = l.optLong("match_id") + "|" + l.optString("market") + "|" + ln + "|" + l.optString("selection");
+                double took = l.optDouble("odds", 0);
+                String key = legKey(l);
                 double cur = odds.optDouble(key, 0);
                 if (!l.isNull("result") || l.optString("kickoff_utc", "").compareTo(now) <= 0 || !(took > 1) || !(cur > took)) continue;
                 double p = l.optDouble("p", 0), was = Math.min(0.97, p * took > 0.8 && p * took < 1.1 ? p : 0.945 / took), chance = was * took / cur;

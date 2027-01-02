@@ -581,7 +581,7 @@ export function settledOdds(t: Pick<Ticket, 'legs' | 'settled_odds' | 'played_as
 }
 
 /** Câștigată fără ca echipa să bată: a condus cu 2 goluri (SuperAvantaj). */
-function saSaved(l: TicketLeg): boolean {
+export function saSaved(l: TicketLeg): boolean {
   if (l.sa_saved) return true;
   const s = /^(\d+)[-–:](\d+)$/.exec(l.score ?? '');
   if (l.result !== 'won' || l.market !== '1x2' || !s) return false;

@@ -7,7 +7,7 @@ import './nova.css'
 import App from './App.tsx'
 import { startCloudSync } from './lib/cloudSync'
 import { startAutoBackup } from './lib/backup'
-import { startCountSync } from './lib/counts'
+import { focusNotifications, startCountSync } from './lib/counts'
 import { startAutoRefresh } from './lib/autoRefresh'
 
 // tema se aplică înainte de primul render (fără „flash” alb)
@@ -20,7 +20,7 @@ try {
 startCloudSync()
 // copie de rezervă automată (IndexedDB + Descărcări/BetPredict în aplicația Android)
 startAutoBackup()
-startCountSync()
+focusNotifications(); startCountSync()
 // date noi de la Robot: apar singure, fără „Reîmprospătează”
 startAutoRefresh()
 

@@ -55,7 +55,7 @@ export function InsurePanel({ t }: { t: Ticket }) {
   const [live, setLive] = useState<Record<number, string>>({});
   const [cash, setCash] = useState('');
   const [opp, setOpp] = useState('');
-  if (t.status !== 'pending' || lost || open.length < 1 || open.length > 3 || t.legs.length < 3) return null;
+  if (t.status !== 'pending' || lost || open.length < 2 || open.length > 3 || t.legs.length < 3) return null;
   const bonus = t.superbonus ?? 0;
   const payout = stake * (t.total_odds + bonus * (t.total_odds - 1));
   const liveOdds = open.map((l, i) => Number((live[i] ?? '').replace(',', '.')) || l.odds);

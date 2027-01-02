@@ -1,7 +1,7 @@
 """api/leg_watch.json: cota de acum pe selecție, doar la meciurile apropiate și doar dacă a fost citită de curând."""
 from datetime import datetime, timezone
 
-from betpredict.publish.leg_watch import doc, key
+from betpredict.publish.leg_watch import doc, key, last_legs, opposite
 from betpredict.store import repo
 from betpredict.store.db import connect, init_db
 
@@ -27,3 +27,25 @@ def test_only_near_matches_with_fresh_prices():
     d = doc(conn, NOW)
     assert d["odds"] == {"1|1x2|0|HOME": 1.7, "1|1x2|0|DRAW": 3.6, "1|1x2|0|AWAY": 5.0}
     assert d["out"] == {}
+
+
+def test_opposite_covers_every_result_or_nothing():
+    off = {("Handicap asiatic", "A (-1.5)"): 2.1, ("Handicap asiatic", "B (1.5)"): 1.7, ("Handicap asiatic", "B (0.5)"): 1.3,
+           ("Egal - Pariul se rambursează (DNB)", "A"): 1.4, ("Egal - Pariul se rambursează (DNB)", "B"): 2.8}
+    go = lambda m, o: opposite(m, o, "A FC", "B FC", off)  # noqa: E731
+    assert go("Final", "1") == ("Șansă dublă", "X2") and go("Șansă dublă", "12") == ("Final", "X")
+    assert go("Total cornere", "Peste 8.5") == ("Total cornere", "Sub 8.5") and go("Ambele echipe marchează", "Da")[1] == "Nu"
+    assert go("Handicap asiatic", "A (-1.5)") == ("Handicap asiatic", "B (1.5)")
+    assert go("Egal - Pariul se rambursează (DNB)", "A") == ("Egal - Pariul se rambursează (DNB)", "B")
+    for m, o in (("Interval goluri", "2-4"), ("Peste x goluri; Peste y cornere", "Peste 0.5; Peste 7.5"), ("1X2 & Total goluri", "1 & Peste 1.5"), ("Prima repriză - Final", "1")):
+        assert go(m, o) is None
+
+
+def test_results_of_settled_legs_reach_the_phone():
+    conn = connect(":memory:")
+    init_db(conn)
+    conn.execute("INSERT INTO ticket(id, day, kind, variant, total_odds, status, created_at) VALUES (1,'2026-12-28','acca_sa','sa50',60,'pending','2026-12-28T05:00:00Z')")
+    for i, ko, res in ((1, "2026-12-28T13:00:00Z", "won"), (2, "2026-12-28T17:30:00Z", None), (3, "2026-12-20T13:00:00Z", "won")):
+        conn.execute("INSERT INTO match(id, kickoff_utc, home_name, away_name, status) VALUES (?,?,'A','B','notstarted')", (i, ko))
+        conn.execute("INSERT INTO ticket_leg(ticket_id, match_id, market, selection, odds, result) VALUES (1,?,'over_under|2.5','UNDER',1.5,?)", (i, res))
+    assert last_legs(conn, NOW)[1] == {"1|over_under|2.5|UNDER": "won"}

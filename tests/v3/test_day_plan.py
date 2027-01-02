@@ -165,7 +165,9 @@ def test_announcements(conn):
     assert f"lost-{other}" not in items and "plan-2026-12-29" not in items  # pierdutele din afara planului tac; planul a început
     conn.execute("UPDATE ticket_leg SET result='won' WHERE ticket_id=? AND match_id!=26", (c_,))
     near = NOW + timedelta(hours=6)
-    assert N.doc(conn, P.doc(conn, near), near)["items"][-1]["id"] == f"one-{c_}"
+    one = N.doc(conn, P.doc(conn, near), near)["items"][-1]
+    assert one["id"] == f"one-{c_}" and one["tid"] == c_ and one["other"] is True  # din afara listei: telefonul îl arată doar dacă e pus
+    assert "other" not in items[f"won-{a}"] and items[f"won-{a}"]["tid"] == a
     assert not [i for i in N.doc(conn, P.doc(conn, night + timedelta(days=2)), night + timedelta(days=2))["items"]]
 
 

@@ -25,10 +25,11 @@ final class Notifier {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null) return;
         nm.createNotificationChannel(channel(NotifyPrefs.TICKETS_NEW, "Bilete noi", "A apărut peste zi un bilet bun", NotificationManager.IMPORTANCE_DEFAULT));
-        nm.createNotificationChannel(channel(NotifyPrefs.TICKETS_WON, "Bilete câștigătoare", "Un bilet a intrat sau îi mai lipsește un meci", NotificationManager.IMPORTANCE_HIGH));
+        nm.createNotificationChannel(channel(NotifyPrefs.TICKETS_WON, "Bilete câștigătoare", "A intrat un bilet pus de tine sau din „Ce joc azi”", NotificationManager.IMPORTANCE_HIGH));
         nm.createNotificationChannel(channel(NotifyPrefs.TICKETS_LOST, "Bilete pierdute", "Un bilet din „Ce joc azi” a pierdut", NotificationManager.IMPORTANCE_DEFAULT));
         nm.createNotificationChannel(channel(NotifyPrefs.PYRAMID, "Piramida zilei", "Alegerea zilnică pentru piramidă (cota ~1,45)", NotificationManager.IMPORTANCE_DEFAULT));
         nm.createNotificationChannel(channel(PLAN, "Ce joc azi", "Dimineața: ce bilete se potrivesc în buget și cu ce miză", NotificationManager.IMPORTANCE_DEFAULT));
+        nm.createNotificationChannel(channel(NotifyPrefs.CASHOUT, "Cash Out și contra", "Mai e un singur meci pe un bilet al tău", NotificationManager.IMPORTANCE_HIGH));
         nm.createNotificationChannel(channel(NotifyPrefs.LEGS, "Schimbări la biletele tale", "Înainte de meci, șansa unei selecții jucate a scăzut mult", NotificationManager.IMPORTANCE_DEFAULT));
         nm.deleteNotificationChannel("bp_" + NotifyPrefs.DAILY);  // canalul vechi, fără sunet
         nm.createNotificationChannel(channel(NotifyPrefs.WEEKLY, "Raportul săptămânii", "Bilanțul săptămânal al Robotului (ROI, rată de câștig)", NotificationManager.IMPORTANCE_DEFAULT));
