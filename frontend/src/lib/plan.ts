@@ -9,7 +9,7 @@ export type PlanSum = { made: number; n: number; won: number; pending: number; /
 export type PlanRow = Pick<Ticket, 'id' | 'kind' | 'variant' | 'target_odds' | 'variant_label'> & { role: PlanRole; odds: number; lei: number; back: number | null; status: 'won' | 'lost' | 'partial' | 'pending' | 'void' };
 export type PlanLive = { day: string; role: PlanRole; lei: number; ticket: Ticket };
 export type PlanDoc = {
-  schema: string; since: string; budget: number; day: string; today: PlanRow[] | null; live: PlanLive[]; week_lei: number;
+  schema: string; since: string; budget: number; day: string; today: PlanRow[] | null; live: PlanLive[]; /** următorul bun din fiecare categorie, în afara listei și a bugetului */ more?: PlanLive[]; week_lei: number;
   total: PlanSum & { days: number; won_exp: number; back_exp: number };
   old: PlanSum & { stake: number };
   roles: (PlanSum & { role: PlanRole; won_exp: number })[];

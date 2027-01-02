@@ -19,11 +19,11 @@ export function bonusOn(odds: number[]): number {
   return total > 1 ? (gridPct(ok.length) * (prod(ok) - 1)) / (total - 1) : 0;
 }
 
-type Leg = { odds: number; sa?: boolean };
+type Leg = { odds: number; sa?: boolean; /** valoarea la prețul corect de acum, de la server */ q?: number | null };
 /** Cât valorează 1 leu pus pe bilet, cu SuperBonus. Un bilet salvat de cele 2 goluri avans e plătit fără bonus (cam 4% din selecții). */
 export function legsValue(legs: Leg[], bonus = bonusOn(legs.map((l) => l.odds))): number {
   const total = prod(legs.map((l) => l.odds));
-  return prod(legs.map((l) => back(l.odds, l.sa))) * (1 + ((bonus * (total - 1)) / total) * 0.96 ** legs.filter((l) => l.sa).length);
+  return prod(legs.map((l) => l.q || back(l.odds, l.sa))) * (1 + ((bonus * (total - 1)) / total) * 0.96 ** legs.filter((l) => l.sa).length);
 }
 
 /** Valoarea unui bilet; null unde nu avem o măsurătoare (cote mărite, două selecții din același meci) sau biletul e gata. */
@@ -31,7 +31,7 @@ export function ticketValue(t: Ticket): number | null {
   if ((t.status && t.status !== 'pending') || !t.legs.length) return null;
   if (t.legs.some((l) => l.result || l.market === 'boost' || !(Number(l.odds) > 1))) return null;
   if (new Set(t.legs.map((l) => l.match_id)).size < t.legs.length) return null;
-  return legsValue(t.legs.map((l) => ({ odds: Number(l.odds), sa: l.sa || t.kind === 'acca_sa' })), t.superbonus);
+  return legsValue(t.legs.map((l) => ({ odds: Number(l.odds), sa: l.sa || t.kind === 'acca_sa', q: l.q })), t.superbonus);
 }
 
 /** Valoarea biletului așa cum a fost făcut, și după ce a început: pentru filtrul „se întorc cel puțin”. null = nu e măsurat. */

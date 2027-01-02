@@ -332,6 +332,15 @@ def ticket_json(conn: sqlite3.Connection, t: sqlite3.Row, with_reasons: bool = T
             # Super Cota n-are SuperAvantaj și nu se numără la SuperBonus: pierde mai mult decât aduce cota în plus
             if x.get("sa") or notes.get("superbonus"):
                 x.pop("super_cota", None)
+        try:  # cât valorează fiecare selecție la prețul corect de acum: după asta se aleg și se descriu biletele
+            from betpredict.publish.leg_value import leg_q
+
+            for x in out_legs:
+                q = leg_q(conn, x) if x["match_id"] else None
+                if q is not None:
+                    x["q"] = q
+        except Exception as exc:  # noqa: BLE001 — fără preț rămân treptele după cotă
+            _soft("valoarea selecțiilor", exc)
     play = None
     if pending and t["kind"] in PLAY_KINDS:
         try:

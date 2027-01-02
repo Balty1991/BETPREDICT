@@ -193,7 +193,7 @@ const EMPTY: Record<PlanRole, string> = {
 
 /** „Ce joc azi”: cât pui azi, biletele pe locurile listei și progresul față de modul vechi. */
 export function PlanToday() {
-  const { d, loading, now, have, isToday, live, fresh, kick, todo, stakeOf, sum, week, before, beforeToday } = usePlanDay();
+  const { d, loading, now, have, isToday, live, fresh, kick, todo, stakeOf, sum, week, before, beforeToday, more, money } = usePlanDay();
   if (loading) return <Loading />;
   const mark = () => {
     const at = new Date().toISOString();
@@ -217,14 +217,17 @@ export function PlanToday() {
         {d && <span className="nv-plan-week"><span className="nv-plan-track"><i style={{ width: `${Math.min(100, (week / d.budget) * 100)}%` }} /></span><span className="num">Săptămâna asta: {ro(week)} din {d.budget} lei</span></span>}
       </section>
 
+      {money.others > 0 && money.other > 0 && <p className="nv-inplay">Ai în joc <b className="num">{lei(money.list + money.other)}</b>: <b className="num">{lei(money.list)}</b> pe lista de aici și <b className="num">{lei(money.other)}</b> pe {money.others === 1 ? 'alt bilet' : `alte ${bilete(money.others)}`}. Cele deja pierdute nu se pun la socoteală.</p>}
+
       <PromoCard free={live.find((x) => x.role === 'zece' && kick(x) > now)?.ticket} />
 
       {d && GROUPS.map((g, i) => (
         <section key={g.name} aria-label={g.name}>
           <Head title={<>{g.name} <span className="nv-head-s">{g.hint}</span></>} help={i === 0 ? <>
             <p><b>Big win:</b> două bilete pe 7 zile, cel mult 5 meciuri pe zi: unul la cota 1.000–1.800, cu 20–22 de meciuri, și unul la 900–1.500 din 10–14 victorii SuperAvantaj, plătite și la 2 goluri avans. Când unul se pierde, vine altul. Ies foarte rar: șansa o vezi pe bilet. Cel de 4.000+ îl găsești la Rubrici → Pe zile.</p>
-            <p><b>Zi de zi:</b> un bilet de ~10 în fiecare zi, pentru câștiguri mai dese, câte unul de ~50 și ~100 și două de ~300–500, mereu în așteptare. Cele de ~10, ~50, ~100 și unul de ~300–500 se iau întâi din SuperAvantaj, unde pariul câștigă și la 2 goluri avans. Claude intră când acolo nu sunt destule meciuri.</p>
-            <p>În zilele cu multe meciuri bune la SuperAvantaj intră și al doilea bilet de ~10, tot cu 3 lei, cu alte meciuri.</p>
+            <p><b>Zi de zi:</b> un bilet de ~10 în fiecare zi, pentru câștiguri mai dese, câte unul de ~50 și ~100 și două de ~300–500, mereu în așteptare.</p>
+            <p><b>Cum se aleg:</b> pe fiecare loc concurează biletele din toate rubricile. Fiecare pariu e comparat cu prețul corect de pe piață din acel moment, iar biletul la care se întorc cei mai mulți bani în medie ia locul.</p>
+            <p>În zilele bune intră și al doilea bilet de ~10, tot cu 3 lei, cu alte meciuri.</p>
             <p>În total cel mult {d.budget} de lei pe săptămână, cu mizele scrise pe bilete.</p>
             <p>Lista se face puțin după miezul nopții, din bilete care se mai pot pune și la 8 dimineața. Un bilet intrat rămâne; la 6 și peste zi se adaugă doar ce lipsește. Biletele de același fel au în comun cel mult un sfert din meciuri.</p>
             <p>Miza o schimbi atingând biletul. La „Progres” se socotesc mizele din listă, nu cele schimbate de tine.</p>
@@ -237,6 +240,16 @@ export function PlanToday() {
           })}</div>
         </section>
       ))}
+
+      {more.length > 0 && (
+        <section aria-label="În plus">
+          <Head title={<>În plus <span className="nv-head-s">cele mai bune din afara listei</span></>} help={<>
+            <p>Următorul cel mai bun din fiecare categorie, ales la fel ca lista, din toate rubricile.</p>
+            <p>Nu sunt în bugetul de {d!.budget} de lei și nici la „Progres”. Dacă vrei mai multe bilete decât are lista, ia-le de aici.</p>
+          </>} />
+          <div className="nv-list nv-slots">{more.map((x) => <Row key={x.ticket.id} x={x} now={now} stake={stakeOf(x)} />)}</div>
+        </section>
+      )}
 
       {d && d.total.days > 0 && <Progress d={d} />}
       <div className="nv-list">

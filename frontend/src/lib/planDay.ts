@@ -25,6 +25,16 @@ export function usePlanDay() {
   const liveStake = new Map(live.map((x) => [x.ticket.id, stakeOf(x)]));
   const week = (d?.days ?? []).filter((x) => x.day >= weekStart(new Date(now))).flatMap((x) => x.tickets).reduce((a, x) => a + (have.get(String(x.id))?.stake_lei ?? liveStake.get(x.id) ?? x.lei), 0);
   const placed = live.filter((x) => have.has(String(x.ticket.id)) && !isLostTicket(x.ticket) && (!x.ticket.status || x.ticket.status === 'pending'));
+  // următoarele bune din fiecare categorie, cât se mai pot pune și nu le am deja
+  const more = isToday ? (d?.more ?? []).filter((x) => !have.has(String(x.ticket.id)) && kick(x) > now) : [];
+  // banii care mai pot aduce ceva: pe biletele din listă și pe restul celor puse de mine
+  const inList = new Set([...(d?.ids ?? []), ...(d?.live ?? []).map((x) => x.ticket.id)].map(String));
+  const open = mine.filter((t) => (t.followed || t.played_as) && (!t.status || t.status === 'pending') && t.cashout_lei == null && !isLostTicket(t));
+  const money = { list: 0, other: 0, others: 0 };
+  for (const t of open) {
+    const lei = Number(t.stake_lei ?? t.stake) || 0;
+    if (inList.has(String(t.id)) || inList.has(String(t.played_as))) money.list += lei; else { money.other += lei; money.others += 1; }
+  }
   const before = todo.length ? new Date(Math.min(...todo.map(kick))).toISOString() : null;
-  return { d, loading, now, have, isToday, live, fresh, kick, todo, stakeOf, sum, week, placed, /** primul meci: biletele se pun înainte de ora asta */ before, beforeToday: !!before && roDay(before) === todayRo() };
+  return { d, loading, now, have, isToday, live, fresh, kick, todo, stakeOf, sum, week, placed, more, money, /** primul meci: biletele se pun înainte de ora asta */ before, beforeToday: !!before && roDay(before) === todayRo() };
 }

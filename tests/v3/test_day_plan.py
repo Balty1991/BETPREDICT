@@ -84,19 +84,38 @@ def test_two_big_wins_and_one_of_each_always_in_play(conn):
     assert P.save(conn, at(1)) == 1 and conn.execute("SELECT role FROM list_ticket WHERE ticket_id=?", (c_,)).fetchone()[0] == "big2"
 
 
-def test_long_places_take_superavantaj_first_and_claude_only_as_reserve(conn):
-    """~100 și al doilea ~300–500 (2.01.2027): SuperAvantaj întâi, chiar dacă alt bilet are valoarea trecută mai mare."""
+def test_every_section_competes_and_the_best_value_wins(conn):
+    """Pe fiecare loc câștigă biletul care valorează cel mai mult, din orice rubrică; următorul rămâne în rezervă."""
     conn.execute("UPDATE match SET kickoff_utc='2026-12-30T18:00:00Z'")
     ticket(conn, "claude", "e100", 100, [1, 2, 3, 4, 5, 6], 2.15, 0.9)
     week = ticket(conn, "claude", "week", 300, [7, 8, 9, 10, 11, 12, 13, 14], 2.05, 0.9)
     ticket(conn, "acca_week", "w2", 300, [15, 16, 17, 18, 19, 20, 21, 22], 2.05, 0.8)
-    a = ticket(conn, "acca_sa", "sa100", 100, [23, 24, 25, 26, 27, 28], 2.15, 0.08)
+    robot = ticket(conn, "acca_super", "s100", 100, [23, 24, 25, 26, 27, 28], 2.15, 0.95)
     b = ticket(conn, "acca_sa", "sa400", 400, [30, 31, 32, 33, 34, 35, 36, 37, 38], 1.95, 0.2)
     got = {x["role"]: x["t"]["id"] for x in P.choose(P.ticket_docs(conn), NOW)}
-    assert got == {"suta": a, "tun": week, "tun2": b}
-    conn.execute("UPDATE ticket SET status='lost' WHERE kind='acca_sa'")
-    got = {x["role"]: x["t"]["kind"] for x in P.choose(P.ticket_docs(conn), NOW)}
-    assert got == {"suta": "claude", "tun": "claude", "tun2": "acca_week"}
+    assert got == {"suta": robot, "tun": b, "tun2": week}
+    assert P.save(conn, NOW) == 3
+    more = {x["role"]: x["ticket"]["kind"] for x in P.doc(conn, NOW)["more"]}
+    assert more == {"suta": "claude", "tun": "acca_week"} and P.doc(conn, NOW)["week_lei"] == 6   # rezerva nu intră în buget
+
+
+def test_value_uses_the_fair_price_of_each_leg_when_known(conn):
+    from betpredict.publish import leg_value as V
+
+    t = {"kind": "claude", "superbonus": 0.0, "legs": [{"match_id": i, "market": "1x2", "selection": "HOME", "odds": 1.8} for i in (1, 2)]}
+    assert P.value(t) == pytest.approx(0.935 ** 2)
+    t["legs"][0]["q"] = 1.0
+    assert P.value(t) == pytest.approx(0.935)
+    assert V.shrink(0.5) == V.shrink(0.88) < V.shrink(0.95) < V.shrink(1.0) <= V.TOP == V.shrink(2.0)
+    leg = {"match_id": 1, "market": "1x2", "line": None, "selection": "HOME", "odds": 2.0}
+    assert V.leg_q(conn, leg, NOW) is None                                    # fără preț Pinnacle: treptele după cotă
+    at = (NOW - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for mk, ln, oc, x in (("1x2", 0, "HOME", 1.95), ("1x2", 0, "DRAW", 3.6), ("1x2", 0, "AWAY", 4.2), ("over_under", 2.5, "OVER", 1.9), ("over_under", 2.5, "UNDER", 1.95)):
+        conn.execute("INSERT INTO odds_snapshot (match_id, source, market, period, line, outcome, decimal, observed_at) VALUES (1,'bsd:pinnacle',?,'FT',?,?,?,?)", (mk, ln, oc, x, at))
+    q, sa = V.leg_q(conn, leg, NOW), V.leg_q(conn, {**leg, "sa": True}, NOW)
+    assert 0.93 < q < sa <= V.TOP and V.leg_q(conn, {**leg, "odds": 1.9}, NOW) < q
+    assert V.leg_q(conn, {**leg, "market": "sb", "selection": "SB:Total cornere|Peste 7.5"}, NOW) == V.CORNERS
+    assert V.leg_q(conn, {**leg, "result": "won"}, NOW) is None
 
 
 def test_list_is_ready_at_midnight_with_tickets_still_good_in_the_morning(conn):
@@ -107,7 +126,7 @@ def test_list_is_ready_at_midnight_with_tickets_still_good_in_the_morning(conn):
     assert d and d["day"] == "2026-12-29" and not N.doc(conn, d, night)["items"]   # „nimic nou” nu se spune noaptea
     a = ticket(conn, "acca_sa", "sa10", 10, [1, 2, 3, 4], 1.8, 0.04, created=night)
     later = night + timedelta(hours=6)
-    b_ = ticket(conn, "acca_r2", "r2_50", 50, [30, 31, 32, 33, 34, 35, 36], 1.75, 0.6, created=later - timedelta(minutes=5))
+    b_ = ticket(conn, "acca_r2", "r2_20", 50, [30, 31, 32, 33, 34, 35, 36], 1.75, 0.6, created=later - timedelta(minutes=5))
     assert P.save(conn, later) == 1
     ids = {i["id"] for i in N.doc(conn, P.doc(conn, later), later)["items"]}
     assert f"add-{a}" in ids and f"new-{b_}" not in ids   # biletele făcute până la 8 nu sunt „bilete noi”

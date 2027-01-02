@@ -2,8 +2,7 @@
 
 Alin juca 20–30 de bilete pe zi și voia și câștiguri dese, și lovituri. Lista are locuri fixe (``ROLES``): două big win pe
 7 zile (~1.500: unul cu 20–22 de meciuri și unul cu 10–14 victorii SuperAvantaj), două bilete de ~300–500, unul de ~10 pe zi (SuperAvantaj
-sau Claude, cel care valorează mai mult) și câte unul de ~50 și ~100. Când unul se pierde, la rularea următoare intră altul. Robotul, Cornerele și Muse
-nu intră: pe biletele de ~10 întorceau 0,72–0,76 din 1 leu.
+sau Claude, cel care valorează mai mult) și câte unul de ~50 și ~100. Când unul se pierde, la rularea următoare intră altul.
 
 1.01.2027, seara (Alin: „îți las mâna liberă”): big win-ul de 4.000+ (1 din ~10.000) a ieșit din listă, rămâne la rubrica „Pe zile”; în locul lui
 al doilea bilet de ~300–500, iar mizele de 5 / 3 / 2,5 au coborât la 3 / 2 / 2. Simulare pe 13 săptămâni, banca 700 de lei: șansa unui câștig de
@@ -11,7 +10,12 @@ peste 1.000 de lei 10% → 16%, banca ține 89% → 100%, se joacă ~58 de lei p
 
 2.01.2027 (Alin: „dacă crezi că are mai multe șanse, fă așa”): ~100 și unul din cele două de ~300–500 se iau întâi din SuperAvantaj, singura
 sursă unde selecțiile au întors cam cât s-a pus pe ele; Claude și „Pe zile” intră doar când SuperAvantaj n-are bilet. Tot atunci, la cererea
-lui: în zilele în care rubrica SuperAvantaj are cel puțin două bilete de ~10, intră încă unul, cu 3 lei, în același buget.
+lui: în zilele bune intră încă un bilet de ~10, cu 3 lei, în același buget.
+
+2.01.2027, după-amiaza (Alin: „cele mai bune recomandări din toate generate, pe categoriile stabilite”): pe fiecare loc concurează biletele din
+toate rubricile, iar fiecare selecție se cântărește la prețul Pinnacle de acum (``leg_value``), nu doar după mărimea cotei. Nu mai are nicio rubrică
+întâietate. Robotul, Cornerele și Muse valorează de obicei 0,70–0,79, deci intră doar când au un bilet cu adevărat bun. ``reserve`` = următorul bun din
+fiecare categorie, pentru cine mai vrea un bilet: nu intră în buget și nici în bilanț.
 
 Un bilet intrat în listă nu mai iese și nu-și mai schimbă miza; peste zi se completează doar rolurile rămase goale. Câștigul se socotește
 la cotele de atunci. Alături se ține „modul vechi”: TOATE biletele făcute de aplicație în aceleași zile, câte ``OLD_LEI`` lei pe fiecare."""
@@ -32,6 +36,8 @@ DAY_CAP = 20
 HOURS = (0, 21)                          # ora României: rularea de la miezul nopții face lista, următoarele completează ce lipsește (Alin, 2.01.2027)
 MORNING = 8                              # lista făcută noaptea ia doar bilete care se mai pot pune la ora asta; tot atunci se termină orele de liniște
 FLOOR = 0.80                             # sub atât la 1 leu biletul nu intră (big win e loterie: fără prag)
+GOOD = 0.95                              # al doilea bilet de ~10 intră doar de la atât în sus: asta e „o zi bună”
+RESERVE_FLOOR = 0.92
 MARGIN_MIN = 20
 KINDS = ("acca_super", "acca_corners", "acca_week", "acca_sa", "acca_r2", "claude", "muse")
 OLD_LEI = 2
@@ -49,19 +55,19 @@ class Role:
     src: Tuple[Tuple[str, str], ...]     # (rubrica, treapta)
     daily: bool = False                  # True = unul pe zi; False = unul în așteptare, următorul când se încheie
     floor: float = FLOOR
-    rich: bool = False                   # True = doar în zilele cu cel puțin două bilete făcute azi în rubrica lui
     common: int = 1                      # câte meciuri comune se acceptă oricum cu alt bilet din listă, chiar dacă e mai mult de un sfert
-    first: Optional[Tuple[str, str]] = None   # rubrica încercată prima; celelalte doar când ea n-are bilet bun
 
 
-TUN = (("claude", "week"), ("acca_week", "w2"), ("claude", "e500"))
+ZECE = (("acca_sa", "sa10"), ("claude", "e10"), ("acca_r2", "r2_10"), ("acca_super", "s10"), ("acca_corners", "10"))
+CINCIZECI = (("acca_sa", "sa50"), ("acca_r2", "r2_50"), ("acca_week", "w1"), ("acca_super", "s50"), ("acca_corners", "50"))
+SUTA = (("acca_sa", "sa100"), ("claude", "e100"), ("acca_r2", "r2_100"), ("acca_super", "s100"), ("acca_corners", "100"), ("muse", "m100"))
+TUN = (("acca_sa", "sa400"), ("claude", "week"), ("acca_week", "w2"), ("claude", "e500"), ("acca_super", "s500"), ("acca_corners", "500"), ("muse", "m500"))
 ROLES = (Role("big1", 2, (("acca_week", "w4"),), floor=0.0),
          Role("big2", 2, (("acca_week", "w5"),), floor=0.0),
-         Role("zece", 3, (("acca_sa", "sa10"), ("claude", "e10")), daily=True),
-         Role("cincizeci", 2, (("acca_sa", "sa50"),)),
-         Role("suta", 2, (("claude", "e100"), ("acca_sa", "sa100")), first=("acca_sa", "sa100")),
-         Role("tun", 2, TUN), Role("tun2", 2, (("acca_sa", "sa400"), *TUN), first=("acca_sa", "sa400")),
-         Role("zece2", 3, (("acca_sa", "sa10"),), daily=True, rich=True, common=2))
+         Role("zece", 3, ZECE, daily=True),
+         Role("cincizeci", 2, CINCIZECI), Role("suta", 2, SUTA), Role("tun", 2, TUN), Role("tun2", 2, TUN),
+         Role("zece2", 3, ZECE, daily=True, floor=GOOD, common=2))
+RESERVE = ("zece", "cincizeci", "suta", "tun")
 BIG = ("big", "big1", "big2")          # „big” (4.000+) nu mai intră în listă; biletele puse deja se termină normal
 
 
@@ -84,7 +90,7 @@ def value(t: Dict[str, Any]) -> Optional[float]:
     odds = [float(l["odds"]) for l in legs]
     sa = [bool(l.get("sa")) or t.get("kind") == "acca_sa" for l in legs]
     total, bonus = math.prod(odds), t.get("superbonus")
-    v = math.prod(1.0 if s and o <= 2.4 else _back(o) for o, s in zip(odds, sa))
+    v = math.prod(l.get("q") or (1.0 if s and o <= 2.4 else _back(o)) for l, o, s in zip(legs, odds, sa))
     v *= 1 + (bonus_on(odds) if bonus is None else bonus) * (total - 1) / total * 0.96 ** sum(sa)
     return v * min(1.0, play["pays"] / play["pays_was"]) if play and (play.get("pays_was") or 0) > 0 else v
 
@@ -101,41 +107,56 @@ def _ids(t: Dict[str, Any]) -> Set[int]:
     return {l["match_id"] for l in t["legs"]}
 
 
+def _best(tickets: Sequence[Dict[str, Any]], r: Role, taken: Sequence[Dict[str, Any]], start: str, floor: float) -> Optional[Dict[str, Any]]:
+    """Cel mai valoros bilet pentru un loc: se mai poate pune și nu repetă prea multe meciuri din celelalte."""
+    daily, best = next(x.id for x in ROLES if x.daily), None
+    for t in tickets:
+        if (t.get("kind"), t.get("variant")) not in r.src or t.get("status") not in (None, "pending") or first_kick(t) <= start:
+            continue
+        v, ids = value(t), _ids(t)
+        if v is None or v < floor or any(len(ids & x["ids"]) > max(1 if x["role"] == daily else r.common, min(len(ids), len(x["ids"])) // COMMON)
+                                         for x in taken if x["live"] and (x["role"] in BIG) == (r.id in BIG)):
+            continue
+        # un meci stă pe cel mult LIST_CAP bilete din listă, cât timp există un alt bilet bun pe locul ăsta
+        crowded = any(sum(m in x["ids"] for x in taken if x["live"]) >= LIST_CAP for m in ids)
+        key = (not crowded, v, t.get("p_ticket") or 0)
+        if best is None or key > best[0]:
+            best = (key, {"t": t, "role": r.id, "lei": r.lei, "value": v})
+    return best[1] if best else None
+
+
+def _start(now: datetime) -> str:
+    return max(canon_utc((now + timedelta(minutes=MARGIN_MIN)).isoformat()), morning(now.astimezone(RO_TZ).date().isoformat()))
+
+
 def choose(tickets: Sequence[Dict[str, Any]], now: datetime, taken: Sequence[Dict[str, Any]] = ()) -> List[Dict[str, Any]]:
-    """Ce se adaugă azi la listă. ``taken`` = ce e deja în listă: {day, role, lei, live, ids, src}, din toate zilele."""
+    """Ce se adaugă azi la listă. ``taken`` = ce e deja în listă: {day, role, lei, live, ids}, din toate zilele."""
     today = now.astimezone(RO_TZ).date()
     monday = today - timedelta(days=today.weekday())
-    start = max(canon_utc((now + timedelta(minutes=MARGIN_MIN)).isoformat()), morning(today.isoformat()))
-    taken, out, new = list(taken), [], []
+    taken, out = list(taken), []
     # din banii săptămânii rămâne loc pentru biletul zilnic de ~10 până duminică; altfel se terminau vineri și lipsea tocmai el
     daily = next(r for r in ROLES if r.daily)
     for r in ROLES:
         keep = daily.lei * (6 - today.weekday() + (not any(x["role"] == daily.id and x["day"] == today.isoformat() for x in taken)))
-        mine = [x for x in taken if x["role"] == r.id]
-        if any(x["day"] == today.isoformat() if r.daily else x["live"] for x in mine):
-            continue
-        if r.rich and sum((t.get("kind"), t.get("variant")) in r.src and t.get("date") == today.isoformat() for t in tickets) \
-                + sum(x.get("src") in r.src and x["day"] == today.isoformat() and x not in new for x in taken) < 2:
+        if any(x["day"] == today.isoformat() if r.daily else x["live"] for x in taken if x["role"] == r.id):
             continue
         left = min(DAY_CAP - sum(x["lei"] for x in taken if x["day"] == today.isoformat()),
                    BUDGET - sum(x["lei"] for x in taken if x["day"] >= monday.isoformat()) - (0 if r is daily else keep))
-        best = None
-        for t in tickets:
-            if (t.get("kind"), t.get("variant")) not in r.src or t.get("status") not in (None, "pending") or first_kick(t) <= start or r.lei > left:
-                continue
-            v, ids = value(t), _ids(t)
-            if v is None or v < r.floor or any(len(ids & x["ids"]) > max(1 if x["role"] == daily.id else r.common, min(len(ids), len(x["ids"])) // COMMON)
-                                                     for x in taken if x["live"] and (x["role"] in BIG) == (r.id in BIG)):
-                continue
-            # un meci stă pe cel mult LIST_CAP bilete din listă, cât timp există un alt bilet bun pe locul ăsta
-            crowded = any(sum(m in x["ids"] for x in taken if x["live"]) >= LIST_CAP for m in ids)
-            key = ((t["kind"], t["variant"]) == r.first, not crowded, v, t.get("p_ticket") or 0)
-            if best is None or key > best[0]:
-                best = (key, {"t": t, "role": r.id, "lei": r.lei, "value": v})
-        if best:
-            out.append(best[1])
-            new.append({"day": today.isoformat(), "role": r.id, "lei": r.lei, "live": True, "ids": _ids(best[1]["t"])})
-            taken.append(new[-1])
+        got = _best(tickets, r, taken, _start(now), r.floor) if r.lei <= left else None
+        if got:
+            out.append(got)
+            taken.append({"day": today.isoformat(), "role": r.id, "lei": r.lei, "live": True, "ids": _ids(got["t"])})
+    return out
+
+
+def reserve(tickets: Sequence[Dict[str, Any]], now: datetime, taken: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Următorul bilet bun din fiecare categorie, din ce n-a intrat în listă; cu meciuri în mare parte diferite de lista și de celelalte rezerve."""
+    taken, out = list(taken), []
+    for r in (x for x in ROLES if x.id in RESERVE):
+        got = _best(tickets, r, taken, _start(now), RESERVE_FLOOR)
+        if got:
+            out.append(got)
+            taken.append({"role": r.id, "live": True, "ids": _ids(got["t"])})
     return out
 
 
@@ -143,8 +164,8 @@ def _taken(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
     legs: Dict[int, Set[int]] = defaultdict(set)
     for tid, mid in conn.execute("SELECT l.ticket_id, l.match_id FROM list_ticket p JOIN ticket_leg l ON l.ticket_id=p.ticket_id"):
         legs[tid].add(mid)
-    return [{"id": r[0], "day": r[1], "role": r[2], "lei": r[3], "live": bool(r[4]), "ids": legs[r[0]], "src": (r[5], r[6])} for r in conn.execute(
-        """SELECT p.ticket_id, p.day, p.role, p.lei, t.status='pending' AND NOT EXISTS (SELECT 1 FROM ticket_leg x WHERE x.ticket_id=t.id AND x.result='lost'), t.kind, t.variant
+    return [{"id": r[0], "day": r[1], "role": r[2], "lei": r[3], "live": bool(r[4]), "ids": legs[r[0]]} for r in conn.execute(
+        """SELECT p.ticket_id, p.day, p.role, p.lei, t.status='pending' AND NOT EXISTS (SELECT 1 FROM ticket_leg x WHERE x.ticket_id=t.id AND x.result='lost')
            FROM list_ticket p JOIN ticket t ON t.id=p.ticket_id""")]
 
 
@@ -244,6 +265,9 @@ def doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, A
         days[r["pday"]]["tickets"].append(x)
         if r["pday"] == today or b is None and not r["dead"]:
             live.append({"day": r["pday"], "role": r["role"], "lei": r["lei"], "ticket": {k: v for k, v in t.items() if k != "reasons"}})
+    listed = {x["id"] for x in mine}
+    more = [{"day": today, "role": x["role"], "lei": x["lei"], "ticket": {k: v for k, v in x["t"].items() if k != "reasons"}}
+            for x in reserve([t for t in ticket_docs(conn) if t["id"] not in listed], now, _taken(conn))]
     first = min(saved, default=None)
     old = []
     if first:
@@ -261,7 +285,7 @@ def doc(conn: sqlite3.Connection, now: Optional[datetime] = None) -> Dict[str, A
     now_d = date.fromisoformat(today)
     monday = (now_d - timedelta(days=now_d.weekday())).isoformat()
     return {"schema": "betpredict.plan.v2", "since": first or SINCE, "budget": BUDGET, "day": today, "saved_at": saved.get(today),
-            "today": (days.get(today) or {}).get("tickets"), "live": live, "week_lei": sum(x["lei"] for d in days.values() if d["day"] >= monday for x in d["tickets"]),
+            "today": (days.get(today) or {}).get("tickets"), "live": live, "more": more, "week_lei": sum(x["lei"] for d in days.values() if d["day"] >= monday for x in d["tickets"]),
             "total": {"days": len(days), **_sum(mine), "won_exp": round(sum(x["p"] for x in done), 2), "back_exp": round(sum(x["lei"] * x["value"] for x in done), 2)},
             "old": {"stake": OLD_LEI, **_sum(old)},
             "roles": [{"role": k, **_sum(xs), "won_exp": round(sum(x["p"] for x in xs if x["back"] is not None), 2)}

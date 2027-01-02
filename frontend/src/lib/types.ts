@@ -153,6 +153,8 @@ export interface TicketLeg {
   my_result?: boolean;
   /** „1”/„2” în oferta SuperAvantaj: câștigă și la 2 goluri avans. */
   sa?: boolean;
+  /** Cât valorează 1 leu pe selecție la prețul corect de acum (betpredict/publish/leg_value.py). */
+  q?: number;
   reasons?: string[];
   odds_source?: string | null;
   bookmaker?: string | null;
